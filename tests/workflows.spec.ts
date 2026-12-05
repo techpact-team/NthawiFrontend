@@ -346,14 +346,18 @@ test('employee PIN checks distance before recording both shift events', async ({
   await context.setGeolocation({ latitude: -13.98312, longitude: 33.77418, accuracy: 10 })
   await page.getByRole('button', { name: 'Check out with PIN' }).click()
   await expect(page.getByRole('heading', { name: 'Check-out recorded' })).toBeVisible()
-  for (const name of ['History', 'Schedule', 'Profile']) {
-    await page
-      .getByRole('navigation', { name: 'Employee navigation' })
-      .getByRole('link', { name, exact: true })
-      .click()
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to home' }).click()
+  await expect(page.getByRole('link', { name: 'View completed shift' })).toBeVisible()
+
+  const navigation = page.getByRole('navigation', { name: 'Employee navigation' })
+  for (const [name, heading] of [['History', 'My attendance'], ['Schedule', 'My schedule']]) {
+    await navigation.getByRole('link', { name, exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible()
     await noOverflow(page)
   }
+  await navigation.getByRole('link', { name: 'Profile', exact: true }).click()
+  await expect(page.getByRole('main').getByRole('button', { name: 'Sign out' })).toBeVisible()
+  await noOverflow(page)
 })
 
 test('offline attempt stays pending; employee submits and owner reviews', async ({

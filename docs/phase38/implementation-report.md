@@ -22,17 +22,23 @@ The OpenAPI and generated TypeScript files match the verified backend commit. Fr
 
 ## Automated verification
 
+The [failed frontend run](https://github.com/techpact-team/NthawiFrontend/actions/runs/47541357917) at `c5789ab` reported 71/72 regressions and retained no Playwright artifacts. A local reproduction on that revision showed the out-of-boundary rejection, PIN check-in and PIN checkout all succeeded. The screenshot and `error-context.md` showed Profile on a second navigation row at 360 px; the trace showed the Next.js development indicator intercepting its click. The fixture uses the in-memory demo adapter: there was no attendance API request waiting on the network.
+
+The employee navigation now keeps all five tabs in one row. The regression checks the completed-shift link and waits for the content of each destination, including the Sign out button on Profile. The live journey follows backend onboarding, completes employer approval before testing the boundary, and uses the application's proxy revision for assertion requests.
+
 | Check | Result |
 |---|---|
+| Targeted employee PIN regression | 3 consecutive passes, 1 worker, 0 retries; original 120 s timeout |
 | `pnpm typecheck` | Passed |
 | `pnpm lint` | Passed with one Next.js `<img>` performance warning for the generated QR image |
 | `pnpm build` | Passed in live mode |
-| `pnpm test` | 72 test cases reported as passing; the Windows Playwright runner did not return its final summary after the test run |
-| Phase 38 device onboarding and contract tests | 15 passed |
-| Contract v1 UI tests | 9 passed, 1 pre-existing obsolete admin-flow test skipped |
+| `pnpm test` | 72 passed |
+| `pnpm test:live` | 25 passed, 1 pre-existing obsolete admin-flow test skipped |
 | Dedicated admin tests | 1 passed |
+| Backend OpenAPI contract checks | 6 passed; frontend OpenAPI and TypeScript hashes match the backend pin |
+| Backend attendance, payload binding, workplace location and device lifecycle checks | 23 passed across 5 suites |
 
-The Docker engine was not available to this workspace. The local backend checkout is on a different commit (`084eb9c`), and its contract hashes do not match this release pin, so it was not substituted for the verified backend. The release workflow runs the complete backend-backed suite against the pinned `c90d7ad` commit when this branch is pushed.
+The live run used the production frontend, backend source `c90d7ad`, and an isolated PostGIS database and Mailpit. Under `required_non_backup`, the same approved Chromium CTAP2 authenticator signed an outside-boundary PIN attempt (rejected), an in-boundary QR check-in and an in-boundary PIN checkout. Losing the checkout response recovered the receipt by its original request ID, with exactly one database attempt. Pending and revoked devices were denied, and approving a supervised replacement revoked the old credential.
 
 ## Remaining release evidence
 

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { CLIENT_REVISION } from '../lib/api/revision'
 
 const MAILPIT_URL = process.env.NTHAWI_MAILPIT_URL || 'http://localhost:58025'
 const API_ORIGIN = process.env.NTHAWI_API_ORIGIN || 'http://localhost:3001'
@@ -136,7 +137,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await ownerPage.goto(activatePath)
   await ownerPage.getByLabel('New password').fill(password)
   await ownerPage.getByRole('button', { name: 'Continue' }).click()
-  await expect(ownerPage.getByRole('alert')).toBeVisible()
+  await expect(ownerPage.getByRole('main').getByRole('alert')).toBeVisible()
 
   await ownerPage.goto('/sign-in')
   await ownerPage.getByLabel('Email address').fill(ownerEmail)
@@ -222,10 +223,11 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await ownerPage.locator('select[name="scheduleId"]').selectOption({ label: 'All-week Day Shift' })
   const employeeCreated = ownerPage.waitForResponse(res => res.url().endsWith('/employees') && res.request().method() === 'POST')
   await ownerPage.getByRole('button', { name: 'Create invitation' }).click()
-  employeeId = (await (await employeeCreated).json()).id
-  await ownerPage.getByRole('button', { name: 'Continue setup' }).click()
+  const createdEmployee = await employeeCreated
+  expect(createdEmployee.status()).toBe(201)
+  employeeId = (await createdEmployee.json()).id
 
-  // Step: QR poster + completion
+  // The saved first employee advances backend onboarding to the poster step.
   await expect(ownerPage.getByRole('img', { name: 'Workplace QR code for Main Gate' })).toBeVisible()
   const qrDataUrl = await ownerPage
     .getByRole('img', { name: 'Workplace QR code for Main Gate' })
@@ -402,6 +404,8 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await empDialog.locator('select[name="scheduleId"]').selectOption({ label: 'All-week Day Shift' })
   await empDialog.locator('select[name="role"]').selectOption('supervisor')
   await empDialog.getByRole('button', { name: 'Create invitation' }).click()
+  await expect(empDialog.getByText('Kondwani Nyirenda has been saved.')).toBeVisible()
+  await empDialog.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(empDialog).not.toBeVisible()
 
   /* ── 4. Employee invitation -> GPS/PIN/QR clock-in & out -> offline -> correction ── */
@@ -430,17 +434,6 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await empPage.goto(`/workspace/${orgSlug}/dashboard`)
   await expect(empPage.getByRole('heading', { name: 'Access is restricted' })).toBeVisible()
 
-  // Out-of-boundary PIN clock attempt -> backend returns 201 success:false outside_boundary
-  await empPage.goto('/employee/clock')
-  await empPage.getByRole('button', { name: 'Enter PIN' }).click()
-  await empPage.getByLabel('Workplace PIN').fill(workplacePin)
-  await empContext.setGeolocation({ latitude: 0, longitude: 0, accuracy: 10 })
-  await empPage.getByRole('button', { name: 'Check in with PIN' }).click()
-  await expect(empPage.getByRole('main').getByRole('alert')).toContainText(
-    'outside the permitted workplace boundary',
-  )
-
-  // Move inside geofence and scan the real QR poster via emulated camera
   const cdp = await empContext.newCDPSession(empPage)
   await cdp.send('WebAuthn.enable')
   const authenticatorOptions = {
@@ -485,17 +478,25 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
     )
     await empPage.getByRole('button', { name: 'Verify attendance device' }).click()
     expect((await options).status()).toBe(201)
-    await expect(empPage.getByRole('heading', { name: 'Device Verification pending' })).toBeVisible()
+    if (replacement) {
+      await expect(empPage.getByText('A replacement device is waiting for employer approval.')).toBeVisible()
+      await expect(empPage.getByRole('heading', { name: 'Attendance Ready' })).toBeVisible()
+    } else {
+      await expect(empPage.getByRole('heading', { name: 'Device Verification pending' })).toBeVisible()
+    }
   }
   await setPolicy('required_non_backup')
-  await empPage.reload()
+  await empPage.goto('/employee/clock')
+  await expect(empPage.getByRole('link', { name: 'Open device setup' })).toBeVisible()
   await expect(empPage.getByRole('button', { name: 'Open camera' })).toHaveCount(0)
   const firstRegistrationCode = await issueRegistrationCode('Register attendance device')
   await completeDeviceSetup(firstRegistrationCode)
+  await empPage.goto('/employee/clock')
+  await expect(empPage.getByText(/Device Verification pending employer approval/)).toBeVisible()
   await expect(empPage.getByRole('button', { name: 'Enter PIN' })).toHaveCount(0)
   const assertionOptionsPath = `/api/v1/organisations/${orgSlug}/attendance/security/assertion/options`
   const requestOptions = () => empContext.request.post(assertionOptionsPath, {
-    headers: { origin: FRONTEND_URL, 'x-nthawi-request': '1', 'x-nthawi-client': '38.0' },
+    headers: { origin: FRONTEND_URL, 'x-nthawi-request': '1', 'x-nthawi-client': CLIENT_REVISION },
     data: {
       action: 'CHECK_IN', clientRequestId: randomUUID(),
       credential: { method: 'PIN', workplaceId: workplace.id, pin: workplacePin },
@@ -515,6 +516,18 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
       if (body.assertion?.signature) verifiedActions.push(body.action)
     }
   })
+  // The same approved device signs the rejected PIN and both recorded shift events.
+  await empPage.getByRole('button', { name: 'Enter PIN' }).click()
+  await empPage.getByLabel('Workplace PIN').fill(workplacePin)
+  await empContext.setGeolocation({ latitude: 0, longitude: 0, accuracy: 10 })
+  const outsidePinResponse = empPage.waitForResponse(res => res.url().endsWith('/attendance/attempts') && res.request().method() === 'POST')
+  await empPage.getByRole('button', { name: 'Check in with PIN' }).click()
+  const rejected = await outsidePinResponse
+  expect(rejected.status()).toBe(201)
+  expect(await rejected.json()).toMatchObject({ success: false, error: { code: 'outside_boundary' } })
+  await expect(empPage.getByRole('main').getByRole('alert')).toContainText('outside the permitted workplace boundary')
+
+  // Move inside the geofence and scan the real QR poster via the emulated camera.
   await empContext.addInitScript(
     ({ image }) => {
       Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
@@ -564,7 +577,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await empPage.getByRole('button', { name: 'Check out with PIN' }).click()
   await expect(empPage.getByRole('heading', { name: 'Check-out recorded' })).toBeVisible()
   await expect(empPage.getByText('Gross elapsed hours:')).toBeVisible()
-  expect(verifiedActions).toEqual(['CHECK_IN', 'CHECK_OUT'])
+  expect(verifiedActions).toEqual(['CHECK_IN', 'CHECK_IN', 'CHECK_OUT'])
   expect(checkoutRequestId).toMatch(/^[a-f0-9-]{36}$/)
   expect(sql(`select count(*) from attendance_attempts where client_request_id='${checkoutRequestId}'`)).toBe('1')
   await cdp.send('WebAuthn.removeVirtualAuthenticator', firstDevice)
@@ -577,7 +590,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   const replacementCode = await issueRegistrationCode('Authorise replacement device')
   await completeDeviceSetup(replacementCode, true)
   await review('Approve registration')
-  await empPage.reload()
+  await empPage.goto('/employee/clock')
   await expect(empPage.getByText(/Attendance Ready · Device ID/)).toBeVisible()
   expect(sql(`select count(*) from personal_credentials where employee_id='${employeeId}' and status='revoked'`)).toBe('1')
   await review('Revoke credential')
@@ -596,7 +609,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   const attendanceHeaders = {
     origin: FRONTEND_URL,
     'x-nthawi-request': '1',
-    'x-nthawi-client': '36.1',
+    'x-nthawi-client': CLIENT_REVISION,
   }
   const freshLocation = (
     overrides: Partial<{
