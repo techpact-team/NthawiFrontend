@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type {
   Employee,
   EmployeeInput,
@@ -11,10 +11,12 @@ import type {
 } from '@/lib/domain/types'
 import { DATA_SOURCE } from '@/lib/api/client'
 import { ApiHttpError } from '@/lib/api/errors'
+import { useOrganisation } from '@/lib/api/hooks'
 import { WEEKDAY_NAMES, WEEK_ORDER } from '@/lib/time'
 import { GEOFENCE } from '@/lib/config/map'
 import { isValidLatitude, isValidLongitude } from '@/lib/geo'
 import { Form, type FieldSpec } from './work-ui'
+import { EmployerDeviceSection } from './device-registration'
 import { useShell } from './shell'
 import { WorkplaceLocationPicker, pinIssue, type Candidate, type ConfirmedPin } from './workplace-pin'
 import { shiftLengthMinutes } from '@/lib/attendance/logic'
@@ -31,10 +33,21 @@ export function EmployeeForm({
   done: () => void
 }) {
   const { slug } = useShell()
+  const organisation = useOrganisation(slug)
+  const timezone = organisation.data?.timezone ?? 'Africa/Blantyre'
   const emailLocked = Boolean(e?.membershipId)
+  const createdEmployee = useRef<Employee | null>(null)
+  const [savedEmployee, setSavedEmployee] = useState<Employee | null>(null)
+  if (savedEmployee) return <div className="form">
+    <p role="status"><strong>{savedEmployee.fullName} has been saved.</strong> You can issue an attendance registration code now or finish this later from the employee record.</p>
+    <EmployerDeviceSection employeeId={savedEmployee.id} employeeName={savedEmployee.fullName} timezone={timezone}
+      replacementRequestedAt={savedEmployee.replacementRequestedAt} />
+    <button type="button" className="btn outline" onClick={done}>Done</button>
+  </div>
   return (
+    <>
     <Form
-      done={done}
+      done={() => { if (!createdEmployee.current) done() }}
       refresh={['employees', 'subscription', 'tenants', 'organisation', 'onboarding']}
       button={e ? 'Save employee' : 'Create invitation'}
       fields={[
@@ -121,7 +134,7 @@ export function EmployeeForm({
           return 'Phone number must be 40 characters or fewer.'
         }
       }}
-      submit={(api, v) => {
+      submit={async (api, v) => {
         const input: EmployeeInput = {
           fullName: v.fullName,
           email: v.email,
@@ -132,9 +145,30 @@ export function EmployeeForm({
           scheduleId: v.scheduleId || null,
           role: v.role as EmployeeInput['role'],
         }
-        return e ? api.updateEmployee(slug, e.id, input) : api.createEmployee(slug, input)
+        if (e) return api.updateEmployee(slug, e.id, input)
+        const created = await api.createEmployee(slug, input)
+        if (DATA_SOURCE === 'api') {
+          createdEmployee.current = created
+          setSavedEmployee(created)
+        }
+        return created
       }}
     />
+    {e && DATA_SOURCE === 'api' ? (
+      <EmployerDeviceSection employeeId={e.id} employeeName={e.fullName} timezone={timezone}
+        replacementRequestedAt={e.replacementRequestedAt} />
+    ) : (
+      <section className="device-section">
+        <h3>Attendance device</h3>
+        <p>
+          You can save this employee now and register their attendance device later. Verify their
+          identity in person and give them a backend-issued registration code; no IMEI, serial number
+          or made-up device ID is needed. Incomplete attendance setup stays visible on the employee
+          record and their dashboard.
+        </p>
+      </section>
+    )}
+    </>
   )
 }
 export function WorkplaceForm({ workplace: w, done }: { workplace?: Workplace; done: () => void }) {

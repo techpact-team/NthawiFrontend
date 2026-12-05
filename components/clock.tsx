@@ -19,6 +19,7 @@ import type {
   AttendanceResult,
   MyWorkContext,
 } from '@/lib/domain/types'
+import type { components } from '@/docs/contracts/v1/api-types'
 import { formatDate, formatDistance, formatDuration, formatTime, localTime, minutesBetween } from '@/lib/time'
 import { Loading } from './recovery'
 import {
@@ -32,7 +33,8 @@ import { Heading, Panel, Status } from './work-ui'
 import { useShell } from './shell'
 import { attendanceFailureMessage } from '@/lib/attendance/feedback'
 import { BREAK_APPLIES_AFTER_MINUTES } from '@/lib/attendance/logic'
-import { supportsVerification, verifyCredential } from '@/lib/attendance/security'
+import { supportsVerification, verifyCredential, type AssertionRequest } from '@/lib/attendance/security'
+import { buildAttemptCredential, buildAttemptLocation } from '@/lib/api/services/attendance'
 import { pendingDraftKey, readDraft, type AttendanceDraft } from '@/lib/attendance/drafts'
 
 const Camera = dynamic(() => import('./camera'), { ssr: false })
@@ -87,14 +89,14 @@ export function Clock({
   complete,
   shiftDate,
   registrationNeeded,
-  securityPanel,
+  readiness,
 }: {
   work: MyWorkContext
   action: AttendanceAction
   complete: boolean
   shiftDate: string
   registrationNeeded: boolean
-  securityPanel: ReactNode
+  readiness: ReactNode
 }) {
   const { session } = useShell()
   const receiptKey = `nthawi.receipt:${work.organisation.id}:${work.employee.id}:${session.user.id}`
@@ -167,6 +169,7 @@ export function Clock({
   }
 
   async function submit(credential: string) {
+    const submittedCredential = credential.trim()
     const earlier = localStorage.getItem(receiptKey)
     if (earlier) setPendingRequestId(earlier)
     if (phase || pending || earlier || pendingRequestId || registrationNeeded) return
@@ -177,7 +180,7 @@ export function Clock({
     setExpired(false)
     setScanning(false)
 
-    if (DATA_SOURCE === 'api' && method === 'qr' && !QR_TOKEN_PATTERN.test(credential.trim())) {
+    if (DATA_SOURCE === 'api' && method === 'qr' && !QR_TOKEN_PATTERN.test(submittedCredential)) {
       setError('This is not a valid workplace QR code. Scan the Nthawi poster again.')
       return
     }
@@ -217,6 +220,14 @@ export function Clock({
 
     const clientRequestId = crypto.randomUUID()
     let assertion: import('@/docs/contracts/v1/api-types').components['schemas']['AssertionInput'] | undefined
+    let credentialPayload: components['schemas']['AttemptInput']['credential']
+    try {
+      credentialPayload = buildAttemptCredential({ method, credential: submittedCredential, workplaceId: work.workplace?.id })
+    } catch (buildError) {
+      setError(describeError(buildError).description)
+      setPhase('')
+      return
+    }
     setPhase('Checking your location…')
     let pos: GeolocationPosition
     const site = work.workplace
@@ -233,6 +244,20 @@ export function Clock({
       setPhase('')
       return
     }
+    const capturedAt = new Date(pos.timestamp).toISOString()
+    const unsigned: AssertionRequest = {
+      action: action === 'check_out' ? 'CHECK_OUT' : 'CHECK_IN',
+      clientRequestId,
+      credential: credentialPayload,
+      location: buildAttemptLocation({
+        position: {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracyMeters: pos.coords.accuracy,
+        },
+        deviceTime: capturedAt,
+      }),
+    }
     const securityPolicy = work.organisation.attendanceSecurity
     if (DATA_SOURCE === 'api' && securityPolicy !== 'optional') {
       if (!supportsVerification()) {
@@ -247,10 +272,7 @@ export function Clock({
       credentialController.current = controller
       setPhase('Verify your attendance credential…')
       try {
-        assertion = await verifyCredential(work.organisation.slug, {
-          action: action === 'check_out' ? 'CHECK_OUT' : 'CHECK_IN',
-          clientRequestId,
-        }, controller.signal)
+        assertion = await verifyCredential(work.organisation.slug, unsigned, controller.signal)
       } catch (error) {
         if (controller.signal.aborted) return
         setError(describeError(error).description)
@@ -270,7 +292,6 @@ export function Clock({
       return
     }
 
-    const capturedAt = new Date(pos.timestamp).toISOString()
     if (DATA_SOURCE === 'api') {
       const earlier = localStorage.getItem(receiptKey)
       if (earlier) {
@@ -297,7 +318,7 @@ export function Clock({
         api.submitAttendance(work.organisation.slug, {
           action,
           method,
-          credential: credential.trim(),
+          credential: submittedCredential,
           clientRequestId,
           ...(assertion ? { assertion } : {}),
           workplaceId: work.workplace?.id,
@@ -372,7 +393,7 @@ export function Clock({
   return (
     <>
       <Heading title="Time clock" note={work.workplace?.name || 'No workplace assigned'} />
-      {registrationNeeded && securityPanel}
+      {readiness}
       <Pending key={version} work={work} />
       {result && record ? (
         <Panel title={result.action === 'check_in' ? 'Check-in recorded' : 'Check-out recorded'}>
@@ -501,7 +522,7 @@ export function Clock({
                 >
                   Retry verification
                 </button>
-                <a className="text-link" href="#attendance-registration">Registration and replacement</a>
+                <Link className="text-link" href="/employee/device-setup">View device status or request a replacement</Link>
               </div>
             </div>
           )}
@@ -543,7 +564,6 @@ export function Clock({
           History and corrections →
         </Link>
       </div>
-      {!registrationNeeded && securityPanel}
     </>
   )
 }

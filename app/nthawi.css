@@ -626,6 +626,15 @@ details > p,
   padding: clamp(20px, 3vw, 36px);
   margin-top: 34px;
 }
+.account-home-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
 .account-card > .eyebrow:first-of-type {
   margin-top: 22px;
 }
@@ -1072,6 +1081,73 @@ details > p,
 }
 .registration-steps li {
   margin: 6px 0;
+}
+.device-section {
+  min-width: 0;
+}
+.device-facts {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 12px 0;
+}
+.device-facts dt {
+  font-weight: 600;
+  color: var(--subtle);
+}
+.device-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.device-facts code,
+.readiness code,
+.device-id {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.registration-code {
+  display: block;
+  max-width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--secondary);
+  font: 600 clamp(16px, 4vw, 22px) ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.registration-qr {
+  display: block;
+  width: min(100%, 220px);
+  height: auto;
+  margin: 12px auto;
+}
+.confirmation-check span {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.confirmation-check input {
+  flex: none;
+  width: 18px;
+  min-height: 18px;
+  margin-top: 2px;
+}
+.readiness {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--warning);
+  border-radius: 4px;
+  background: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.readiness.ready {
+  border-left-color: var(--success);
 }
 .detail-list {
   display: grid;
@@ -1611,6 +1687,13 @@ td:first-child {
   }
 }
 @media (max-width: 420px) {
+  .device-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px 8px;
+  }
+  .device-facts dd:not(:last-child) {
+    margin-bottom: 6px;
+  }
   .facts {
     grid-template-columns: minmax(0, 1fr);
   }

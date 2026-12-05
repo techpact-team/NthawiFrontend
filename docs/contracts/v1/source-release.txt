@@ -1,13 +1,14 @@
-Contract: Nthawi API v1, Phase 36 release candidate
+Contract: Nthawi API v1, Phase 38 frontend integration
 Backend repository: https://github.com/techpact-team/NthawiBackend
-Backend checkout: release/phase36-backend @ 506a0677e169c2eb3497de92d9ae28601163d50e
-Backend release: v0.2.0-rc.1
+Backend checkout: release/phase37-backend @ c90d7ad7259fcdf27726cb803f3a832a5beba684
+Backend release: v0.2.0 (tag c90d7ad7259fcdf27726cb803f3a832a5beba684)
 Backend working tree: clean at synchronization
-OpenAPI SHA-256: 780bc712bd38c9f9a75efc480955191cb4d8de5e1cf458d1d50595eff283bdf6
-Generated types SHA-256: 6bcb02d7f1906e7fe96a1aeb6f6b75dfd37eb81a50adea20175da7c2841b3059
+OpenAPI SHA-256: ad6ea1258ddcacbc313e9a2179fc5750e36fd926a1505b609fa4a105b08c49d7
+Generated types SHA-256: 8720b3a99972b5f02e6c765c0ace224338bf53718bf0fb4de2e8228da7e0966e
 
-Both frontend contract files match the backend working tree.
-The release/phase37-frontend branch targets this Phase 36 commit by agreement.
-Its registration/review endpoints support replacement on approval. Employer-issued
-codes or QR, expiry, cancellation and separate replacement authorisation are absent.
-Final GitHub Actions verification is required before publication.
+Both frontend contract files match that backend commit byte for byte.
+The commit is the verified backend release available for Phase 38: it adds
+supervised registration codes, cancellation, supervised replacement requests,
+manager delegation, and credential lifecycle timestamps. No separate
+"phase38-backend" ref was published by the backend repository; CI pins this
+exact commit instead of an invented or older contract.

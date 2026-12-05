@@ -146,6 +146,8 @@ export interface Employee {
   createdAt: ISODateTime
   invitedAt?: ISODateTime
   deactivatedAt?: ISODateTime
+  /** Backend time of the employee's outstanding lost-device replacement request. */
+  replacementRequestedAt?: ISODateTime | null
 }
 
 /* ── Attendance ───────────────────────────────────────────────────────── */

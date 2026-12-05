@@ -175,7 +175,7 @@ test('ordinary sign-in keeps administrator MFA private and main-origin admin rou
   expect((await request.get('/platform/dashboard')).status()).toBe(404)
 })
 
-test('unsupported employee device can request a credential exception through the backend contract', async ({ page }) => {
+test('unsupported employee phone can request a credential exception through the backend contract', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'PublicKeyCredential', { configurable: true, value: undefined })
   })
@@ -222,8 +222,8 @@ test('unsupported employee device can request a credential exception through the
     return route.fulfill(json(200, []))
   })
 
-  await page.goto('/employee/clock')
-  await expect(page.getByText('This browser cannot use WebAuthn. Use a supported device or request an exception.')).toBeVisible()
+  await page.goto('/employee/device-setup')
+  await expect(page.getByText('This browser cannot verify an attendance device.')).toBeVisible()
   await page.getByRole('link', { name: 'Request an attendance exception →' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('heading', { name: 'Request attendance exception' })).toBeVisible()
@@ -858,7 +858,8 @@ test('slow mobile QR decode with delayed GPS and reacquisition after stale_locat
   const qrToken = 'Q'.repeat(43)
   const qrImage = await QRCode.toDataURL(qrToken)
   const requestIds: string[] = []
-  const assertionRequests: { action: string; clientRequestId: string }[] = []
+  const assertionRequests: Record<string, unknown>[] = []
+  const attemptBodies: Record<string, unknown>[] = []
   let attemptCount = 0
 
   await page.addInitScript(({ qrImage }) => {
@@ -1030,12 +1031,19 @@ test('slow mobile QR decode with delayed GPS and reacquisition after stale_locat
     if (path === '/organisations/chitsime/attendance/attempts' && req.method() === 'POST') {
       attemptCount += 1
       const body = req.postDataJSON() as {
+        action: string
         clientRequestId: string
         assertion: { id: string; clientDataJSON: string; authenticatorData: string; signature: string }
         credential: Record<string, unknown>
         location: { latitude: number; longitude: number; accuracyMetres: number; capturedAt: string }
       }
       requestIds.push(body.clientRequestId)
+      attemptBodies.push({
+        action: body.action,
+        clientRequestId: body.clientRequestId,
+        credential: body.credential,
+        location: body.location,
+      })
       expect(body.assertion).toEqual({
         id: 'AQID', clientDataJSON: 'BA', authenticatorData: 'BQY', signature: 'BwgJ',
       })
@@ -1103,7 +1111,7 @@ test('slow mobile QR decode with delayed GPS and reacquisition after stale_locat
     }
 
     if (path === '/organisations/chitsime/attendance/security/assertion/options' && req.method() === 'POST') {
-      const body = req.postDataJSON() as { action: string; clientRequestId: string }
+      const body = req.postDataJSON() as Record<string, unknown>
       assertionRequests.push(body)
       return route.fulfill(json(201, {
         challenge: 'AQID', rpId: 'localhost', timeout: 60_000, userVerification: 'required',
@@ -1128,5 +1136,5 @@ test('slow mobile QR decode with delayed GPS and reacquisition after stale_locat
   await expect(page.getByRole('heading', { name: 'Check-in recorded' })).toBeVisible()
   expect(requestIds).toHaveLength(2)
   expect(requestIds[1]).not.toBe(requestIds[0])
-  expect(assertionRequests).toEqual(requestIds.map((clientRequestId) => ({ action: 'CHECK_IN', clientRequestId })))
+  expect(assertionRequests).toEqual(attemptBodies)
 })

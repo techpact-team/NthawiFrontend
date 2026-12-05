@@ -34,7 +34,7 @@ import {
 } from './work-ui'
 import { SignOut, useShell } from './shell'
 import { Range } from './attendance-data'
-import { EmployeeSecurity, useEmployeeCredentials } from './attendance-security'
+import { AttendanceReadiness, EmployeeDeviceSetup, useEmployeeCredentials } from './device-registration'
 
 function serverPresence(record: AttendanceRecord | null): Presence {
   if (!record?.checkIn) return 'none'
@@ -80,7 +80,8 @@ function EmployeeRecords({ page }: { page: string }) {
   }
   const records = useMyAttendance(slug, today ? range : null),
     cor = useMyCorrections(page === 'history' ? slug : null)
-  const credentials = useEmployeeCredentials(slug, page === 'clock' && DATA_SOURCE === 'api')
+  const devicePages = page === 'clock' || page === 'home' || page === 'device-setup'
+  const credentials = useEmployeeCredentials(slug, devicePages && DATA_SOURCE === 'api')
   const queries = page === 'history' ? [work, records, cor] : [work, records]
   if (waiting(...queries) || !now || !tz) return <Wait queries={queries} message="Retrieving your attendance records…" />
   const ctx = work.data!,
@@ -131,6 +132,9 @@ function EmployeeRecords({ page }: { page: string }) {
   const complete = Boolean(record?.checkOut),
     action = record?.checkIn ? 'check_out' : 'check_in'
 
+  if (page === 'device-setup')
+    return <EmployeeDeviceSetup policy={ctx.organisation.attendanceSecurity} timezone={tz} keys={credentials}
+      replacementRequestedAt={e.replacementRequestedAt} />
   if (page === 'clock')
     return (
       <>
@@ -138,7 +142,7 @@ function EmployeeRecords({ page }: { page: string }) {
           shiftDate={record?.date || today}
           registrationNeeded={liveMode && ctx.organisation.attendanceSecurity !== 'optional' &&
             (!ctx.organisation.attendanceSecurity || !credentials.data?.some(key => key.status === 'approved'))}
-          securityPanel={liveMode && <EmployeeSecurity policy={ctx.organisation.attendanceSecurity} timezone={tz} keys={credentials} />} />
+          readiness={<AttendanceReadiness policy={ctx.organisation.attendanceSecurity} credentials={credentials} />} />
       </>
     )
   if (page === 'schedule')
@@ -336,6 +340,7 @@ function EmployeeRecords({ page }: { page: string }) {
         note={formatDate(today, 'long')}
       />
       <Pending work={ctx} />
+      {liveMode && <AttendanceReadiness policy={ctx.organisation.attendanceSecurity} credentials={credentials} />}
       <section className="shift-card">
         <p className="eyebrow">Your shift</p>
         <h2>{workplace?.name || 'No assigned workplace'}</h2>

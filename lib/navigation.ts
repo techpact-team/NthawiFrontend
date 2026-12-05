@@ -34,6 +34,7 @@ export const platformNav = [
 
 export const employeeNav = [
   ['', 'home', 'Home'],
+  ['', 'device-setup', 'Attendance device'],
   ['', 'history', 'History'],
   ['', 'schedule', 'Schedule'],
   ['', 'profile', 'Profile'],

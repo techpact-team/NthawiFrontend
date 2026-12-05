@@ -67,6 +67,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   const orgName = `Lilongwe Depot ${suffix}`
   const password = 'VeryStrongNthawiPassphrase2026!'
   const newEmpPassword = 'EmployeeNewPassphrase2026!'
+  let employeeId = ''
 
   /* ── 1. Public pages, live plan catalogue, proxy security, and PWA checks ── */
   const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
@@ -219,7 +220,10 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await ownerPage.getByLabel('Position').fill('Sales Assistant')
   await ownerPage.locator('select[name="workplaceId"]').selectOption({ label: 'Main Gate' })
   await ownerPage.locator('select[name="scheduleId"]').selectOption({ label: 'All-week Day Shift' })
+  const employeeCreated = ownerPage.waitForResponse(res => res.url().endsWith('/employees') && res.request().method() === 'POST')
   await ownerPage.getByRole('button', { name: 'Create invitation' }).click()
+  employeeId = (await (await employeeCreated).json()).id
+  await ownerPage.getByRole('button', { name: 'Continue setup' }).click()
 
   // Step: QR poster + completion
   await expect(ownerPage.getByRole('img', { name: 'Workplace QR code for Main Gate' })).toBeVisible()
@@ -458,23 +462,52 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
     await ownerPage.getByRole('dialog').getByRole('button', { name: decision }).click()
     await expect(ownerPage.getByRole('dialog')).not.toBeVisible()
   }
+  async function issueRegistrationCode(action: string) {
+    await ownerPage.reload()
+    const employeeRow = ownerPage.locator('.review-table tbody tr').filter({ hasText: 'Thandiwe Phiri' })
+    await employeeRow.getByRole('button', { name: action }).click()
+    const dialog = ownerPage.getByRole('dialog').last()
+    await dialog.getByLabel(/I verified Thandiwe Phiri.s identity in person/).check()
+    const response = ownerPage.waitForResponse(res =>
+      res.url().endsWith(`/attendance/security/employees/${employeeId}/registration-code`) &&
+      res.request().method() === 'POST')
+    await dialog.getByRole('button', { name: 'Generate one-time code' }).click()
+    const issued = await response
+    expect(issued.status()).toBe(201)
+    return (await dialog.locator('output').textContent())!.trim()
+  }
+  async function completeDeviceSetup(registrationCode: string, replacement = false) {
+    await empPage.goto('/employee/device-setup')
+    if (replacement) await empPage.getByRole('button', { name: 'Enter replacement code' }).click()
+    await empPage.getByLabel('One-time registration code').fill(registrationCode)
+    const options = empPage.waitForResponse(res =>
+      res.url().endsWith('/attendance/security/registration/options') && res.request().method() === 'POST',
+    )
+    await empPage.getByRole('button', { name: 'Verify attendance device' }).click()
+    expect((await options).status()).toBe(201)
+    await expect(empPage.getByRole('heading', { name: 'Device Verification pending' })).toBeVisible()
+  }
   await setPolicy('required_non_backup')
   await empPage.reload()
   await expect(empPage.getByRole('button', { name: 'Open camera' })).toHaveCount(0)
-  await empPage.getByRole('button', { name: 'Register attendance credential' }).click()
-  await expect(empPage.getByText(/Registration awaiting employer approval/)).toBeVisible()
+  const firstRegistrationCode = await issueRegistrationCode('Register attendance device')
+  await completeDeviceSetup(firstRegistrationCode)
   await expect(empPage.getByRole('button', { name: 'Enter PIN' })).toHaveCount(0)
   const assertionOptionsPath = `/api/v1/organisations/${orgSlug}/attendance/security/assertion/options`
   const requestOptions = () => empContext.request.post(assertionOptionsPath, {
-    headers: { origin: FRONTEND_URL, 'x-nthawi-request': '1', 'x-nthawi-client': '36.1' },
-    data: { action: 'CHECK_IN', clientRequestId: randomUUID() },
+    headers: { origin: FRONTEND_URL, 'x-nthawi-request': '1', 'x-nthawi-client': '38.0' },
+    data: {
+      action: 'CHECK_IN', clientRequestId: randomUUID(),
+      credential: { method: 'PIN', workplaceId: workplace.id, pin: workplacePin },
+      location: { latitude: -13.98312, longitude: 33.77418, accuracyMetres: 8, capturedAt: new Date().toISOString() },
+    },
   })
   const pendingOptions = await requestOptions()
   expect(pendingOptions.ok()).toBe(false)
   expect((await pendingOptions.json()).error.code).toBe('CREDENTIAL_PENDING')
   await review('Approve registration')
   await empPage.reload()
-  await expect(empPage.getByText(/Your account has an approved attendance credential/)).toBeVisible()
+  await expect(empPage.getByText(/Attendance Ready · Device ID/)).toBeVisible()
   const verifiedActions: string[] = []
   empPage.on('request', req => {
     if (req.url().endsWith('/attendance/attempts') && req.method() === 'POST') {
@@ -535,21 +568,25 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect(checkoutRequestId).toMatch(/^[a-f0-9-]{36}$/)
   expect(sql(`select count(*) from attendance_attempts where client_request_id='${checkoutRequestId}'`)).toBe('1')
   await cdp.send('WebAuthn.removeVirtualAuthenticator', firstDevice)
-  await cdp.send('WebAuthn.addVirtualAuthenticator', { options: authenticatorOptions })
-  await empPage.getByText('Lost or replaced your phone?').click()
-  await empPage.getByRole('button', { name: 'Register replacement credential' }).click()
-  await expect(empPage.getByText(/Registration awaiting employer approval/)).toBeVisible()
+  const replacementDevice = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: authenticatorOptions })
+  await empPage.goto('/employee/device-setup')
+  const replacementRequest = empPage.waitForResponse(res =>
+    res.url().endsWith('/attendance/security/replacement-requests') && res.request().method() === 'POST')
+  await empPage.getByRole('button', { name: 'Request a replacement' }).click()
+  expect((await replacementRequest).status()).toBe(204)
+  const replacementCode = await issueRegistrationCode('Authorise replacement device')
+  await completeDeviceSetup(replacementCode, true)
   await review('Approve registration')
   await empPage.reload()
-  const myCredentials = empPage.locator('#attendance-registration')
-  await expect(myCredentials.getByText('Revoked', { exact: true })).toHaveCount(1)
-  await expect(myCredentials.getByText('Approved', { exact: true })).toHaveCount(1)
+  await expect(empPage.getByText(/Attendance Ready · Device ID/)).toBeVisible()
+  expect(sql(`select count(*) from personal_credentials where employee_id='${employeeId}' and status='revoked'`)).toBe('1')
   await review('Revoke credential')
   await empPage.reload()
-  await expect(myCredentials.getByText('Revoked', { exact: true })).toHaveCount(2)
+  expect(sql(`select count(*) from personal_credentials where employee_id='${employeeId}' and status='revoked'`)).toBe('2')
   const revokedOptions = await requestOptions()
   expect(revokedOptions.ok()).toBe(false)
   expect((await revokedOptions.json()).error.code).toBe('CREDENTIAL_REVOKED')
+  await cdp.send('WebAuthn.removeVirtualAuthenticator', replacementDevice)
   // The remaining receipt tests exercise the optional-policy contract on this disposable tenant.
   await setPolicy('optional')
 

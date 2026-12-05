@@ -33,6 +33,7 @@ export function mapEmployee(employee: EmployeeResponse): Employee {
     supervisedWorkplaceIds: employee.supervisedWorkplaceIds,
     status: employee.status as EmployeeStatus,
     createdAt: employee.createdAt,
+    replacementRequestedAt: employee.replacementRequestedAt,
   }
 }
 

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import useSWR from 'swr'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, House } from 'lucide-react'
 import { Brand } from './brand'
 import { Form, Modal, Panel, Wait, type FieldSpec } from './work-ui'
 import { DATA_SOURCE, getApi } from '@/lib/api/client'
@@ -113,7 +113,9 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
     <div className="account-page">
       <Brand account />
       <main id="content" className="account-card">
-        {!admin && <Link href="/" className="btn outline">← Back to home</Link>}
+        {!admin && <Link href="/" className="btn outline account-home-link" aria-label="Go to Nthawi home" title="Home">
+          <House size={18} aria-hidden="true" />
+        </Link>}
         <p className="eyebrow">{mode === 'preview' ? 'Development' : admin ? 'Administration' : 'Accounts'}</p>
         <h1>{admin ? 'Super Admin sign in' : titles[mode]}</h1>
         {localSignOut && <p className="notice">Signed out on this device. Server sign-out could not be confirmed. Reconnect before signing in again.</p>}

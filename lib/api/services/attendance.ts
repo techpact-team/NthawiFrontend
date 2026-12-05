@@ -122,6 +122,28 @@ function buildRangeQuery(range: AttendanceFilterRange) {
   }
 }
 
+/**
+ * Build the exact credential/location payload bound by the backend challenge.
+ * The clock signs this same object, so changing any field invalidates the
+ * assertion and the server rejects the attempt.
+ */
+export function buildAttemptCredential(input: Pick<AttendanceSubmission, 'method' | 'credential' | 'workplaceId'>): components['schemas']['AttemptInput']['credential'] {
+  if (input.method === 'qr') return { method: 'QR', token: input.credential }
+  if (!input.workplaceId) {
+    throw new ApiError('validation', 'No active workplace is assigned for PIN clocking.')
+  }
+  return { method: 'PIN', workplaceId: input.workplaceId, pin: input.credential }
+}
+
+export function buildAttemptLocation(input: Pick<AttendanceSubmission, 'position' | 'deviceTime'>): components['schemas']['AttemptInput']['location'] {
+  return {
+    latitude: input.position.latitude,
+    longitude: input.position.longitude,
+    accuracyMetres: input.position.accuracyMeters,
+    capturedAt: input.deviceTime,
+  }
+}
+
 export const attendanceService = {
   async getMyWorkContext(org: string): Promise<MyWorkContext> {
     const ctx = await getApiClient().request('/organisations/{org}/attendance/me/today', 'get', {
@@ -149,22 +171,8 @@ export const attendanceService = {
     const clientRequestId = input.clientRequestId ?? crypto.randomUUID()
     const action = input.action === 'check_out' ? 'CHECK_OUT' : 'CHECK_IN'
 
-    let credential: components['schemas']['AttemptInput']['credential']
-    if (input.method === 'qr') {
-      credential = { method: 'QR', token: input.credential }
-    } else {
-      if (!input.workplaceId) {
-        throw new ApiError(
-          'validation',
-          'No active workplace is assigned for PIN clocking.',
-        )
-      }
-      credential = {
-        method: 'PIN',
-        workplaceId: input.workplaceId,
-        pin: input.credential,
-      }
-    }
+    const credential = buildAttemptCredential(input)
+    const location = buildAttemptLocation(input)
 
     const receipt = await getApiClient().request(
       '/organisations/{org}/attendance/attempts',
@@ -176,12 +184,7 @@ export const attendanceService = {
           action,
           credential,
           ...(input.assertion ? { assertion: input.assertion } : {}),
-          location: {
-            latitude: input.position.latitude,
-            longitude: input.position.longitude,
-            accuracyMetres: input.position.accuracyMeters,
-            capturedAt: input.deviceTime,
-          },
+          location,
         },
       },
     )

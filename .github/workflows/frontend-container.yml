@@ -15,9 +15,9 @@ permissions:
 
 env:
   BACKEND_REPOSITORY: techpact-team/NthawiBackend
-  # Exact verified backend commit for the checked-in v1 contract snapshot.
-  # A verified Phase 37 backend commit was not published for release/phase37-frontend.
-  BACKEND_REF: '506a0677e169c2eb3497de92d9ae28601163d50e'
+  # Exact verified backend v0.2.0 commit supplying the Phase 38 device lifecycle contract.
+  # See docs/contracts/v1/source-release.txt for the matching contract hashes.
+  BACKEND_REF: 'c90d7ad7259fcdf27726cb803f3a832a5beba684'
 
 jobs:
   verify:

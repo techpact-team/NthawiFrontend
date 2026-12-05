@@ -62,6 +62,15 @@ const contractCodes = [
   'ATTENDANCE_VERIFICATION_FAILED',
   'CREDENTIAL_PENDING',
   'CREDENTIAL_REVOKED',
+  'INVALID_REGISTRATION_CODE',
+  'INVALID_REGISTRATION_RESPONSE',
+  'REGISTRATION_CHALLENGE_INVALID',
+  'SUPERVISED_REGISTRATION_REQUIRED',
+  'REPLACEMENT_REQUEST_REQUIRED',
+  'BACKUP_ELIGIBLE_CREDENTIAL',
+  'CREDENTIAL_STATE_CONFLICT',
+  'WORKPLACE_VERIFICATION_FAILED',
+  'STALE_LOCATION',
 ] as const satisfies readonly ContractApiErrorCode[]
 
 const contractCodeSet = new Set<string>(contractCodes)
@@ -146,6 +155,51 @@ export const httpErrorCopy: Record<ApiHttpErrorCode, ErrorCopy> & {
       code: 'CREDENTIAL_REVOKED',
       title: 'This credential was revoked',
       description: 'Ask your employer to authorise a replacement or request an attendance exception.',
+    },
+    INVALID_REGISTRATION_CODE: {
+      code: 'INVALID_REGISTRATION_CODE',
+      title: 'The registration code cannot be used',
+      description: 'It may have expired, been used, or been issued to someone else. Ask your employer for a fresh code.',
+    },
+    INVALID_REGISTRATION_RESPONSE: {
+      code: 'INVALID_REGISTRATION_RESPONSE',
+      title: 'Device verification did not complete',
+      description: 'Try again on the attendance phone you intend to use.',
+    },
+    REGISTRATION_CHALLENGE_INVALID: {
+      code: 'REGISTRATION_CHALLENGE_INVALID',
+      title: 'Device verification expired',
+      description: 'Ask your employer for a fresh registration code and try again.',
+    },
+    SUPERVISED_REGISTRATION_REQUIRED: {
+      code: 'SUPERVISED_REGISTRATION_REQUIRED',
+      title: 'Employer verification is required',
+      description: 'Ask your employer to verify your identity in person and issue a registration code.',
+    },
+    REPLACEMENT_REQUEST_REQUIRED: {
+      code: 'REPLACEMENT_REQUEST_REQUIRED',
+      title: 'A replacement must be requested first',
+      description: 'On your attendance phone, request a replacement device. Your employer can then issue a registration code.',
+    },
+    BACKUP_ELIGIBLE_CREDENTIAL: {
+      code: 'BACKUP_ELIGIBLE_CREDENTIAL',
+      title: 'This device does not meet your workplace policy',
+      description: 'Your workplace requires a non-backup credential. Use a device that cannot restore the passkey from a backup.',
+    },
+    CREDENTIAL_STATE_CONFLICT: {
+      code: 'CREDENTIAL_STATE_CONFLICT',
+      title: 'Registration has changed',
+      description: 'Refresh the page to see the latest status before trying again.',
+    },
+    WORKPLACE_VERIFICATION_FAILED: {
+      code: 'WORKPLACE_VERIFICATION_FAILED',
+      title: 'The workplace code could not be confirmed',
+      description: 'Scan the current workplace QR or enter the correct PIN and try again.',
+    },
+    STALE_LOCATION: {
+      code: 'STALE_LOCATION',
+      title: 'The location reading is too old',
+      description: 'Acquire a fresh location and try again.',
     },
     NETWORK_ERROR: {
       code: 'NETWORK_ERROR',

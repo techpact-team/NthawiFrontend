@@ -7573,6 +7573,140 @@
       }
     },
     "/api/v1/organisations/{org}/attendance/security/policy": {
+      "get": {
+        "operationId": "AttendanceSecurityController_readPolicy",
+        "parameters": [
+          {
+            "name": "org",
+            "required": true,
+            "in": "path",
+            "description": "Organisation UUID or slug.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Effective policy for this organisation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityPolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_session": []
+          }
+        ],
+        "tags": [
+          "AttendanceSecurity"
+        ]
+      },
       "put": {
         "operationId": "AttendanceSecurityController_policy",
         "parameters": [
@@ -7615,6 +7749,174 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SecurityPolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_session": []
+          }
+        ],
+        "tags": [
+          "AttendanceSecurity"
+        ]
+      }
+    },
+    "/api/v1/organisations/{org}/attendance/security/managers/{id}": {
+      "put": {
+        "operationId": "AttendanceSecurityController_manager",
+        "parameters": [
+          {
+            "name": "org",
+            "required": true,
+            "in": "path",
+            "description": "Organisation UUID or slug.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Resource UUID.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagerPermission"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Owner grants or withdraws credential management for a supervisor membership, limited to assigned workplaces.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagerPermission"
                 }
               }
             }
@@ -7885,7 +8187,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Owner review directory; no key material.",
+            "description": "Review directory of pending and previous credentials. Owners or explicitly delegated workplace supervisors.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8008,6 +8310,474 @@
         ]
       }
     },
+    "/api/v1/organisations/{org}/attendance/security/employees/{id}/registration-code": {
+      "post": {
+        "operationId": "AttendanceSecurityController_generate",
+        "parameters": [
+          {
+            "name": "org",
+            "required": true,
+            "in": "path",
+            "description": "Organisation UUID or slug.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Resource UUID.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupervisionConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Issue a single-use code for a physically identified employee. Expires in five minutes; replaces previous codes, registration challenges and pending credentials. Display only to the employee.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationCodeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_session": []
+          }
+        ],
+        "tags": [
+          "AttendanceSecurity"
+        ]
+      },
+      "delete": {
+        "operationId": "AttendanceSecurityController_cancel",
+        "parameters": [
+          {
+            "name": "org",
+            "required": true,
+            "in": "path",
+            "description": "Organisation UUID or slug.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Resource UUID.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancel the code, registration ceremony and any pending enrolment. Approved keys remain usable."
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_session": []
+          }
+        ],
+        "tags": [
+          "AttendanceSecurity"
+        ]
+      }
+    },
+    "/api/v1/organisations/{org}/attendance/security/replacement-requests": {
+      "post": {
+        "operationId": "AttendanceSecurityController_replacement",
+        "parameters": [
+          {
+            "name": "org",
+            "required": true,
+            "in": "path",
+            "description": "Organisation UUID or slug.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Request supervised replacement of your credential. Requires an existing approved or previously revoked credential. Notifies the owner; grants no attendance permission."
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The endpoint rate limit was reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_session": []
+          }
+        ],
+        "tags": [
+          "AttendanceSecurity"
+        ]
+      }
+    },
     "/api/v1/organisations/{org}/attendance/security/registration/options": {
       "post": {
         "operationId": "AttendanceSecurityController_start",
@@ -8034,9 +8804,19 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationCodeInput"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
-            "description": "WebAuthn creation options (binary fields in base64url). Requires login within five minutes.",
+            "description": "Consume the supervised code and return WebAuthn creation options. Requires login within five minutes; limited to 12 requests per account per 15 minutes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8372,7 +9152,7 @@
         },
         "responses": {
           "201": {
-            "description": "Independent owner decision; approving a replacement revokes the old credential.",
+            "description": "Independent owner or delegated supervisor decision. Approving a replacement atomically revokes the old key. Revocation requires a reason.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8530,7 +9310,7 @@
         },
         "responses": {
           "201": {
-            "description": "Fresh challenge for one employee, session, organisation, clock action and request ID.",
+            "description": "Validate workplace proof, fresh fix and approved key. Challenge binds session, organisation, employee, resolved workplace, action, request ID, and the supplied credential and location. Submit this exact payload with the assertion.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12126,19 +12906,28 @@
             "enum": [
               "INVALID_INPUT",
               "UNAUTHENTICATED",
-              "SESSION_EXPIRED",
               "FORBIDDEN",
               "NOT_FOUND",
               "CONFLICT",
               "TOO_LARGE",
-              "RATE_LIMITED",
               "UNAVAILABLE",
               "REQUEST_TIMEOUT",
               "SERVER_ERROR",
+              "SESSION_EXPIRED",
               "RECENT_LOGIN_REQUIRED",
               "ATTENDANCE_VERIFICATION_FAILED",
               "CREDENTIAL_PENDING",
-              "CREDENTIAL_REVOKED"
+              "CREDENTIAL_REVOKED",
+              "INVALID_REGISTRATION_CODE",
+              "INVALID_REGISTRATION_RESPONSE",
+              "REGISTRATION_CHALLENGE_INVALID",
+              "SUPERVISED_REGISTRATION_REQUIRED",
+              "REPLACEMENT_REQUEST_REQUIRED",
+              "BACKUP_ELIGIBLE_CREDENTIAL",
+              "CREDENTIAL_STATE_CONFLICT",
+              "WORKPLACE_VERIFICATION_FAILED",
+              "STALE_LOCATION",
+              "RATE_LIMITED"
             ]
           },
           "message": {
@@ -12271,6 +13060,10 @@
       "MembershipResponse": {
         "type": "object",
         "properties": {
+          "manageAttendanceCredentials": {
+            "type": "boolean",
+            "description": "Explicit supervisor delegation, effective only within assigned workplaces. Owners have independent authority."
+          },
           "organisationId": {
             "type": "string",
             "format": "uuid"
@@ -12302,6 +13095,7 @@
           }
         },
         "required": [
+          "manageAttendanceCredentials",
           "organisationId",
           "organisationSlug",
           "organisationName",
@@ -13095,6 +13889,11 @@
       "EmployeeResponse": {
         "type": "object",
         "properties": {
+          "replacementRequestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -13171,6 +13970,7 @@
           }
         },
         "required": [
+          "replacementRequestedAt",
           "id",
           "organisationId",
           "membershipId",
@@ -13740,7 +14540,9 @@
               "assertion_required",
               "session_missing",
               "challenge_missing_or_expired",
+              "challenge_payload_mismatch",
               "credential_not_found",
+              "no_approved_credential",
               "credential_policy_mismatch",
               "user_handle_mismatch",
               "invalid_assertion"
@@ -13794,33 +14596,6 @@
           "attemptId",
           "verificationStatus",
           "error"
-        ]
-      },
-      "AssertionInput": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Base64url credential rawId."
-          },
-          "clientDataJSON": {
-            "type": "string"
-          },
-          "authenticatorData": {
-            "type": "string"
-          },
-          "signature": {
-            "type": "string"
-          },
-          "userHandle": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "clientDataJSON",
-          "authenticatorData",
-          "signature"
         ]
       },
       "Credential": {
@@ -13885,17 +14660,36 @@
           "capturedAt"
         ]
       },
+      "AssertionInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Base64url credential rawId."
+          },
+          "clientDataJSON": {
+            "type": "string"
+          },
+          "authenticatorData": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "userHandle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "clientDataJSON",
+          "authenticatorData",
+          "signature"
+        ]
+      },
       "AttemptInput": {
         "type": "object",
         "properties": {
-          "assertion": {
-            "description": "Fresh personal WebAuthn assertion when attendance security is enforced.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AssertionInput"
-              }
-            ]
-          },
           "clientRequestId": {
             "type": "string",
             "format": "uuid"
@@ -13967,6 +14761,14 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/Location"
+              }
+            ]
+          },
+          "assertion": {
+            "description": "Fresh personal WebAuthn assertion when attendance security is enforced.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssertionInput"
               }
             ]
           }
@@ -14156,6 +14958,17 @@
           "attendanceSecurity"
         ]
       },
+      "ManagerPermission": {
+        "type": "object",
+        "properties": {
+          "manageAttendanceCredentials": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "manageAttendanceCredentials"
+        ]
+      },
       "PersonalCredentialStatus": {
         "type": "object",
         "properties": {
@@ -14185,6 +14998,30 @@
           "createdAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "approvedBy": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "lastVerifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "revocationReason": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -14193,7 +15030,56 @@
           "status",
           "backupEligible",
           "backedUp",
-          "createdAt"
+          "createdAt",
+          "approvedAt",
+          "approvedBy",
+          "lastVerifiedAt",
+          "revokedAt",
+          "revocationReason"
+        ]
+      },
+      "SupervisionConfirmation": {
+        "type": "object",
+        "properties": {
+          "identityVerified": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Employer has physically verified the named employee."
+          }
+        },
+        "required": [
+          "identityVerified"
+        ]
+      },
+      "RegistrationCodeResponse": {
+        "type": "object",
+        "properties": {
+          "registrationCode": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{22}$"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "registrationCode",
+          "expiresAt"
+        ]
+      },
+      "RegistrationCodeInput": {
+        "type": "object",
+        "properties": {
+          "registrationCode": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{22}$"
+          }
+        },
+        "required": [
+          "registrationCode"
         ]
       },
       "CredentialDescriptor": {
@@ -14295,6 +15181,16 @@
               }
             }
           },
+          "hints": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "client-device"
+              ]
+            },
+            "description": "Prefer the platform authenticator when supported."
+          },
           "excludeCredentials": {
             "type": "array",
             "items": {
@@ -14307,6 +15203,7 @@
           "timeout",
           "pubKeyCredParams",
           "attestation",
+          "hints",
           "excludeCredentials"
         ]
       },
@@ -14340,6 +15237,16 @@
               "reject",
               "revoke"
             ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Required for revocation.",
+            "enum": [
+              "lost",
+              "damaged",
+              "compromised",
+              "employer_decision"
+            ]
           }
         },
         "required": [
@@ -14349,6 +15256,10 @@
       "AssertionRequest": {
         "type": "object",
         "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "action": {
             "type": "string",
             "enum": [
@@ -14356,14 +15267,75 @@
               "CHECK_OUT"
             ]
           },
-          "clientRequestId": {
-            "type": "string",
-            "format": "uuid"
+          "credential": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "method",
+                  "token"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "QR"
+                    ]
+                  },
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "method",
+                  "workplaceId",
+                  "pin"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "PIN"
+                    ]
+                  },
+                  "workplaceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "pin": {
+                    "type": "string",
+                    "pattern": "^\\d{5}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ],
+            "description": "QR mode requires method and token. PIN mode requires method, workplaceId and a five-digit pin.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Credential"
+              }
+            ]
+          },
+          "location": {
+            "description": "One selected position estimate; do not send a list of readings.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Location"
+              }
+            ]
           }
         },
         "required": [
+          "clientRequestId",
           "action",
-          "clientRequestId"
+          "credential",
+          "location"
         ]
       },
       "AssertionOptions": {
@@ -14410,6 +15382,8 @@
             "type": "string",
             "enum": [
               "replacements",
+              "replacement_requests",
+              "registration_denials",
               "verification_failures",
               "revoked_key_presented",
               "workplace_denials",

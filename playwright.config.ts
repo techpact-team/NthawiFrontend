@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test'
 const externalPreview = process.env.NTHAWI_TEST_BASE_URL
 export default defineConfig({
   testDir: './tests',
-  testIgnore: ['**/admin-app.spec.ts', '**/contract-v1-ui.spec.ts', '**/live-fullstack.spec.ts', '**/phase37-contract.spec.ts'],
+  testIgnore: ['**/admin-app.spec.ts', '**/contract-v1-ui.spec.ts', '**/live-fullstack.spec.ts', '**/phase38-device-onboarding.spec.ts'],
   workers: 2,
   timeout: 120_000,
   expect: { timeout: 20_000 },
@@ -15,7 +15,7 @@ export default defineConfig({
   webServer: externalPreview
     ? undefined
     : {
-        command: 'npm run dev -- --hostname 127.0.0.1 --port 3187',
+        command: 'node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 3187',
         url: 'http://127.0.0.1:3187',
         env: {
           NEXT_PUBLIC_NTHAWI_DATA_MODE: 'demo',

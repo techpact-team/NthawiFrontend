@@ -25,6 +25,7 @@ import {
   Menu,
   PanelLeftClose,
   Settings,
+  Smartphone,
   UserRound,
   Users,
 } from 'lucide-react'
@@ -80,6 +81,7 @@ const icons = {
   subscriptions: CreditCard,
   support: Headphones,
   home: Home,
+  'device-setup': Smartphone,
   history: BookOpen,
   schedule: CalendarDays,
   profile: UserRound,

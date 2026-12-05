@@ -21,6 +21,7 @@ import {
   Filter,
   Grid,
   Heading,
+  human,
   Metrics,
   Modal,
   Panel,
@@ -31,6 +32,7 @@ import {
   type Cell,
 } from './work-ui'
 import { EmployeeForm, ScheduleForm, WorkplaceForm } from './workforce-forms'
+import { currentCredential, EmployerDeviceSection, useCredentialDirectory } from './device-registration'
 import { Boundary, Poster } from './workplace-location'
 import { CorrectionList } from './corrections'
 
@@ -256,15 +258,37 @@ function WorkforceWithAttendance({
       ...(id && page === 'employees' ? { employeeId: id } : {}),
       ...(id && page === 'workplaces' ? { workplaceId: id } : {}),
     }),
-    cor = useCorrections(id && page === 'employees' ? slug : null)
+    cor = useCorrections(id && page === 'employees' ? slug : null),
+    devices = useCredentialDirectory(slug, page === 'employees' && DATA_SOURCE === 'api')
 
-  if (waiting(...book.queries) || (id && page === 'employees' && waiting(cor))) {
-    return <Wait queries={[...book.queries, cor]} />
+  if (waiting(...book.queries) || (id && page === 'employees' && waiting(cor)) ||
+      (page === 'employees' && DATA_SOURCE === 'api' && waiting(devices))) {
+    return <Wait queries={[...book.queries, cor, devices]} />
   }
   const employees = book.employees.data!,
     workplaces = book.workplaces.data!,
     schedules = book.schedules.data!
   const supply = { workplaces, schedules }
+  const devicesByEmployee = new Map<string, typeof devices.data>()
+  for (const key of devices.data ?? []) {
+    const rows = devicesByEmployee.get(key.employeeId) ?? []
+    rows.push(key)
+    devicesByEmployee.set(key.employeeId, rows)
+  }
+  const deviceCell = (employeeId: string): Cell => {
+    if (DATA_SOURCE !== 'api') return '—'
+    const rows = devicesByEmployee.get(employeeId) ?? []
+    const approved = rows.find((key) => key.status === 'approved')
+    const pending = rows.find((key) => key.status === 'pending')
+    if (approved && pending) return {
+      text: 'approved; replacement pending',
+      view: <span><Status value="approved" /> <small>Replacement pending</small></span>,
+    }
+    const key = currentCredential(rows)
+    return key
+      ? { text: human(key.status), view: <Status value={key.status} /> }
+      : badge('not_registered')
+  }
 
   if (id && page === 'employees') {
     const e = employees.find((item) => item.id === id)
@@ -296,6 +320,10 @@ function WorkforceWithAttendance({
             <dd>{schedules.find((sch) => sch.id === e.scheduleId)?.name || 'Unassigned'}</dd>
           </dl>
         </Panel>
+        {DATA_SOURCE === 'api' && (
+          <EmployerDeviceSection employeeId={e.id} employeeName={e.fullName} timezone={book.tz}
+            replacementRequestedAt={e.replacementRequestedAt} />
+        )}
         <Panel title="Account access">
           <p>
             {e.role === 'supervisor' ? 'Supervisor' : 'Employee'} · <Status value={e.status} />
@@ -444,6 +472,7 @@ function WorkforceWithAttendance({
             'Workplace',
             'Position',
             'Account',
+            'Attendance device',
             'Attendance today',
           ]}
           rows={employees
@@ -460,6 +489,7 @@ function WorkforceWithAttendance({
               workplaces.find((w) => w.id === e.workplaceId)?.name || 'Unassigned',
               e.position,
               badge(e.status),
+              deviceCell(e.id),
               badge(book.rows.find((r) => r.employee.id === e.id)?.status || null),
             ])}
         />
