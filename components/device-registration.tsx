@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import { Check, Copy, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react'
 import {
@@ -14,12 +14,15 @@ import {
   type SecurityPolicy,
 } from '@/lib/attendance/security'
 import { DATA_SOURCE } from '@/lib/api/client'
+import { describeError, isNotFoundError } from '@/lib/api/errors'
 import { useApiAction, useApiQuery } from '@/lib/api/hooks'
+import type { Employee } from '@/lib/domain/types'
 import { formatDateTime } from '@/lib/time'
 import { useShell } from './shell'
 import { Action, Modal, Status, Wait, waiting } from './work-ui'
 
 const EXCEPTION_URL = '/employee/history?action=credential-exception'
+const DEVICE_URL = '/employee/device-setup'
 
 export function useEmployeeCredentials(slug: string, enabled = true) {
   return useApiQuery(enabled && DATA_SOURCE === 'api' ? ['my-credentials', slug] : null,
@@ -41,6 +44,16 @@ export function currentCredential(rows: PersonalCredential[]) {
     [...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
 }
 
+function usableCredential(credentials: PersonalCredential[] | undefined, policy?: SecurityPolicy) {
+  return credentials?.find((key) => key.status === 'approved' &&
+    (policy !== 'required_non_backup' || !key.backupEligible))
+}
+
+export function canRecordAttendance(employee: Employee, policy: SecurityPolicy | undefined, keys: ReturnType<typeof useEmployeeCredentials>) {
+  return employee.attendanceReady ??
+    (policy === 'optional' || Boolean(policy && !keys.error && usableCredential(keys.data, policy)))
+}
+
 export function classification(key: { backupEligible: boolean; backedUp: boolean }) {
   if (!key.backupEligible) return 'Non-backup credential'
   return key.backedUp ? 'Backup eligible · backed up' : 'Backup eligible'
@@ -57,7 +70,7 @@ export function DeviceFacts({ credential, timezone }: { credential: PersonalCred
       <dt>Attendance status</dt>
       <dd><Status value={credential.status} /></dd>
       <dt>Nthawi Attendance Device ID</dt>
-      <dd><code>{credential.id}</code></dd>
+      <dd><code>{credential.attendanceDeviceId ?? credential.id}</code></dd>
       <dt>Device registration date</dt>
       <dd>{when(credential.createdAt, timezone)}</dd>
       <dt>Approval status</dt>
@@ -118,11 +131,12 @@ export function RevokeDevice({ slug, credential, name }: { slug: string; credent
   )
 }
 
-export function RegistrationCodeDialog({ slug, employeeId, name, replacementRequestedAt, timezone }: {
+export function RegistrationCodeDialog({ slug, employeeId, name, replacementRequestedAt, replaceExisting = false, timezone }: {
   slug: string
   employeeId: string
   name: string
   replacementRequestedAt?: string | null
+  replaceExisting?: boolean
   timezone: string
 }) {
   const { run, pending } = useApiAction()
@@ -139,7 +153,7 @@ export function RegistrationCodeDialog({ slug, employeeId, name, replacementRequ
       .catch(() => { if (active) setQr('') })
     return () => { active = false }
   }, [issued])
-  const replacement = Boolean(replacementRequestedAt)
+  const replacement = replaceExisting || Boolean(replacementRequestedAt)
   const label = replacement ? 'Authorise replacement device' : 'Register attendance device'
   return (
     <Modal label={label} triggerClassName="btn primary icon-action"
@@ -154,8 +168,8 @@ export function RegistrationCodeDialog({ slug, employeeId, name, replacementRequ
           </p>
           {replacement && (
             <p className="notice">
-              {name} requested a replacement on {when(replacementRequestedAt, timezone)}. Issuing a
-              code authorises the new device; approving its registration revokes the previous one.
+              {replacementRequestedAt && <>{name} requested a replacement on {when(replacementRequestedAt, timezone)}. </>}
+              Approving the replacement revokes any previously approved device.
             </p>
           )}
           {issued ? (
@@ -188,7 +202,7 @@ export function RegistrationCodeDialog({ slug, employeeId, name, replacementRequ
                 onChange={(event) => setIdentityVerified(event.target.checked)} /> I verified {name}’s identity in person.</span>
             </label>
             <button className="btn primary" disabled={pending || !identityVerified} aria-busy={pending} onClick={async () => {
-              const result = await run(() => personalSecurity.registrationCode(slug, employeeId), {
+              const result = await run(() => personalSecurity.registrationCode(slug, employeeId, replaceExisting), {
                 success: 'Registration code issued',
                 invalidate: ['credential-directory', 'my-credentials', 'employees'],
               })
@@ -284,144 +298,204 @@ export function EmployerDeviceSection({ employeeId, employeeName, timezone, repl
  * triggers this step; a lost or unavailable device uses an employer-supervised
  * replacement instead of a silent new registration.
  */
-export function EmployeeDeviceSetup({ policy, timezone, keys, replacementRequestedAt }: {
+export function EmployeeDeviceSetup({ policy, timezone, keys, employee, refreshWork }: {
   policy?: SecurityPolicy
   timezone: string
   keys: ReturnType<typeof useEmployeeCredentials>
-  replacementRequestedAt?: string | null
+  employee: Employee
+  refreshWork: () => Promise<unknown>
 }) {
   const { slug } = useShell()
   const { run, pending } = useApiAction()
+  const registration = useRef<AbortController | null>(null)
+  useEffect(() => () => registration.current?.abort(), [])
   const [code, setCode] = useState('')
-  const [registered, setRegistered] = useState<PersonalCredential | null>(null)
   const [message, setMessage] = useState('')
   const [setupReplacement, setSetupReplacement] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [verifying, setVerifying] = useState(false)
+  const { attendanceRegistrationState: state, replacementRequestedAt } = employee
   const credentials = keys.data ?? []
-  const registeredIsListed = credentials.some((key) => key.id === registered?.id)
-  const approved = credentials.find((key) => key.status === 'approved') ??
-    (!registeredIsListed && registered?.status === 'approved' ? registered : undefined)
-  const pendingCredential = credentials.find((key) => key.status === 'pending') ??
-    (!registeredIsListed && registered?.status === 'pending' ? registered : undefined)
-  const live = approved ?? pendingCredential ?? registered ?? currentCredential(credentials)
-  const pendingApproval = Boolean(pendingCredential)
+  const usable = usableCredential(credentials, policy)
+  const approved = state && (!employee.attendanceReady || usable?.attendanceDeviceId !== employee.approvedAttendanceDeviceId)
+    ? undefined : usable
+  const pendingCredential = credentials.find((key) => key.status === 'pending')
+  const pendingApproval = state ? state === 'pending_approval' : Boolean(pendingCredential)
+  const activeCode = state === 'pending_registration'
+  const replacement = Boolean(replacementRequestedAt) || state === 'revoked' || state === 'replacement_required'
+  const historical = currentCredential(credentials)
   const available = supportsVerification()
-  const verify = async () => {
-    if (!code.trim() || pending) return
-    setMessage('')
-    const result = await run(() => registerCredential(slug, code, new AbortController().signal), {
-      success: 'Device verification sent for approval',
-      invalidate: ['my-credentials', 'credential-directory'],
-      onError: (error) => setMessage(error instanceof Error ? error.message : 'Device verification could not be completed.'),
-    })
-    if (result.ok) {
-      setRegistered(result.data)
-      setCode('')
-      void keys.mutate()
+
+  async function checkStatus() {
+    setChecking(true)
+    try {
+      await Promise.all([refreshWork(), keys.mutate()])
+    } finally {
+      setChecking(false)
     }
   }
-  const registrationForm = (replacement = false) => <>
-    <h2>{replacement ? 'Set up replacement device' : 'Set up your attendance device'}</h2>
-    <p>{replacement
-      ? 'Enter the single-use code your employer issued for this replacement on the attendance phone you intend to use.'
-      : 'This is a one-time step. Your employer verifies your identity in person and gives you a single-use registration code.'}</p>
-    {!replacement && <ol className="registration-steps">
-      <li>Ask your employer for an attendance registration code.</li>
-      <li>Sign in on the phone you intend to use for attendance.</li>
-      <li>Enter the code, then use your screen lock or security key when your device asks.</li>
-    </ol>}
-    {!available ? <div className="notice" role="status">
+
+  const verify = async () => {
+    if (pending || registration.current) return
+    const candidate = code.trim()
+    if (!/^[A-Za-z0-9_-]{22}$/.test(candidate)) {
+      setMessage('Enter the full one-time code from your employer.')
+      return
+    }
+    const controller = new AbortController()
+    registration.current = controller
+    setVerifying(true)
+    setMessage('')
+    const result = await run(async () => {
+      const credential = await registerCredential(slug, candidate, controller.signal)
+      await keys.mutate((rows) => [credential, ...(rows ?? []).filter((key) => key.id !== credential.id)], false)
+      return credential
+    }, {
+      success: 'Device verification sent for approval',
+      invalidate: ['my-work', 'my-credentials', 'credential-directory'],
+      onError: (error) => {
+        if (controller.signal.aborted) return
+        setMessage(isNotFoundError(error)
+          ? 'Device registration is unavailable in this workspace. Ask your employer to contact support.'
+          : describeError(error).description)
+      },
+    })
+    registration.current = null
+    setVerifying(false)
+    if (result.ok) setCode('')
+  }
+  const unsupported = <div className="notice" role="status">
       <strong>This browser cannot verify an attendance device.</strong>
       <p>Use a supported phone in a secure browser, or ask your employer for an attendance exception.</p>
       <Link className="text-link" href={EXCEPTION_URL}>Request an attendance exception →</Link>
-    </div> : <div className="form">
+    </div>
+  const registrationForm = () => !available ? unsupported : <>
+    <p className="caption">Enter the code from your employer on the phone you’ll use for attendance.</p>
+    <form className="form" onSubmit={(event) => { event.preventDefault(); void verify() }}>
       <label className="field">
         One-time registration code
-        <input value={code} onChange={(event) => setCode(event.target.value)}
-          autoComplete="one-time-code" maxLength={22} required />
-        <small>Ask your employer for the code. Do not enter a serial number or IMEI.</small>
+        <input value={code} onChange={(event) => { setCode(event.target.value); setMessage('') }}
+          autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} disabled={pending} required />
       </label>
-      <button className="btn primary" disabled={pending || !code.trim()} aria-busy={pending} onClick={() => void verify()}>
+      <button className="btn primary" type="submit" disabled={pending || !code.trim()} aria-busy={pending}>
         {pending ? 'Verifying with your device…' : 'Verify attendance device'}
       </button>
-    </div>}
-    {message && <p className="error" role="alert">{message}</p>}
+    </form>
   </>
+
+  const checkButton = (label: string) => <button type="button" className="btn outline"
+    disabled={checking || pending} aria-busy={checking} onClick={() => void checkStatus()}>
+    <RefreshCw size={16} aria-hidden="true" /> {checking ? 'Checking…' : label}
+  </button>
+
+  const requestReplacement = <button type="button" className="btn outline" disabled={pending} onClick={async () => {
+    setMessage('')
+    await run(() => personalSecurity.requestReplacement(slug), {
+      success: 'Replacement requested · your employer will review it',
+      invalidate: ['employees', 'my-credentials', 'my-work'],
+      onError: (error) => setMessage(describeError(error).description),
+    })
+  }}>Request a replacement</button>
+
   const content = (): ReactNode => {
     if (approved) return <>
       <h2>Attendance Ready</h2>
-      <p role="status">Your attendance device is approved. You can record attendance with your workplace QR code or PIN.</p>
+      <p className="caption" role="status">Your attendance device is approved.</p>
       <DeviceFacts credential={approved} timezone={timezone} />
-      {pendingCredential && <p role="status">A replacement device is waiting for employer approval.</p>}
-      <Link className="btn primary" href="/employee/home">Continue to dashboard →</Link>
-      {replacementRequestedAt && !pendingCredential && (setupReplacement
-        ? registrationForm(true)
-        : <button type="button" className="btn outline" onClick={() => setSetupReplacement(true)}>Enter replacement code</button>)}
-      {!replacementRequestedAt && <>
-      <p className="caption">If you cannot access this device, request a supervised replacement.</p>
-      <button className="btn outline" disabled={pending} onClick={async () => {
-        const result = await run(() => personalSecurity.requestReplacement(slug), {
-          success: 'Replacement requested · your employer will review it',
-          invalidate: ['employees', 'my-credentials', 'my-work'],
-        })
-        if (!result.ok) setMessage('A replacement could not be requested yet. Ask your employer for help.')
-      }}>Request a replacement</button>
+      {pendingApproval && <p role="status">A replacement device is waiting for employer approval.
+        {pendingCredential && <> Device ID <code>{pendingCredential.attendanceDeviceId ?? pendingCredential.id}</code></>}
+      </p>}
+      {activeCode || (!state && setupReplacement) || verifying ? registrationForm() : <>
+        {replacementRequestedAt && !pendingApproval && <p role="status">Ask your employer for a replacement code.</p>}
+        <div className="row">
+          <Link className="btn primary" href="/employee/home">Continue to dashboard →</Link>
+          {pendingApproval ? checkButton('Check approval status')
+            : replacementRequestedAt ? state ? checkButton('Check registration status')
+              : <button type="button" className="btn outline" onClick={() => setSetupReplacement(true)}>Enter replacement code</button>
+            : requestReplacement}
+        </div>
       </>}
-      {message && <p className="error" role="alert">{message}</p>}
     </>
     if (pendingApproval) return <>
       <h2>Device Verification pending</h2>
-      <p role="status">Your device is registered. Your employer must approve it before you can record attendance. This page updates automatically.</p>
-      {live && <DeviceFacts credential={live} timezone={timezone} />}
-      <button className="btn outline" disabled={keys.isValidating} onClick={() => void keys.mutate()}>
-        <RefreshCw size={16} /> Check approval status
-      </button>{' '}
-      <Link className="text-link" href="/employee/home">Continue to dashboard →</Link>
+      <p className="caption" role="status">Your employer must approve this device before you can use it to record attendance.</p>
+      {pendingCredential && <DeviceFacts credential={pendingCredential} timezone={timezone} />}
+      <div className="row">
+        {checkButton('Check approval status')}
+        <Link className="text-link" href="/employee/home">Continue to dashboard →</Link>
+      </div>
     </>
     return <>
-      {registrationForm()}
-      {(live || keys.data?.some((key) => key.status === 'revoked')) && !replacementRequestedAt && (
-        <p>Your device is lost or unavailable? <button className="text-link" disabled={pending} onClick={async () => {
-          const result = await run(() => personalSecurity.requestReplacement(slug), {
-            success: 'Replacement requested · your employer will review it',
-            invalidate: ['employees', 'my-credentials', 'my-work'],
-          })
-          if (!result.ok) setMessage('A replacement could not be requested yet. Ask your employer for help.')
-        }}>Request a replacement</button></p>
-      )}
-      <p><Link className="text-link" href="/employee/history">History and corrections →</Link></p>
+      <h2>{replacement ? 'Set up replacement device' : 'Set up your attendance device'}</h2>
+      {historical?.status === 'revoked' && <p role="status"><Status value="revoked" /> Your previous device was revoked.</p>}
+      {historical?.status === 'rejected' && <p role="status"><Status value="rejected" /> Your previous registration was not approved.</p>}
+      {activeCode || !state || verifying ? registrationForm() : <>
+        <p className="caption">Ask your employer to verify your identity and issue a one-time {replacement ? 'replacement' : 'registration'} code.</p>
+        {available ? checkButton('Check registration status') : unsupported}
+      </>}
+      {!replacementRequestedAt && (historical?.status === 'revoked' || historical?.status === 'approved') &&
+        !activeCode && <div className="row">{requestReplacement}</div>}
     </>
   }
-  return <section className="panel" id="attendance-registration">
+  return <section className="panel device-setup" id="attendance-registration">
     <p className="eyebrow">Attendance device</p>
     {policy === 'optional' && !approved && <p className="caption">Your workplace currently allows optional device registration.</p>}
-    {keys.error ? <Wait queries={[keys]} inline /> : content()}
+    {DATA_SOURCE !== 'api' ? <p className="caption">Device registration is available with the connected API.</p>
+      : waiting(keys) || keys.error ? <Wait queries={[keys]} message="Checking device status…" inline /> : content()}
+    {message && <p className="error" role="alert">{message}</p>}
   </section>
 }
 
-/** Compact readiness shown on the dashboard and before clock actions. */
-export function AttendanceReadiness({ policy, credentials }: {
+type DeviceStatusProps = {
   policy?: SecurityPolicy
   credentials: ReturnType<typeof useEmployeeCredentials>
-}) {
+  employee: Employee
+}
+
+export function HomeDeviceStatus({ policy, credentials, employee }: DeviceStatusProps) {
+  const state = employee.attendanceRegistrationState
+  if (!state && credentials.error) return <p className="readiness" role="alert">Device status could not be checked.</p>
+  if (!state && !credentials.data) return <p className="readiness" role="status">Checking device status…</p>
+  if (canRecordAttendance(employee, policy, credentials) &&
+    (state ? employee.approvedAttendanceDeviceId : usableCredential(credentials.data, policy))) {
+    return <p className="readiness ready" role="status"><Check size={16} aria-hidden="true" /> Attendance device approved.</p>
+  }
+  if (state === 'pending_approval' || (!state && credentials.data?.some((key) => key.status === 'pending'))) {
+    return <p className="readiness" role="status">Device registration is awaiting employer approval.</p>
+  }
+  const replacement = state === 'revoked' || state === 'replacement_required'
+  if (policy === 'optional' && state !== 'pending_registration' && !replacement) return null
+  return <section className="readiness home-device" aria-label="Device registration">
+    <p>{replacement ? 'Ask your employer to authorise a replacement device.'
+      : !state || state === 'pending_registration' ? 'Register your device to record attendance.'
+      : 'Ask your employer for a registration code.'}</p>
+    <Link className="btn primary" href={DEVICE_URL}>{replacement ? 'Manage device' : 'Register device'}</Link>
+  </section>
+}
+
+/** Readiness shown before clock actions. */
+export function AttendanceReadiness({ policy, credentials, employee }: DeviceStatusProps) {
   if (DATA_SOURCE !== 'api') return null
   if (credentials.error) return <p className="readiness" role="alert">
     Attendance device status could not be checked. Try again before recording attendance.
   </p>
   if (credentials.data === undefined) return <p className="readiness" role="status">Checking attendance readiness…</p>
   if (!policy) return <p className="readiness" role="status">Checking your workplace attendance requirements…</p>
-  const approved = credentials.data.find((key) => key.status === 'approved')
+  const ready = canRecordAttendance(employee, policy, credentials)
+  const approved = ready && (employee.approvedAttendanceDeviceId ?? usableCredential(credentials.data, policy)?.id)
   if (approved) return <p className="readiness ready" role="status">
-    <Check size={16} aria-hidden="true" /> Attendance Ready · Device ID <code>{approved.id}</code>
+    <Check size={16} aria-hidden="true" /> Attendance Ready · Device ID <code>{approved}</code>
   </p>
-  if (policy === 'optional') return <p className="readiness ready" role="status">
+  if (ready && policy === 'optional') return <p className="readiness ready" role="status">
     <Check size={16} aria-hidden="true" /> Attendance Ready · Device Verification is optional
   </p>
-  if (credentials.data.some((key) => key.status === 'pending')) return <p className="readiness" role="status">
+  if (employee.attendanceRegistrationState === 'pending_approval' ||
+    (!employee.attendanceRegistrationState && credentials.data.some((key) => key.status === 'pending'))) return <p className="readiness" role="status">
     <RefreshCw size={16} aria-hidden="true" /> Device Verification pending employer approval.{' '}
-    <Link className="text-link" href="/employee/device-setup">View status</Link>
+    <Link className="text-link" href={DEVICE_URL}>View status</Link>
   </p>
   return <p className="readiness" role="alert">
     Your employer needs to complete attendance device registration. Ask them to verify your identity and issue a registration code.{' '}
-    <Link className="text-link" href="/employee/device-setup">Open device setup</Link>
+    <Link className="text-link" href={DEVICE_URL}>Open device setup</Link>
   </p>
 }

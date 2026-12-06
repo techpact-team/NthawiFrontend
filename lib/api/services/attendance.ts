@@ -66,6 +66,10 @@ export function mapWorkContext(ctx: AttendanceContextResponse): MyWorkContext {
     employee: mapEmployee(ctx.employee),
     workplace: ctx.workplace ? mapWorkplace(ctx.workplace) : null,
     schedule: ctx.schedule ? mapSchedule(ctx.schedule) : null,
+    date: ctx.date,
+    scheduleDay: ctx.scheduleDay,
+    records: ctx.records?.map(mapAttendanceRecord),
+    openSession: ctx.openSession ? mapAttendanceRecord(ctx.openSession) : null,
   }
 }
 

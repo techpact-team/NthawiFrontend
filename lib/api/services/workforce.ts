@@ -34,6 +34,9 @@ export function mapEmployee(employee: EmployeeResponse): Employee {
     status: employee.status as EmployeeStatus,
     createdAt: employee.createdAt,
     replacementRequestedAt: employee.replacementRequestedAt,
+    attendanceRegistrationState: employee.attendanceRegistrationState,
+    attendanceReady: employee.attendanceReady,
+    approvedAttendanceDeviceId: employee.approvedAttendanceDeviceId,
   }
 }
 
@@ -74,6 +77,7 @@ export function mapSchedule(schedule: ScheduleResponse): Schedule {
     organisationId: schedule.organisationId,
     name: schedule.name,
     days: schedule.days as Weekday[],
+    workingDays: schedule.workingDays,
     startTime: schedule.startTime,
     endTime: schedule.endTime,
     graceMinutes: schedule.graceMinutes,
@@ -131,6 +135,7 @@ function buildScheduleBody(input: ScheduleInput): components['schemas']['Schedul
     endTime: input.endTime,
     graceMinutes: Math.round(input.graceMinutes),
     breakMinutes: Math.round(input.breakMinutes),
+    ...(input.dayOverrides?.length ? { dayOverrides: input.dayOverrides } : {}),
     flexible: false,
   }
 }

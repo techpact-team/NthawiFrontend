@@ -18,11 +18,26 @@ test('the API issues Device IDs and lifecycle timestamps, and requires a complet
     properties: Record<string, unknown>
   }
   expect(credential.properties).toHaveProperty('id')
+  expect(credential.properties).toHaveProperty('attendanceDeviceId')
   expect(credential.properties).toHaveProperty('createdAt')
   expect(credential.properties).toHaveProperty('approvedAt')
   expect(credential.properties).toHaveProperty('lastVerifiedAt')
   expect(credential.properties).toHaveProperty('revokedAt')
   expect(credential.properties).not.toHaveProperty('deviceId')
+
+  const context = contract.components.schemas.AttendanceContextResponse as {
+    properties: Record<string, unknown>
+  }
+  expect(context.properties).toHaveProperty('date')
+  expect(context.properties).toHaveProperty('scheduleDay')
+  const schedule = contract.components.schemas.ScheduleResponse as {
+    properties: Record<string, unknown>
+  }
+  expect(schedule.properties).toHaveProperty('workingDays')
+  const invitation = contract.components.schemas.InvitationPreviewResponse as {
+    properties: Record<string, unknown>
+  }
+  expect(invitation.properties).toHaveProperty('attendanceSetupPending')
 
   const assertion = contract.components.schemas.AssertionRequest as {
     required: string[]

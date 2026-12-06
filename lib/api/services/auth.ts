@@ -42,6 +42,7 @@ export function mapInvitation(preview: InvitationPreviewResponse): Invitation {
     email: preview.email,
     fullName: preview.fullName,
     role: preview.role,
+    attendanceSetupPending: preview.attendanceSetupPending,
   }
 }
 

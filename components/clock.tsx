@@ -153,7 +153,7 @@ export function Clock({
     try {
       const api = await getApi()
       const receipt = await api.getAttendanceReceiptByRequest(work.organisation.slug, requestId)
-      await invalidate('my-attendance', 'attendance', 'attempts', 'dashboard-summary')
+      await invalidate('my-work', 'my-attendance', 'attendance', 'attempts', 'dashboard-summary')
       applyOutcome(receipt)
     } catch (e) {
       if (isNotFoundError(e)) {
@@ -350,7 +350,7 @@ export function Clock({
           work.organisation.slug,
           clientRequestId,
         )
-        await invalidate('my-attendance', 'attendance', 'attempts', 'dashboard-summary')
+        await invalidate('my-work', 'my-attendance', 'attendance', 'attempts', 'dashboard-summary')
         applyOutcome(reconciled)
       } catch (reconcileError) {
         if (isNotFoundError(reconcileError)) {

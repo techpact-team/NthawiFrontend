@@ -198,6 +198,9 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
                 {invite.data.fullName}, join {invite.data.organisationName} as {invite.data.role}.
               </p>
             )}
+            {invite.data?.attendanceSetupPending && (
+              <p className="caption">After accepting, sign in on your attendance phone to set up your device.</p>
+            )}
             {mode === 'register' && (
               <p>Start your 30-day trial, then check your email to activate your account.</p>
             )}

@@ -37,6 +37,9 @@ const TENANT_RESOURCES = new Set([
   'my-work',
   'my-attendance',
   'my-corrections',
+  'my-credentials',
+  'credential-directory',
+  'security-indicators',
 ])
 
 export function useApiQuery<T>(
@@ -290,8 +293,8 @@ export const usePayments = (slug: string | null) =>
 
 /* ── Employee self-service ────────────────────────────────────────────── */
 
-export const useMyWorkContext = (slug: string | null) =>
-  useApiQuery(scoped('my-work', slug), (api) => api.getMyWorkContext(slug!))
+export const useMyWorkContext = (slug: string | null, refreshInterval = 0) =>
+  useApiQuery(scoped('my-work', slug), (api) => api.getMyWorkContext(slug!), { refreshInterval })
 
 export const useMyAttendance = (slug: string | null, range: DateRange | null) =>
   useApiQuery(

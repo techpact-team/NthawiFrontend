@@ -162,8 +162,14 @@ function SchedulesList() {
           ]}
           rows={schedules.map((s) => [
             s.name,
-            ...WEEK_ORDER.map((d) => (s.days.includes(d) ? `${s.startTime}–${s.endTime}` : '—')),
-            `${s.flexible ? 'Flexible' : s.graceMinutes + ' min'} / ${s.breakMinutes} min`,
+            ...WEEK_ORDER.map((d) => {
+              const hours = s.workingDays?.find((day) => day.dayOfWeek === d)
+              if (hours) return `${hours.startTime}–${hours.endTime}${hours.endsNextDay ? ' (+1 day)' : ''}`
+              return !s.workingDays && s.days.includes(d) ? `${s.startTime}–${s.endTime}` : '—'
+            }),
+            `${s.flexible ? 'Flexible' : s.graceMinutes + ' min'} / ${
+              s.workingDays?.some((day) => day.breakMinutes !== s.breakMinutes) ? 'Varies' : `${s.breakMinutes} min`
+            }`,
             employees.filter((e) => e.scheduleId === s.id).length,
             {
               text: s.name,

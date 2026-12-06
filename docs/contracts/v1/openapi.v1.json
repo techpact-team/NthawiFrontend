@@ -4037,7 +4037,7 @@
         },
         "responses": {
           "201": {
-            "description": "Created employee and current assignments.",
+            "description": "Saved employee, assignments and attendance readiness. To start device setup during onboarding, issue a supervised code using the returned employee id. Creation and invitation do not depend on device setup succeeding.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6359,7 +6359,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Current employee, assigned workplace and schedule. Missing assignments are null.",
+            "description": "Current employee, assigned workplace and schedule for the organisation-local date. Missing assignments are null.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6474,7 +6474,7 @@
             "ws_session": []
           }
         ],
-        "summary": "Read the current employee’s workplace and schedule context.",
+        "summary": "Read the current employee’s attendance readiness, workplace and schedule context.",
         "tags": [
           "Attendance"
         ]
@@ -8358,7 +8358,7 @@
         },
         "responses": {
           "201": {
-            "description": "Issue a single-use code for a physically identified employee. Expires in five minutes; replaces previous codes, registration challenges and pending credentials. Display only to the employee.",
+            "description": "Onboarding: issue a five-minute code for an invited or active employee after identity verification. Only the activated employee can redeem it. For employer-initiated replacement explicitly set replaceExisting:true; the approved key remains active until replacement approval. Supersedes earlier codes, ceremonies and pending credentials.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13889,6 +13889,28 @@
       "EmployeeResponse": {
         "type": "object",
         "properties": {
+          "approvedAttendanceDeviceId": {
+            "type": "string",
+            "nullable": true,
+            "readOnly": true,
+            "description": "Public reference of the currently approved credential, including during replacement. Null before approval or after revocation."
+          },
+          "attendanceRegistrationState": {
+            "type": "string",
+            "enum": [
+              "not_registered",
+              "pending_registration",
+              "pending_approval",
+              "registered_and_approved",
+              "revoked",
+              "replacement_required"
+            ],
+            "description": "Current device setup or replacement progress, independent of employment status."
+          },
+          "attendanceReady": {
+            "type": "boolean",
+            "description": "Active linked employee satisfies the current device policy. Workplace, location, schedule and required fresh assertion are checked at submission."
+          },
           "replacementRequestedAt": {
             "type": "string",
             "format": "date-time",
@@ -13970,6 +13992,9 @@
           }
         },
         "required": [
+          "approvedAttendanceDeviceId",
+          "attendanceRegistrationState",
+          "attendanceReady",
           "replacementRequestedAt",
           "id",
           "organisationId",
@@ -14083,6 +14108,22 @@
       "InvitationPreviewResponse": {
         "type": "object",
         "properties": {
+          "organisationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attendanceSecurity": {
+            "type": "string",
+            "enum": [
+              "optional",
+              "required",
+              "required_non_backup"
+            ]
+          },
+          "attendanceSetupPending": {
+            "type": "boolean",
+            "description": "An unexpired supervised code is available for this invitee. Sign in on the intended attendance device after activation to redeem it."
+          },
           "email": {
             "type": "string",
             "format": "email"
@@ -14102,6 +14143,9 @@
           }
         },
         "required": [
+          "organisationId",
+          "attendanceSecurity",
+          "attendanceSetupPending",
           "email",
           "fullName",
           "organisationName",
@@ -14129,6 +14173,40 @@
           "password"
         ]
       },
+      "ScheduleWorkingDayResponse": {
+        "type": "object",
+        "properties": {
+          "dayOfWeek": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6,
+            "description": "Sunday=0 through Saturday=6."
+          },
+          "startTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "endTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "endsNextDay": {
+            "type": "boolean",
+            "description": "The end time falls on the next local calendar date."
+          },
+          "breakMinutes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "dayOfWeek",
+          "startTime",
+          "endTime",
+          "endsNextDay",
+          "breakMinutes"
+        ]
+      },
       "ScheduleResponse": {
         "type": "object",
         "properties": {
@@ -14151,13 +14229,22 @@
             },
             "type": "array"
           },
+          "workingDays": {
+            "description": "Configured working weekdays and their local hours, sorted Sunday through Saturday. Omitted weekdays are rest days.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleWorkingDayResponse"
+            }
+          },
           "startTime": {
             "type": "string",
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "Legacy weekly summary. Use workingDays when displaying hours by weekday."
           },
           "endTime": {
             "type": "string",
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "Legacy weekly summary. Use workingDays when displaying hours by weekday."
           },
           "graceMinutes": {
             "type": "integer",
@@ -14191,6 +14278,7 @@
           "organisationId",
           "name",
           "days",
+          "workingDays",
           "startTime",
           "endTime",
           "graceMinutes",
@@ -14201,9 +14289,56 @@
           "createdAt"
         ]
       },
+      "ScheduleDayOverrideInput": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "08:00"
+          },
+          "endTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "17:00"
+          },
+          "breakMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 240
+          },
+          "dayOfWeek": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6,
+            "description": "A weekday selected in days; Sunday=0 through Saturday=6."
+          }
+        },
+        "required": [
+          "startTime",
+          "endTime",
+          "breakMinutes",
+          "dayOfWeek"
+        ]
+      },
       "ScheduleInput": {
         "type": "object",
         "properties": {
+          "startTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "08:00"
+          },
+          "endTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "17:00"
+          },
+          "breakMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 240
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -14227,25 +14362,18 @@
             ],
             "type": "array"
           },
-          "startTime": {
-            "type": "string",
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
-            "example": "08:00"
-          },
-          "endTime": {
-            "type": "string",
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
-            "example": "17:00"
-          },
           "graceMinutes": {
             "type": "integer",
             "minimum": 0,
             "maximum": 240
           },
-          "breakMinutes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 240
+          "dayOverrides": {
+            "maxItems": 7,
+            "description": "Replace the default hours and break for selected working days. Include each weekday at most once.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleDayOverrideInput"
+            }
           },
           "flexible": {
             "type": "boolean",
@@ -14256,12 +14384,12 @@
           }
         },
         "required": [
-          "name",
-          "days",
           "startTime",
           "endTime",
-          "graceMinutes",
-          "breakMinutes"
+          "breakMinutes",
+          "name",
+          "days",
+          "graceMinutes"
         ]
       },
       "AttendanceReceiptWorkplaceResponse": {
@@ -14780,6 +14908,43 @@
           "location"
         ]
       },
+      "AttendanceScheduleDayResponse": {
+        "type": "object",
+        "properties": {
+          "dayOfWeek": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6,
+            "description": "Weekday of the organisation-local date; Sunday=0 through Saturday=6."
+          },
+          "isRestDay": {
+            "type": "boolean"
+          },
+          "startTime": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "Local scheduled start, or null on a rest day."
+          },
+          "endTime": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "Local scheduled end, or null on a rest day."
+          },
+          "endsNextDay": {
+            "type": "boolean",
+            "description": "The shift ends on the next local calendar date. False on rest days."
+          }
+        },
+        "required": [
+          "dayOfWeek",
+          "isRestDay",
+          "startTime",
+          "endTime",
+          "endsNextDay"
+        ]
+      },
       "AttendanceOrganisationContextResponse": {
         "type": "object",
         "properties": {
@@ -14829,7 +14994,8 @@
         "properties": {
           "date": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "description": "Current date in the organisation timezone."
           },
           "records": {
             "type": "array",
@@ -14867,6 +15033,16 @@
               }
             ]
           },
+          "scheduleDay": {
+            "nullable": true,
+            "description": "Current roster hours for date, independent of attendance records. Null without an active schedule.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceScheduleDayResponse"
+              }
+            ]
+          },
           "organisation": {
             "$ref": "#/components/schemas/AttendanceOrganisationContextResponse"
           }
@@ -14878,6 +15054,7 @@
           "employee",
           "workplace",
           "schedule",
+          "scheduleDay",
           "organisation"
         ]
       },
@@ -14976,6 +15153,16 @@
             "type": "string",
             "format": "uuid"
           },
+          "organisationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attendanceDeviceId": {
+            "type": "string",
+            "readOnly": true,
+            "pattern": "^NTW-[0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$",
+            "description": "Public Nthawi registration reference. Never a proof of possession or a WebAuthn rawId."
+          },
           "employeeId": {
             "type": "string",
             "format": "uuid"
@@ -15026,6 +15213,8 @@
         },
         "required": [
           "id",
+          "organisationId",
+          "attendanceDeviceId",
           "employeeId",
           "status",
           "backupEligible",
@@ -15047,6 +15236,10 @@
               true
             ],
             "description": "Employer has physically verified the named employee."
+          },
+          "replaceExisting": {
+            "type": "boolean",
+            "description": "Explicitly initiate replacement of an approved or previously revoked credential, even without an employee request."
           }
         },
         "required": [

@@ -305,6 +305,9 @@ export function WorkplaceForm({ workplace: w, done }: { workplace?: Workplace; d
 }
 export function ScheduleForm({ schedule: s, done }: { schedule?: Schedule; done: () => void }) {
   const { slug } = useShell()
+  const dayOverrides = s?.workingDays?.filter((day) =>
+    day.startTime !== s.startTime || day.endTime !== s.endTime || day.breakMinutes !== s.breakMinutes,
+  ) ?? []
   const fields: FieldSpec[] = [
     { name: 'name', label: 'Schedule name', value: s?.name, maxLength: 120 },
     ...WEEK_ORDER.map((day) => ({
@@ -359,7 +362,10 @@ export function ScheduleForm({ schedule: s, done }: { schedule?: Schedule; done:
         ]
       : []),
   ]
-  return (
+  return (<>
+    {dayOverrides.length > 0 && (
+      <p className="caption">Changing default hours keeps existing day-specific hours for selected working days.</p>
+    )}
     <Form
       fields={fields}
       done={done}
@@ -387,10 +393,12 @@ export function ScheduleForm({ schedule: s, done }: { schedule?: Schedule; done:
           endTime: v.endTime,
           graceMinutes: Number(v.graceMinutes),
           breakMinutes: Number(v.breakMinutes),
+          dayOverrides: dayOverrides.filter(({ dayOfWeek }) => v[`day${dayOfWeek}`])
+            .map(({ dayOfWeek, startTime, endTime, breakMinutes }) => ({ dayOfWeek, startTime, endTime, breakMinutes })),
           flexible: DATA_SOURCE === 'sample' ? v.flexible === 'on' : false,
         }
         return s ? api.updateSchedule(slug, s.id, input) : api.createSchedule(slug, input)
       }}
     />
-  )
+  </>)
 }

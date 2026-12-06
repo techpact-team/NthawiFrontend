@@ -112,11 +112,14 @@ export interface Workplace extends WorkplaceSummary {
 /** 0 = Sunday … 6 = Saturday. */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6
 
+type ApiSchemas = import('@/docs/contracts/v1/api-types').components['schemas']
+
 export interface Schedule {
   id: ID
   organisationId: ID
   name: string
   days: Weekday[]
+  workingDays?: ApiSchemas['ScheduleWorkingDayResponse'][]
   startTime: TimeOfDay
   /** An end time at or before the start time means the shift ends the next day. */
   endTime: TimeOfDay
@@ -148,6 +151,9 @@ export interface Employee {
   deactivatedAt?: ISODateTime
   /** Backend time of the employee's outstanding lost-device replacement request. */
   replacementRequestedAt?: ISODateTime | null
+  attendanceRegistrationState?: ApiSchemas['EmployeeResponse']['attendanceRegistrationState']
+  attendanceReady?: boolean
+  approvedAttendanceDeviceId?: string | null
 }
 
 /* ── Attendance ───────────────────────────────────────────────────────── */
@@ -422,6 +428,10 @@ export interface MyWorkContext {
   employee: Employee
   workplace: WorkplaceSummary | null
   schedule: Schedule | null
+  date?: ISODate
+  scheduleDay?: ApiSchemas['AttendanceScheduleDayResponse'] | null
+  records?: AttendanceRecord[]
+  openSession?: AttendanceRecord | null
 }
 
 /* ── Platform administration ──────────────────────────────────────────── */
@@ -503,7 +513,9 @@ export interface WorkplaceInput {
   status?: 'active' | 'inactive'
 }
 
-export type ScheduleInput = Omit<Schedule, 'id' | 'organisationId'>
+export type ScheduleInput = Omit<Schedule, 'id' | 'organisationId' | 'workingDays'> & {
+  dayOverrides?: ApiSchemas['ScheduleDayOverrideInput'][]
+}
 
 export type OrganisationPatch = Partial<
   Pick<Organisation, 'name' | 'industry' | 'contactEmail' | 'contactPhone' | 'timezone'>
@@ -543,4 +555,5 @@ export interface Invitation {
   email: string
   fullName: string
   role: OrgRole
+  attendanceSetupPending?: boolean
 }

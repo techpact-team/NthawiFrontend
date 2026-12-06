@@ -15,9 +15,9 @@ permissions:
 
 env:
   BACKEND_REPOSITORY: techpact-team/NthawiBackend
-  # Exact verified backend v0.2.0 commit supplying the Phase 38 device lifecycle contract.
+  # Phase 39A implementation supplying the roster and attendance readiness contract.
   # See docs/contracts/v1/source-release.txt for the matching contract hashes.
-  BACKEND_REF: 'c90d7ad7259fcdf27726cb803f3a832a5beba684'
+  BACKEND_REF: '28922e714ea586a9647715fc11b32d144fce41a0'
 
 jobs:
   verify:

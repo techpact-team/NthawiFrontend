@@ -21,7 +21,7 @@ const policies: Record<SecurityPolicy, string> = {
 }
 
 function deviceId(key: components['schemas']['PersonalCredentialStatus']) {
-  return <code className="device-id">{key.id}</code>
+  return <code className="device-id">{key.attendanceDeviceId ?? key.id}</code>
 }
 
 /**
@@ -37,6 +37,9 @@ export function EmployerSecurity({ policy, timezone }: { policy?: SecurityPolicy
   const queries = [keys, indicators, employees]
   const employeeName = (id: string) => employees.data?.find((employee) => employee.id === id)?.fullName ?? id
   const replacementRequestedAt = (id: string) => employees.data?.find((employee) => employee.id === id)?.replacementRequestedAt
+  const supportsReplacement = (id: string) => employees.data?.some(
+    (employee) => employee.id === id && employee.attendanceRegistrationState !== undefined,
+  )
   const currentForEmployee = (id: string) => currentCredential(directory.filter((key) => key.employeeId === id))
   const directory = keys.data ?? []
   const allEmployees = employees.data ?? []
@@ -72,24 +75,12 @@ export function EmployerSecurity({ policy, timezone }: { policy?: SecurityPolicy
       name: 'policy', label: 'Personal verification policy', value: policy, options: Object.entries(policies),
     }]} button="Save attendance policy" submit={(_, values) => personalSecurity.policy(slug, values.policy as SecurityPolicy)}
       success="Attendance policy saved" refresh={['organisation', 'my-work', 'audit-logs']} />}
-    <p className="caption">
-      {policy === 'required'
-        ? 'Every attendance attempt must be verified by an approved credential.'
-        : policy === 'required_non_backup'
-          ? 'Every attempt must use an approved credential that cannot be restored from an authenticator backup.'
-          : policy === 'optional' ? 'Credentials are optional for workplace QR and PIN attendance.' : 'Attendance policy unavailable.'}{' '}
-      A credential proves that a registered authenticator responded, not who is holding the phone.
-      Some passkeys synchronise between devices, so strict single-device verification may not be
-      supported on every smartphone. Under the non-backup policy a synced passkey cannot be
-      approved. Employees who lose a device can request a supervised replacement for you to review.
-    </p>
+    {!policy && <p role="status">Attendance policy unavailable.</p>}
+    {policy === 'required_non_backup' && (
+      <p className="notice">Synced passkeys cannot be approved under the current policy.</p>
+    )}
     <h3>Registration management</h3>
-    <p>
-      Verify the employee’s identity in person, then issue a one-time registration code. Show the
-      code or QR only to that employee; they must enter it on their intended attendance phone within
-      five minutes. Approve the pending registration below. Approving a replacement revokes the
-      previous credential.
-    </p>
+    <p className="caption">Issue one-time codes and review employee attendance device registrations.</p>
     {waiting(...queries) ? <Wait queries={queries} inline /> : <>
       <label className="field">
         Employee
@@ -107,7 +98,7 @@ export function EmployerSecurity({ policy, timezone }: { policy?: SecurityPolicy
           ...visibleDirectory.map((key): Cell[] => [
             employeeName(key.employeeId),
             { text: human(key.status), view: <Status value={key.status} /> },
-            { text: key.id, view: deviceId(key) },
+            { text: key.attendanceDeviceId ?? key.id, view: deviceId(key) },
             { text: key.createdAt, view: <time dateTime={key.createdAt}>{formatDateTime(key.createdAt, timezone)}</time> },
             { text: key.approvedAt ?? '', view: key.approvedAt
               ? <time dateTime={key.approvedAt}>{formatDateTime(key.approvedAt, timezone)}</time>
@@ -122,12 +113,16 @@ export function EmployerSecurity({ policy, timezone }: { policy?: SecurityPolicy
                   <>
                     {currentForEmployee(key.employeeId)?.id === key.id && (
                       (key.status === 'rejected' ||
-                        (replacementRequestedAt(key.employeeId) && (key.status === 'approved' || key.status === 'revoked'))) &&
+                        ((replacementRequestedAt(key.employeeId) || supportsReplacement(key.employeeId)) &&
+                          (key.status === 'approved' || key.status === 'revoked'))) &&
                       <RegistrationCodeDialog slug={slug} employeeId={key.employeeId}
                         name={employeeName(key.employeeId)} replacementRequestedAt={replacementRequestedAt(key.employeeId)}
+                        replaceExisting={!replacementRequestedAt(key.employeeId) && supportsReplacement(key.employeeId) &&
+                          (key.status === 'approved' || key.status === 'revoked')}
                         timezone={timezone} />
                     )}
-                    {key.status === 'approved' && currentForEmployee(key.employeeId)?.id === key.id && !replacementRequestedAt(key.employeeId) &&
+                    {key.status === 'approved' && currentForEmployee(key.employeeId)?.id === key.id &&
+                      !replacementRequestedAt(key.employeeId) && !supportsReplacement(key.employeeId) &&
                       <span className="caption">Employee request required before replacement.</span>}
                     {key.status === 'pending' && (
                       <>

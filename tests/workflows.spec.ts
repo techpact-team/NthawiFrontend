@@ -6,6 +6,7 @@ import { createStore, SAMPLE_EMPLOYEE_ID } from '../lib/dev-fixtures/seed'
 import { toCsv } from '../lib/csv'
 import { attendanceFailureMessage } from '../lib/attendance/feedback'
 import { formatDuration } from '../lib/time'
+import { captureEvidence } from './release-evidence'
 
 async function role(page: Page, name: string) {
   await page.goto('/preview')
@@ -149,10 +150,12 @@ test('attendance rejection details map to actionable guidance', () => {
 
 test('public and account entry points at all target widths', async ({ page }) => {
   await page.goto('/')
-  for (const width of [360, 390, 768, 1024, 1440]) {
+  for (const width of [320, 360, 390, 414, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 850 })
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Know who')
+    await expect(page.getByText(/Start with Nthawi/i)).toHaveCount(0)
     await noOverflow(page)
+    if (width === 390) await captureEvidence(page, 'landing')
   }
   await page.getByRole('link', { name: 'Start your free trial' }).click()
   await expect(page.getByRole('heading', { name: 'Create your organisation' })).toBeVisible()
@@ -174,6 +177,11 @@ test('owner navigation, filters, tenant switch and resumable setup', async ({ pa
   page.on('pageerror', (e) => errors.push(e.message))
   await role(page, 'Organisation owner')
   await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible()
+  const period = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Attendance over the selected period' }) })
+  await expect(period.getByRole('table')).toBeVisible()
+  await expect(period.getByRole('group', { name: 'Analysis period' })).toBeVisible()
+  await expect(period.getByText(/Arrival mix:/)).toHaveCount(0)
+  await captureEvidence(page, 'attendance', period)
   for (const [group, url, label] of workspaceNav) {
     await openSectionLink(page, group, label)
     await expect(page).toHaveURL(new RegExp(`${base}/${url}$`))

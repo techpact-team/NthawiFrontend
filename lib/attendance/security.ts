@@ -60,9 +60,9 @@ export const personalSecurity = {
     pathParams: { org }, body: { attendanceSecurity },
   }),
   /** Employer confirms physical identity and receives a single-use enrolment code. */
-  registrationCode: (org: string, employeeId: string) => getApiClient().request(
+  registrationCode: (org: string, employeeId: string, replaceExisting = false) => getApiClient().request(
     '/organisations/{org}/attendance/security/employees/{id}/registration-code', 'post', {
-      pathParams: { org, id: employeeId }, body: { identityVerified: true },
+      pathParams: { org, id: employeeId }, body: { identityVerified: true, ...(replaceExisting && { replaceExisting: true }) },
     },
   ),
   cancelRegistrationCode: (org: string, employeeId: string) => getApiClient().request(
@@ -88,6 +88,7 @@ export const personalSecurity = {
 
 /** The code comes from the employer's backend-issued response, never from the employee. */
 export async function registerCredential(org: string, registrationCode: string, signal: AbortSignal): Promise<PersonalCredential> {
+  if (!supportsVerification() || typeof navigator.credentials.create !== 'function') throw credentialError('unsupported')
   const api = getApiClient()
   const options = await api.request('/organisations/{org}/attendance/security/registration/options', 'post', {
     pathParams: { org }, body: { registrationCode: registrationCode.trim() }, signal,
@@ -99,8 +100,17 @@ export async function registerCredential(org: string, registrationCode: string, 
     ...options, rp, challenge: bytes(options.challenge), user: { name: user.name, displayName: user.displayName, id: bytes(user.id) },
     pubKeyCredParams: options.pubKeyCredParams.map(({ alg }) => ({ type: 'public-key', alg })),
     excludeCredentials: options.excludeCredentials.map(descriptor),
-  } }).catch((error) => { throw credentialError(verificationFailure(error)) })
-  if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse)) throw credentialError()
+  } }).catch((error) => {
+    const failure = verificationFailure(error)
+    if (failure === 'unsupported') throw credentialError(failure)
+    const reason = failure === 'cancelled' || (error instanceof DOMException && error.name === 'NotAllowedError')
+      ? 'Device verification was cancelled or did not finish.'
+      : 'Device verification could not be completed on this device.'
+    throw new ApiError('validation', `${reason} Ask your employer for a fresh code before trying again.`)
+  })
+  if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse)) {
+    throw new ApiError('validation', 'Device verification did not return a registration. Ask your employer for a fresh code and try again.')
+  }
   return api.request('/organisations/{org}/attendance/security/registration', 'post', {
     pathParams: { org }, signal, body: {
       id: encode(credential.rawId), clientDataJSON: encode(credential.response.clientDataJSON),

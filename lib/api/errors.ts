@@ -164,7 +164,7 @@ export const httpErrorCopy: Record<ApiHttpErrorCode, ErrorCopy> & {
     INVALID_REGISTRATION_RESPONSE: {
       code: 'INVALID_REGISTRATION_RESPONSE',
       title: 'Device verification did not complete',
-      description: 'Try again on the attendance phone you intend to use.',
+      description: 'Ask your employer for a fresh code, then try again on your attendance phone.',
     },
     REGISTRATION_CHALLENGE_INVALID: {
       code: 'REGISTRATION_CHALLENGE_INVALID',

@@ -237,6 +237,30 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await ownerPage.getByRole('button', { name: 'Complete setup' }).click()
   await expect(ownerPage.getByText('Your workforce workspace is ready.')).toBeVisible()
 
+  // Editing weekly defaults through the existing owner form must preserve a different weekday.
+  const editedSchedules = `/api/v1/organisations/${orgSlug}/schedules`
+  const fridayHours = { dayOfWeek: 5, startTime: '21:30', endTime: '05:15', breakMinutes: 15 }
+  const varied = await ownerContext.request.post(editedSchedules, {
+    headers: { origin: FRONTEND_URL, 'x-nthawi-request': '1', 'x-nthawi-client': CLIENT_REVISION },
+    data: { name: 'Varied hours', days: [1, 5], startTime: '08:00', endTime: '17:00', breakMinutes: 30,
+      graceMinutes: 5, dayOverrides: [fridayHours] },
+  })
+  expect(varied.status()).toBe(201)
+  const variedSchedule = await varied.json()
+  await ownerPage.goto(`/workspace/${orgSlug}/schedules`)
+  const variedRow = ownerPage.getByRole('row', { name: /Varied hours/ })
+  await expect(variedRow).toContainText('21:30–05:15 (+1 day)')
+  await variedRow.getByRole('button', { name: 'Edit' }).click()
+  const editSchedule = ownerPage.getByRole('dialog')
+  await editSchedule.getByLabel('Schedule name').fill('Updated varied hours')
+  const savedSchedule = ownerPage.waitForResponse(res =>
+    res.url().endsWith(`/schedules/${variedSchedule.id}`) && res.request().method() === 'PUT',
+  )
+  await editSchedule.getByRole('button', { name: 'Save changes' }).click()
+  const saved = await savedSchedule
+  expect(saved.status()).toBe(200)
+  expect((await saved.json()).workingDays).toContainEqual({ ...fridayHours, endsNextDay: true })
+
   // Create second workplace + supervisor assigned only to Main Gate
   await ownerPage.goto(`/workspace/${orgSlug}/workplaces`)
   await ownerPage.getByRole('button', { name: 'Add workplace' }).click()
@@ -470,27 +494,61 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
     return (await dialog.locator('output').textContent())!.trim()
   }
   async function completeDeviceSetup(registrationCode: string, replacement = false) {
-    await empPage.goto('/employee/device-setup')
-    if (replacement) await empPage.getByRole('button', { name: 'Enter replacement code' }).click()
+    await empPage.goto('/employee/home')
+    if (replacement) await empPage.getByRole('link', { name: 'Device', exact: true }).click()
+    else await empPage.getByRole('link', { name: 'Register device' }).click()
+    await expect(empPage).toHaveURL(/\/employee\/device-setup$/)
+    if (!replacement) {
+      await empPage.getByLabel('One-time registration code').fill('A'.repeat(22))
+      const invalid = empPage.waitForResponse(res =>
+        res.url().endsWith('/attendance/security/registration/options') && res.request().method() === 'POST',
+      )
+      await empPage.getByRole('button', { name: 'Verify attendance device' }).click()
+      const response = await invalid
+      expect(response.status()).toBe(403)
+      expect((await response.json()).error.code).toBe('INVALID_REGISTRATION_CODE')
+      await expect(empPage.getByRole('alert').filter({ hasText: /may have expired.*fresh code/ })).toBeVisible()
+    }
     await empPage.getByLabel('One-time registration code').fill(registrationCode)
     const options = empPage.waitForResponse(res =>
       res.url().endsWith('/attendance/security/registration/options') && res.request().method() === 'POST',
     )
+    const registered = empPage.waitForResponse(res =>
+      res.url().endsWith('/attendance/security/registration') && res.request().method() === 'POST',
+    )
     await empPage.getByRole('button', { name: 'Verify attendance device' }).click()
     expect((await options).status()).toBe(201)
+    const verification = await registered
+    expect(verification.status()).toBe(201)
+    const credential = await verification.json()
+    expect(credential).toMatchObject({ status: 'pending', attendanceDeviceId: expect.stringMatching(/^NTW-/) })
+    await expect(empPage.getByText(credential.attendanceDeviceId, { exact: true })).toBeVisible()
     if (replacement) {
-      await expect(empPage.getByText('A replacement device is waiting for employer approval.')).toBeVisible()
+      await expect(empPage.getByText(/A replacement device is waiting for employer approval/)).toBeVisible()
       await expect(empPage.getByRole('heading', { name: 'Attendance Ready' })).toBeVisible()
     } else {
       await expect(empPage.getByRole('heading', { name: 'Device Verification pending' })).toBeVisible()
     }
   }
   await setPolicy('required_non_backup')
+  const myContext = await empContext.request.get(`/api/v1/organisations/${orgSlug}/attendance/me/today`)
+  expect(myContext.ok()).toBe(true)
+  expect(await myContext.json()).toMatchObject({
+    employee: { attendanceReady: false, attendanceRegistrationState: 'not_registered' },
+    scheduleDay: { isRestDay: false },
+  })
+  await empPage.goto('/employee/home')
+  await expect(empPage.getByRole('region', { name: 'Your shift' })).toContainText('12:00 AM – 11:59 PM')
+  await empPage.getByRole('link', { name: 'Register device' }).click()
+  await expect(empPage.getByText(/Ask your employer to verify your identity/)).toBeVisible()
   await empPage.goto('/employee/clock')
   await expect(empPage.getByRole('link', { name: 'Open device setup' })).toBeVisible()
   await expect(empPage.getByRole('button', { name: 'Open camera' })).toHaveCount(0)
   const firstRegistrationCode = await issueRegistrationCode('Register attendance device')
   await completeDeviceSetup(firstRegistrationCode)
+  await empPage.goto('/employee/home')
+  await expect(empPage.getByText('Device registration is awaiting employer approval.')).toBeVisible()
+  await expect(empPage.getByRole('link', { name: 'Register device' })).toHaveCount(0)
   await empPage.goto('/employee/clock')
   await expect(empPage.getByText(/Device Verification pending employer approval/)).toBeVisible()
   await expect(empPage.getByRole('button', { name: 'Enter PIN' })).toHaveCount(0)
@@ -507,7 +565,11 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect(pendingOptions.ok()).toBe(false)
   expect((await pendingOptions.json()).error.code).toBe('CREDENTIAL_PENDING')
   await review('Approve registration')
-  await empPage.reload()
+  await empPage.goto('/employee/home')
+  await expect(empPage.getByText('Attendance device approved.')).toBeVisible()
+  await expect(empPage.getByRole('main')).not.toContainText(/Attendance ID|Device ID|NTW-/)
+  await expect(empPage.getByRole('link', { name: 'Register device' })).toHaveCount(0)
+  await empPage.getByRole('link', { name: 'Clock in' }).click()
   await expect(empPage.getByText(/Attendance Ready · Device ID/)).toBeVisible()
   const verifiedActions: string[] = []
   empPage.on('request', req => {
@@ -580,6 +642,8 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect(verifiedActions).toEqual(['CHECK_IN', 'CHECK_IN', 'CHECK_OUT'])
   expect(checkoutRequestId).toMatch(/^[a-f0-9-]{36}$/)
   expect(sql(`select count(*) from attendance_attempts where client_request_id='${checkoutRequestId}'`)).toBe('1')
+  await empPage.getByRole('link', { name: 'Back to home' }).click()
+  await expect(empPage.getByRole('link', { name: 'View completed shift' })).toBeVisible()
   await cdp.send('WebAuthn.removeVirtualAuthenticator', firstDevice)
   const replacementDevice = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: authenticatorOptions })
   await empPage.goto('/employee/device-setup')

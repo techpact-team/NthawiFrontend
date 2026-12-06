@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { captureEvidence } from './release-evidence'
 
 function json(status: number, body: unknown) {
   return {
@@ -322,7 +323,10 @@ test('employer registration statuses use live data and actions stay accessible a
   await mockOwnerApi(page)
   await page.setViewportSize({ width: 320, height: 800 })
   await page.goto('/workspace/chitsime/settings')
-  await expect(page.getByRole('heading', { name: 'Registration management' })).toBeVisible()
+  const heading = page.getByRole('heading', { name: 'Registration management' })
+  await expect(heading).toBeVisible()
+  await expect(heading.locator('+ p')).toHaveText('Issue one-time codes and review employee attendance device registrations.')
+  await expect(page.getByText(/Some passkeys synchronise|Every attendance attempt must be verified/)).toHaveCount(0)
   const table = page.locator('.review-table')
   await expect(table.getByText('Pending')).toBeVisible()
   await expect(table.getByText('Approved')).toBeVisible()
@@ -341,6 +345,8 @@ test('employer registration statuses use live data and actions stay accessible a
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(scrollWidth, `page overflow at ${width}px`).toBeLessThanOrEqual(width)
   }
+  await heading.scrollIntoViewIfNeeded()
+  await captureEvidence(page, 'settings')
 })
 
 test('employer approval requires a confirmed independent review', async ({ page }) => {
