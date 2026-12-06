@@ -1761,3 +1761,23 @@ td:first-child {
     overflow: hidden;
   }
 }
+
+/* Phase 39: Responsive chart width constraints */
+
+.recharts-responsive-container,
+.recharts-wrapper {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.recharts-wrapper .recharts-legend-wrapper,
+.recharts-legend-wrapper .recharts-default-legend {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.recharts-default-legend {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
