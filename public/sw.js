@@ -1,6 +1,6 @@
 // Only explicitly public assets enter the cache. Never store an account page,
 // Next.js flight response, payment, location or API response.
-const cacheName = 'nthawi-public-v5'
+const cacheName = 'nthawi-public-v6'
 const assets = ['/offline.html', '/nthawi.svg', '/nthawi-192.png', '/nthawi-512.png']
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting()

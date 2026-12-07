@@ -3,6 +3,8 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'Nthawi Attendance',
     short_name: 'Nthawi',
+    // Keep a stable install identity across release updates.
+    id: '/',
     description: 'Your workplace time clock and shift history.',
     start_url: '/employee/home',
     scope: '/',

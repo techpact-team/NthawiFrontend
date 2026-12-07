@@ -32,6 +32,7 @@ export function Status({ value }: { value?: string | null }) {
     'confirmed',
     'operational',
     'checked_out',
+    'account_activated',
   ].includes(value)
   const warn = [
     'late',
@@ -42,6 +43,7 @@ export function Status({ value }: { value?: string | null }) {
     'missing_checkout',
     'awaiting_confirmation',
     'not_checked_in',
+    'invitation_pending',
   ].includes(value)
   const bad = ['absent', 'rejected', 'suspended', 'outage', 'expired', 'cancelled'].includes(value)
   const Icon = good ? Check : warn || bad ? CircleAlert : CircleDashed

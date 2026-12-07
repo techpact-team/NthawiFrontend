@@ -2,7 +2,6 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import QRCode from 'qrcode'
 import { Check, Copy, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react'
 import {
   personalSecurity,
@@ -148,7 +147,10 @@ export function RegistrationCodeDialog({ slug, employeeId, name, replacementRequ
     if (!issued) return
     let active = true
     // The QR encodes only the backend-issued enrolment code, never a device ID.
-    void QRCode.toDataURL(issued.registrationCode, { width: 220, margin: 1, errorCorrectionLevel: 'M' })
+    // Load the encoder only when a code is actually shown, not on every employee page.
+    void import('qrcode').then(({ default: QRCode }) =>
+      QRCode.toDataURL(issued.registrationCode, { width: 220, margin: 1, errorCorrectionLevel: 'M' }),
+    )
       .then((url) => { if (active) setQr(url) })
       .catch(() => { if (active) setQr('') })
     return () => { active = false }

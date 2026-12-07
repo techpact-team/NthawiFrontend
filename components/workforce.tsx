@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   useCorrections,
   useEmployees,
@@ -9,6 +9,7 @@ import {
   useWorkplaces,
 } from '@/lib/api/hooks'
 import { DATA_SOURCE } from '@/lib/api/client'
+import { ApiError } from '@/lib/api/errors'
 import { useApiAction } from '@/lib/api/hooks'
 import { WEEKDAY_LABELS, WEEK_ORDER, formatDuration } from '@/lib/time'
 import { summarise } from '@/lib/attendance/logic'
@@ -40,6 +41,8 @@ function ShareActivationLink({ slug, employeeId }: { slug: string; employeeId: s
   const { run, pending } = useApiAction()
   const [link, setLink] = useState('')
   const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState('')
+  const generating = useRef(false)
 
   return (
     <Modal label="Share activation link" title="Shareable employee activation link">
@@ -63,14 +66,17 @@ function ShareActivationLink({ slug, employeeId }: { slug: string; employeeId: s
                     try {
                       await navigator.clipboard.writeText(link)
                       setCopied(true)
+                      setCopyError('')
                     } catch {
                       setCopied(false)
+                      setCopyError('Could not copy automatically. Select the link and copy it manually.')
                     }
                   }}
                 >
                   {copied ? 'Copied' : 'Copy link'}
                 </button>
               </div>
+              {copyError && <p role="alert" className="error">{copyError}</p>}
               <small>
                 Existing Nthawi users can accept this link with their current password. New users
                 should use an email invitation.
@@ -82,9 +88,16 @@ function ShareActivationLink({ slug, employeeId }: { slug: string; employeeId: s
               className="btn primary"
               disabled={pending}
               onClick={async () => {
+                if (generating.current) return
+                generating.current = true
                 setCopied(false)
-                const result = await run((api) => api.createEmployeeActivationLink(slug, employeeId))
-                if (result.ok) setLink(result.data.activationLink)
+                setCopyError('')
+                try {
+                  const result = await run((api) => api.createEmployeeActivationLink(slug, employeeId))
+                  if (result.ok) setLink(result.data.activationLink)
+                } finally {
+                  generating.current = false
+                }
               }}
             >
               {pending ? 'Generating…' : 'Generate activation link'}
@@ -260,6 +273,7 @@ function WorkforceWithAttendance({
   setRole: (v: string) => void
   link: (href: string, text: string) => Cell
 }) {
+  const resending = useRef<string | null>(null)
   const book = useDayBook(id ? 30 : 1, false, {
       ...(id && page === 'employees' ? { employeeId: id } : {}),
       ...(id && page === 'workplaces' ? { workplaceId: id } : {}),
@@ -332,8 +346,16 @@ function WorkforceWithAttendance({
         )}
         <Panel title="Account access">
           <p>
-            {e.role === 'supervisor' ? 'Supervisor' : 'Employee'} · <Status value={e.status} />
+            {e.role === 'supervisor' ? 'Supervisor' : 'Employee'} ·{' '}
+            <Status value={e.status === 'invited' ? 'invitation_pending'
+              : e.status === 'active' ? 'account_activated' : e.status} />
           </p>
+          {e.status === 'invited' && (
+            <p className="caption">
+              An invitation was generated and the email queued. The API does not report delivery or
+              expiry status, so do not treat this as confirmed delivery.
+            </p>
+          )}
           {owner && (
             <div className="row">
               <Action
@@ -345,10 +367,23 @@ function WorkforceWithAttendance({
               {e.status === 'invited' && (
                 <>
                   <Action
-                    label="Renew invitation"
-                    confirm="Send a fresh email invitation? Any previous pending invitation link will stop working."
+                    label="Resend invitation"
+                    confirm="Generate a fresh invitation? The previous pending link will stop working. Email delivery is not confirmed by this action."
+                    success="Invitation generated and queued for email delivery"
                     refresh={['employees']}
-                    submit={(api) => api.resendInvitation(slug, id)}
+                    submit={async (api) => {
+                      // Issuance is not idempotent; block a second request for
+                      // the same employee until the first one settles.
+                      if (resending.current === id) {
+                        throw new ApiError('conflict', 'An invitation is already being generated. Wait for it to finish.')
+                      }
+                      resending.current = id
+                      try {
+                        return await api.resendInvitation(slug, id)
+                      } finally {
+                        if (resending.current === id) resending.current = null
+                      }
+                    }}
                   />
                   <ShareActivationLink slug={slug} employeeId={id} />
                 </>
@@ -494,7 +529,8 @@ function WorkforceWithAttendance({
               e.employeeCode,
               workplaces.find((w) => w.id === e.workplaceId)?.name || 'Unassigned',
               e.position,
-              badge(e.status),
+              badge(e.status === 'invited' ? 'invitation_pending'
+                : e.status === 'active' ? 'account_activated' : e.status),
               deviceCell(e.id),
               badge(book.rows.find((r) => r.employee.id === e.id)?.status || null),
             ])}

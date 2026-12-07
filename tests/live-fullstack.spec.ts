@@ -88,7 +88,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect(swRes.status()).toBe(200)
   const serviceWorker = await swRes.text()
   expect(serviceWorker).toContain("url.pathname.startsWith('/api/v1/')")
-  expect(serviceWorker).toContain("const cacheName = 'nthawi-public-v5'")
+  expect(serviceWorker).toContain("const cacheName = 'nthawi-public-v6'")
   await expect.poll(() => ownerPage.evaluate(() => Boolean(navigator.serviceWorker?.controller))).toBe(true)
   const cachedPublicPaths = await ownerPage.evaluate(async () =>
     (await Promise.all((await caches.keys()).map(async (name) =>
@@ -443,6 +443,11 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
 
   await empPage.goto(empInvitePath)
   await expect(empPage.getByText(`Thandiwe Phiri, join ${orgName}`)).toBeVisible()
+  // Preview is read-only: opening the same link again must still show the form.
+  const secondPreview = await empContext.newPage()
+  await secondPreview.goto(empInvitePath)
+  await expect(secondPreview.getByText(`Thandiwe Phiri, join ${orgName}`)).toBeVisible()
+  await secondPreview.close()
   await empPage.getByLabel('New password').fill(password)
   await empPage.getByRole('button', { name: 'Continue' }).click()
   await expect(empPage.getByText('Your account is ready')).toBeVisible()

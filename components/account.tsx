@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { ArrowRight, House } from 'lucide-react'
 import { Brand } from './brand'
@@ -13,6 +13,7 @@ import { clearCache, LOCAL_SIGN_OUT } from '@/lib/api/hooks'
 import { useAuthSession } from '@/lib/api/session'
 import { pendingKeysForSignOut } from '@/lib/attendance/drafts'
 import { home } from '@/lib/navigation'
+import { invitationFailureMessage } from '@/lib/invitations'
 
 const titles: Record<string, string> = {
   'sign-in': 'Welcome back',
@@ -32,7 +33,10 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
   const auth = useAuthSession()
   const [message, setMessage] = useState('')
 
-  const trimmedToken = token.trim()
+  // Keep the token in component state so it can be removed from the address
+  // bar after a successful preview without losing it for the activation POST.
+  const [activeToken] = useState(() => token.trim())
+  const trimmedToken = activeToken
   const liveTokenError =
     DATA_SOURCE === 'api' && trimmedToken
       ? mode === 'invitation'
@@ -47,10 +51,17 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
       : ''
 
   const invite = useSWR(
-    mode === 'invitation' && trimmedToken && !liveTokenError ? ['invite', trimmedToken] : null,
+    mode === 'invitation' && trimmedToken && !liveTokenError ? 'invitation-preview' : null,
     async () => (await getApi()).getInvitation(trimmedToken),
     { shouldRetryOnError: false },
   )
+
+  useEffect(() => {
+    if (mode !== 'invitation' || !invite.data || !window.location.search.includes('token=')) return
+    // Token was already used for the read-only preview; do not leave it in
+    // history, logs or third-party Referer headers.
+    router.replace(window.location.pathname, { scroll: false })
+  }, [mode, invite.data, router])
 
   const fields: FieldSpec[] = []
   if (mode === 'register') {
@@ -173,7 +184,7 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
           isTransientNetworkError(invite.error) ? <Wait queries={[invite]} /> : invite.error ? (
             <div className="notice" role="alert">
               <strong>Invitation unavailable</strong>
-              <p>This invitation link is invalid, expired, or has already been used.</p>
+              <p>{invitationFailureMessage(invite.error)}</p>
               <Link className="text-link" href="/sign-in">
                 Go to sign in →
               </Link>

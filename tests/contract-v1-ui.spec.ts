@@ -90,7 +90,7 @@ test('production service worker caches only public assets and API responses rema
     ))).flat()
     return { names, paths }
   })
-  expect(cached.names).toContain('nthawi-public-v5')
+  expect(cached.names).toContain('nthawi-public-v6')
   expect(cached.paths).toEqual(expect.arrayContaining([
     '/offline.html', '/nthawi.svg', '/nthawi-192.png', '/nthawi-512.png',
   ]))

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp'
 import { CheckCircle, QrCode } from 'lucide-react'
 import { DATA_SOURCE, getApi } from '@/lib/api/client'
@@ -26,6 +26,7 @@ import {
   ATTENDANCE_ACQUISITION_MS,
   distanceMeters,
   isLocationTimestampWithinBackendWindow,
+  LocationAcquisitionError,
 } from '@/lib/geo'
 import { usePrecisionLocation } from '@/hooks/use-precision-location'
 import { LocationHelp } from './location-help'
@@ -39,6 +40,12 @@ import { pendingDraftKey, readDraft, type AttendanceDraft } from '@/lib/attendan
 
 const Camera = dynamic(() => import('./camera'), { ssr: false })
 const QR_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
+
+const mark = (name: string) => {
+  if (typeof performance !== 'undefined' && performance.mark) {
+    performance.mark(`nthawi:${name}`)
+  }
+}
 
 export function Pending({ work }: { work: MyWorkContext }) {
   const { session } = useShell(),
@@ -119,7 +126,38 @@ export function Clock({
     key = pendingDraftKey(work.organisation.id, work.employee.id, session.user.id)
   const location = usePrecisionLocation()
   const credentialController = useRef<AbortController | null>(null)
+  const lastCredential = useRef('')
   useEffect(() => () => credentialController.current?.abort(), [])
+
+  const site = work.workplace
+  const limit = site?.maxAccuracyMetres ?? 50
+  const siteLat = site?.latitude
+  const siteLng = site?.longitude
+  const siteRadius = site?.radiusMeters
+  const locationOptions = useMemo(() => ({
+    duration: ATTENDANCE_ACQUISITION_MS,
+    target: limit,
+    earlyExitAccuracy: limit,
+    feedback: 'concise' as const,
+    // Only an uncertainty circle straddling the boundary needs a better fix.
+    // A clear fix inside is submitted early; a clear fix outside is submitted
+    // so the backend can reject it with an accurate boundary message.
+    needsImprovement: (p: GeolocationPosition) =>
+      siteLat !== undefined && siteLng !== undefined && siteRadius !== undefined &&
+      Math.abs(distanceMeters(p.coords, { latitude: siteLat, longitude: siteLng }) - siteRadius) <= p.coords.accuracy,
+  }), [siteLat, siteLng, siteRadius, limit])
+
+  const { start: startLocation } = location
+  // Acquisition begins when the employee intentionally enters the attendance
+  // workflow, so it runs alongside QR scanning or PIN entry rather than after.
+  const hasWorkplace = !!work.workplace
+  useEffect(() => {
+    mark('attendance-entry')
+    if (complete || registrationNeeded || !hasWorkplace) return
+    // The hook keeps a single managed session; StrictMode's effect replay
+    // reuses or restarts it rather than opening a second watcher.
+    startLocation(locationOptions)
+  }, [complete, registrationNeeded, hasWorkplace, startLocation, locationOptions])
 
   function clearReceipt() {
     localStorage.removeItem(receiptKey)
@@ -170,6 +208,7 @@ export function Clock({
 
   async function submit(credential: string) {
     const submittedCredential = credential.trim()
+    lastCredential.current = submittedCredential
     const earlier = localStorage.getItem(receiptKey)
     if (earlier) setPendingRequestId(earlier)
     if (phase || pending || earlier || pendingRequestId || registrationNeeded) return
@@ -179,15 +218,17 @@ export function Clock({
     setCredentialException(false)
     setExpired(false)
     setScanning(false)
+    mark('attendance-submit')
 
     if (DATA_SOURCE === 'api' && method === 'qr' && !QR_TOKEN_PATTERN.test(submittedCredential)) {
       setError('This is not a valid workplace QR code. Scan the Nthawi poster again.')
       return
     }
 
-    setPhase('Preparing your attendance…')
+    setPhase('Detecting location…')
     const at = new Date().toISOString()
     if (!navigator.onLine) {
+      location.cancel()
       try {
         if (readDraft(key)) {
           setError(
@@ -218,8 +259,6 @@ export function Clock({
       return
     }
 
-    const clientRequestId = crypto.randomUUID()
-    let assertion: import('@/docs/contracts/v1/api-types').components['schemas']['AssertionInput'] | undefined
     let credentialPayload: components['schemas']['AttemptInput']['credential']
     try {
       credentialPayload = buildAttemptCredential({ method, credential: submittedCredential, workplaceId: work.workplace?.id })
@@ -228,69 +267,81 @@ export function Clock({
       setPhase('')
       return
     }
-    setPhase('Checking your location…')
-    let pos: GeolocationPosition
-    const site = work.workplace
-    const limit = site?.maxAccuracyMetres ?? 50
-    try {
-      pos = await location.capture({
-        duration: ATTENDANCE_ACQUISITION_MS,
-        target: limit,
-        needsImprovement: (p) => !!site &&
-          Math.abs(distanceMeters(p.coords, site) - site.radiusMeters) <= p.coords.accuracy,
-      })
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to obtain a reliable location.')
-      setPhase('')
-      return
-    }
-    const capturedAt = new Date(pos.timestamp).toISOString()
-    const unsigned: AssertionRequest = {
-      action: action === 'check_out' ? 'CHECK_OUT' : 'CHECK_IN',
-      clientRequestId,
-      credential: credentialPayload,
-      location: buildAttemptLocation({
-        position: {
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracyMeters: pos.coords.accuracy,
-        },
-        deviceTime: capturedAt,
-      }),
-    }
-    const securityPolicy = work.organisation.attendanceSecurity
-    if (DATA_SOURCE === 'api' && securityPolicy !== 'optional') {
-      if (!supportsVerification()) {
-        setError('This authenticator is not supported. Use a supported passkey or security key, or ask your employer for an exception.')
-        setCanRequestCorrection(true)
-        setCredentialException(true)
-        setPhase('')
-        return
+
+    // One attempt binds a single fresh fix, challenge and request ID. If the
+    // evidence expires while the authenticator is prompt, begin a new attempt.
+    async function prepare(requestId: string) {
+      const pos = await location.capture(locationOptions)
+      if (!isLocationTimestampWithinBackendWindow(pos.timestamp)) {
+        throw new Error('The location reading expired. Retry with a fresh location.')
       }
-      const controller = new AbortController()
-      credentialController.current?.abort()
-      credentialController.current = controller
-      setPhase('Verify your attendance credential…')
-      try {
-        assertion = await verifyCredential(work.organisation.slug, unsigned, controller.signal)
-      } catch (error) {
-        if (controller.signal.aborted) return
-        setError(describeError(error).description)
-        setCanRequestCorrection(true)
-        setCredentialException(true)
-        setPhase('')
-        return
-      } finally {
-        if (credentialController.current === controller) credentialController.current = null
+      const capturedAt = new Date(pos.timestamp).toISOString()
+      const unsigned: AssertionRequest = {
+        action: action === 'check_out' ? 'CHECK_OUT' : 'CHECK_IN',
+        clientRequestId: requestId,
+        credential: credentialPayload,
+        location: buildAttemptLocation({
+          position: {
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracyMeters: pos.coords.accuracy,
+          },
+          deviceTime: capturedAt,
+        }),
       }
+      let assertion: import('@/docs/contracts/v1/api-types').components['schemas']['AssertionInput'] | undefined
+      const securityPolicy = work.organisation.attendanceSecurity
+      if (DATA_SOURCE === 'api' && securityPolicy !== 'optional') {
+        if (!supportsVerification()) {
+          setCanRequestCorrection(true)
+          setCredentialException(true)
+          throw new Error('This authenticator is not supported. Use a supported passkey or security key, or ask your employer for an exception.')
+        }
+        const controller = new AbortController()
+        credentialController.current?.abort()
+        credentialController.current = controller
+        setPhase('Verify your attendance credential…')
+        mark('assertion-start')
+        try {
+          assertion = await verifyCredential(work.organisation.slug, unsigned, controller.signal)
+        } catch (error) {
+          if (controller.signal.aborted) throw error
+          setCanRequestCorrection(true)
+          setCredentialException(true)
+          throw new Error(describeError(error).description)
+        } finally {
+          if (credentialController.current === controller) credentialController.current = null
+          mark('assertion-end')
+        }
+      }
+      return { pos, capturedAt, assertion }
     }
 
-    // A slow authenticator prompt must not turn an old fix into fresh evidence.
-    if (!isLocationTimestampWithinBackendWindow(pos.timestamp)) {
-      setError('The location reading is outside the API time window. Acquire a fresh location and try again.')
+    let clientRequestId = crypto.randomUUID()
+    let prepared: Awaited<ReturnType<typeof prepare>>
+    try {
+      prepared = await prepare(clientRequestId)
+      // A slow authenticator prompt must not turn an old fix into fresh evidence.
+      if (!isLocationTimestampWithinBackendWindow(prepared.pos.timestamp)) {
+        location.reset()
+        clientRequestId = crypto.randomUUID()
+        prepared = await prepare(clientRequestId)
+      }
+    } catch (e) {
+      // Acquisition errors are shown once with Retry/Cancel by the status panel.
+      if (!(e instanceof LocationAcquisitionError)) {
+        setError(e instanceof Error ? e.message : 'Unable to detect your location.')
+      }
+      mark('location-failed')
       setPhase('')
       return
     }
+
+    // Evidence is bound to this challenge and request ID; release the watcher
+    // before submission so no further location work can delay the response.
+    location.reset()
+    const { pos, capturedAt, assertion } = prepared
+    mark('attendance-submitting')
 
     if (DATA_SOURCE === 'api') {
       const earlier = localStorage.getItem(receiptKey)
@@ -309,9 +360,7 @@ export function Clock({
       setPendingRequestId(clientRequestId)
       window.dispatchEvent(new Event('nthawi:receipt-change'))
     }
-    setPhase(pos.coords.accuracy > limit
-      ? 'Location accuracy is insufficient. Awaiting the server’s decision…'
-      : 'Location acquired. Awaiting the server’s decision…')
+    setPhase('Submitting attendance…')
 
     const outcome = await run(
       (api) =>
@@ -336,6 +385,7 @@ export function Clock({
     )
 
     if (outcome.ok) {
+      mark('attendance-result')
       applyOutcome(outcome.data)
       setPhase('')
       return
@@ -372,6 +422,7 @@ export function Clock({
           : detail.description,
       )
     }
+    mark('attendance-result')
     setPhase('')
   }
 
@@ -422,7 +473,7 @@ export function Clock({
             {complete
               ? 'Both attendance times are already recorded.'
               : registrationNeeded ? 'An approved attendance credential is required to record this shift.'
-              : 'Scan your workplace code or use its PIN. Both methods need a fresh location reading.'}
+              : 'Your location is checked while you scan the workplace QR code or enter its PIN.'}
           </p>
           {!registrationNeeded && !complete && work.workplace && work.schedule && (
             <fieldset disabled={!!phase || pending || !!pendingRequestId}>
@@ -495,10 +546,29 @@ export function Clock({
           {(!work.workplace || !work.schedule) && (
             <p>Ask your supervisor to assign a workplace and schedule.</p>
           )}
-          <p role="status">{location.progress?.message ?? phase}
-            {location.progress?.best && ` Best uncertainty: ±${location.progress.best.coords.accuracy} m.`}
-          </p>
-          {location.progress && <button type="button" className="btn outline" onClick={location.cancel}>Cancel location</button>}
+          {location.progress?.state !== 'error' && (
+            <p role="status">{location.progress?.message ?? phase}</p>
+          )}
+          {(location.progress?.state === 'detecting' || location.progress?.state === 'improving') && (
+            <button type="button" className="btn outline" onClick={location.cancel}>Cancel location</button>
+          )}
+          {location.progress?.state === 'error' && (
+            <div role="alert" className="error">
+              <p>{location.progress.message}</p>
+              <div className="row">
+                <button type="button" className="btn primary" onClick={() => {
+                  setError('')
+                  void location.retry().then(() => {
+                    if (lastCredential.current) void submit(lastCredential.current)
+                  }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Unable to detect your location.'))
+                }}>Retry location</button>
+                <button type="button" className="btn outline" onClick={() => {
+                  location.dismiss()
+                  setError('')
+                }}>Cancel</button>
+              </div>
+            </div>
+          )}
           {!complete && <LocationHelp />}
           {credentialException && (
             <div className="verification-recovery" role="status">
@@ -526,7 +596,7 @@ export function Clock({
               </div>
             </div>
           )}
-          {phase && <Loading message="Verifying your attendance…" />}
+          {phase && <Loading message={phase} />}
           {(error || (pendingRequestId && !phase)) && (
             <div role="alert" className="error">
               {reviewRequired && <strong>Review required: </strong>}

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import {
   Activity,
   BadgeCheck,
@@ -58,6 +58,14 @@ type Context = {
   search: string
 }
 const ShellContext = createContext<Context | null>(null)
+
+/** Keeps the context value stable across shell UI updates (drawer, alerts). */
+function ShellProvider({ children, session, member, slug, base, owner, search }: Context & { children: ReactNode }) {
+  const stable = useMemo(() => ({ session, member, slug, base, owner, search }),
+    [session, member, slug, base, owner, search])
+  return <ShellContext.Provider value={stable}>{children}</ShellContext.Provider>
+}
+
 export function useShell() {
   const value = useContext(ShellContext)
   if (!value) throw new Error('Missing application shell')
@@ -187,6 +195,7 @@ export function Shell({
   const base =
     area === 'workspace' ? `/workspace/${encodeURIComponent(effectiveSlug)}` : `/${area}`
   const sub = path.slice(base.length + 1)
+  const search = params.get('q')?.trim() || ''
 
   if (
     (area === 'workspace' &&
@@ -289,16 +298,7 @@ export function Shell({
   )
 
   return (
-    <ShellContext.Provider
-      value={{
-        session,
-        member,
-        slug: effectiveSlug,
-        base,
-        owner,
-        search: params.get('q')?.trim() || '',
-      }}
-    >
+    <ShellProvider session={session} member={member} slug={effectiveSlug} base={base} owner={owner} search={search}>
       <div
         className={area === 'employee' ? 'employee-shell' : `shell ${collapsed ? 'collapsed' : ''}`}
       >
@@ -422,6 +422,6 @@ export function Shell({
           </nav>
         )}
       </div>
-    </ShellContext.Provider>
+    </ShellProvider>
   )
 }
