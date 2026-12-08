@@ -113,21 +113,95 @@ jobs:
             echo "POSTGRES_PASSWORD=$postgres"
             echo "APP_DB_PASSWORD=$app"
             echo "MIGRATION_DB_PASSWORD=$migration"
-            echo "MIGRATION_DATABASE_URL=postgresql://nthawi_migrate:$migration@127.0.0.1:55432/nthawi_test"
-            echo "DATABASE_URL=postgresql://nthawi_app:$app@127.0.0.1:55432/nthawi_test"
             echo "APP_ORIGIN=http://localhost:3000"
             echo "ADMIN_ORIGIN=http://127.0.0.1:3191"
             echo "CREDENTIAL_KEY=$credential"
-            echo "SMTP_URL=smtp://127.0.0.1:51025"
             echo "MAIL_FROM=ci@nthawi.test"
             echo "NTHAWI_API_ORIGIN=http://localhost:3001"
-            echo "NTHAWI_MAILPIT_URL=http://127.0.0.1:58025"
-            echo "NTHAWI_TEST_DB_CONTAINER=nthawi-web-ci-db-1"
             echo "NTHAWI_TEST_DB_NAME=nthawi_test"
           } >> "$GITHUB_ENV"
 
       - name: Start isolated database and mail services
-        run: docker compose -p nthawi-web-ci -f backend-src/backend/compose.yml up -d --wait db mail
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          project="nthawi-web-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          override="$RUNNER_TEMP/${project}.yml"
+
+          cat > "$override" <<EOF
+          services:
+            db:
+              ports: !override
+                - target: 5432
+                  host_ip: 127.0.0.1
+                  protocol: tcp
+            mail:
+              ports: !override
+                - target: 1025
+                  host_ip: 127.0.0.1
+                  protocol: tcp
+                - target: 8025
+                  host_ip: 127.0.0.1
+                  protocol: tcp
+          volumes:
+            database:
+              name: "${project}_database"
+          EOF
+
+          compose=(
+            docker compose
+            -p "$project"
+            -f backend-src/backend/compose.yml
+            -f "$override"
+          )
+
+          test "$POSTGRES_DB" = "nthawi_test"
+
+          "${compose[@]}" config --quiet
+          "${compose[@]}" up -d --wait db mail
+
+          db_address=$("${compose[@]}" port db 5432)
+          smtp_address=$("${compose[@]}" port mail 1025)
+          mail_address=$("${compose[@]}" port mail 8025)
+
+          for address in "$db_address" "$smtp_address" "$mail_address"; do
+            [[ "$address" =~ ^127\.0\.0\.1:[0-9]+$ ]]
+          done
+
+          db_port="${db_address##*:}"
+          smtp_port="${smtp_address##*:}"
+          mail_port="${mail_address##*:}"
+
+          db_id=$("${compose[@]}" ps -q db)
+          db_name=$(docker inspect --format '{{.Name}}' "$db_id")
+          db_name="${db_name#/}"
+
+          database_url="postgresql://nthawi_app:${APP_DB_PASSWORD}@127.0.0.1:${db_port}/nthawi_test"
+          migration_url="postgresql://nthawi_migrate:${MIGRATION_DB_PASSWORD}@127.0.0.1:${db_port}/nthawi_test"
+
+          echo "::add-mask::$database_url"
+          echo "::add-mask::$migration_url"
+
+          {
+            echo "DATABASE_URL=$database_url"
+            echo "MIGRATION_DATABASE_URL=$migration_url"
+            echo "SMTP_URL=smtp://127.0.0.1:${smtp_port}"
+            echo "NTHAWI_MAILPIT_URL=http://127.0.0.1:${mail_port}"
+            echo "NTHAWI_TEST_DB_CONTAINER=$db_name"
+            echo "NTHAWI_TEST_DB_NAME=nthawi_test"
+          } >> "$GITHUB_ENV"
+
+          echo "PostgreSQL port: $db_port"
+          echo "Mailpit SMTP port: $smtp_port"
+          echo "Mailpit HTTP port: $mail_port"
+          echo "Compose project: $project"
+
+          "${compose[@]}" ps
+
+          curl -fsS \
+            "http://127.0.0.1:${mail_port}/api/v1/messages" \
+            >/dev/null
 
       - name: Apply backend migrations
         run: pnpm --dir backend-src/backend migrate
@@ -285,7 +359,16 @@ jobs:
         shell: bash
         run: |
           docker rm -f nthawi-web-ci-api nthawi-web-ci-ordinary nthawi-web-ci-admin >/dev/null 2>&1 || true
-          docker compose -p nthawi-web-ci -f backend-src/backend/compose.yml down >/dev/null 2>&1 || true
+          project="nthawi-web-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          override="$RUNNER_TEMP/${project}.yml"
+
+          if [ -f "$override" ] && [ -f backend-src/backend/compose.yml ]; then
+            docker compose \
+              -p "$project" \
+              -f backend-src/backend/compose.yml \
+              -f "$override" \
+              down --volumes --remove-orphans
+          fi
 
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
