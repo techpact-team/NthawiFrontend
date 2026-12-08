@@ -574,8 +574,10 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await expect(empPage.getByText('Attendance device approved.')).toBeVisible()
   await expect(empPage.getByRole('main')).not.toContainText(/Attendance ID|Device ID|NTW-/)
   await expect(empPage.getByRole('link', { name: 'Register device' })).toHaveCount(0)
+  await empContext.setGeolocation({ latitude: 0, longitude: 0, accuracy: 10 })
   await empPage.getByRole('link', { name: 'Clock in' }).click()
   await expect(empPage.getByText(/Attendance Ready · Device ID/)).toBeVisible()
+  await expect(empPage.getByText('Location verified.')).toBeVisible()
   const verifiedActions: string[] = []
   empPage.on('request', req => {
     if (req.url().endsWith('/attendance/attempts') && req.method() === 'POST') {
@@ -586,7 +588,6 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   // The same approved device signs the rejected PIN and both recorded shift events.
   await empPage.getByRole('button', { name: 'Enter PIN' }).click()
   await empPage.getByLabel('Workplace PIN').fill(workplacePin)
-  await empContext.setGeolocation({ latitude: 0, longitude: 0, accuracy: 10 })
   const outsidePinResponse = empPage.waitForResponse(res => res.url().endsWith('/attendance/attempts') && res.request().method() === 'POST')
   await empPage.getByRole('button', { name: 'Check in with PIN' }).click()
   const rejected = await outsidePinResponse
@@ -594,7 +595,8 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect(await rejected.json()).toMatchObject({ success: false, error: { code: 'outside_boundary' } })
   await expect(empPage.getByRole('main').getByRole('alert')).toContainText('outside the permitted workplace boundary')
 
-  // Move inside the geofence and scan the real QR poster via the emulated camera.
+  // Move inside the geofence before reloading /employee/clock so mount-time acquisition captures the site coordinates.
+  await empContext.setGeolocation({ latitude: -13.98312, longitude: 33.77418, accuracy: 8 })
   await empContext.addInitScript(
     ({ image }) => {
       Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
@@ -618,20 +620,36 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
     { image: qrDataUrl! },
   )
   await empPage.reload()
+  await expect(empPage.getByText('Location verified.')).toBeVisible()
+  const qrCheckInResponse = empPage.waitForResponse(
+    res => res.url().endsWith('/attendance/attempts') && res.request().method() === 'POST',
+  )
   await empPage.getByRole('button', { name: 'Open camera' }).click()
-  const checkInRecorded = empPage.getByRole('heading', { name: 'Check-in recorded' })
-  // Keep the emulated fix fresh while the camera imports and decodes the poster.
-  await expect.poll(async () => {
-    await empContext.setGeolocation({ latitude: -13.98312, longitude: 33.77418, accuracy: 8 })
-    return checkInRecorded.isVisible()
-  }, { timeout: 20_000, intervals: [250] }).toBe(true)
+  const qrAttempt = await qrCheckInResponse
+  expect(qrAttempt.status()).toBe(201)
+  const qrReceipt = await qrAttempt.json()
+  expect(qrReceipt).toMatchObject({
+    success: true,
+    data: {
+      action: 'CHECK_IN',
+      method: 'QR',
+      verificationStatus: 'ACCEPTED',
+      workplace: { name: 'Main Gate' },
+      record: { workplaceId: workplace.id },
+    },
+  })
+  expect(qrReceipt.data.attemptId).toMatch(/^[a-f0-9-]{36}$/)
+  expect(qrReceipt.data.distanceMetres).toBeLessThan(150)
+  await expect(empPage.getByRole('heading', { name: 'Check-in recorded' })).toBeVisible()
+  expect(sql(`select verification_result from attendance_attempts where id='${qrReceipt.data.attemptId}'`)).toBe('ACCEPTED')
 
   // Clock out with PIN inside boundary
   await empPage.getByRole('link', { name: 'Back to home' }).click()
+  await empContext.setGeolocation({ latitude: -13.98312, longitude: 33.77418, accuracy: 8 })
   await empPage.getByRole('link', { name: 'Clock out', exact: true }).click()
+  await expect(empPage.getByText('Location verified.')).toBeVisible()
   await empPage.getByRole('button', { name: 'Enter PIN' }).click()
   await empPage.getByLabel('Workplace PIN').fill(workplacePin)
-  await empContext.setGeolocation({ latitude: -13.98312, longitude: 33.77418, accuracy: 8 })
   // Lose only the browser's checkout response after the real API commits the signed attempt.
   let checkoutRequestId = ''
   await empPage.route('**/attendance/attempts', async route => {

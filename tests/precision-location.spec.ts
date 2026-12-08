@@ -258,8 +258,10 @@ test('legacy workplace is labelled as not reconfirmed and can be reconfirmed', a
 
 test('employee navigation cancels acquisition before any attendance request', async ({ page }) => {
   await setPreviewRole(page, 'employee')
-  await page.goto('/employee/clock')
+  await page.goto('/employee/home')
   await fakeLocation(page)
+  await page.getByRole('link', { name: 'Clock in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Time clock' })).toBeVisible()
   await page.getByRole('button', { name: 'Enter PIN' }).click()
   await page.getByLabel('Workplace PIN').fill('48213')
   await page.getByRole('button', { name: 'Check in with PIN' }).click()
@@ -485,8 +487,10 @@ test('staged candidate can be discarded to keep saved pin and edit saves safely'
 
 test('employee attendance handles 18s deadline expiry, permission loss, delayed callback, and temporary deterioration', async ({ page }) => {
   await setPreviewRole(page, 'employee')
-  await page.goto('/employee/clock')
+  await page.goto('/employee/home')
   await fakeLocation(page)
+  await page.getByRole('link', { name: 'Clock in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Time clock' })).toBeVisible()
   await page.getByRole('button', { name: 'Enter PIN' }).click()
   await page.getByLabel('Workplace PIN').fill('48213')
 
