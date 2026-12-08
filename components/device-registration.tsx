@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import Link from 'next/link'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react'
@@ -178,7 +179,16 @@ export function RegistrationCodeDialog({ slug, employeeId, name, replacementRequ
             <>
               <p>Show this one-time code or QR only to {name}. Do not email it or save it.</p>
               <output className="registration-code" aria-label="One-time registration code">{issued.registrationCode}</output>
-              {qr && <img className="registration-qr" src={qr} alt="Attendance registration QR code" />}
+              {qr && (
+                <Image
+                  unoptimized
+                  className="registration-qr"
+                  src={qr}
+                  alt="Attendance registration QR code"
+                  width={220}
+                  height={220}
+                />
+              )}
               <p className="caption">Expires {when(issued.expiresAt, timezone)}. Issuing another code cancels this one.</p>
               <div className="row">
                 <button type="button" className="btn outline" disabled={pending} onClick={async () => {

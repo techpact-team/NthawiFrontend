@@ -17,7 +17,7 @@ env:
   BACKEND_REPOSITORY: techpact-team/NthawiBackend
   # Phase 39A implementation supplying the roster and attendance readiness contract.
   # See docs/contracts/v1/source-release.txt for the matching contract hashes.
-  BACKEND_REF: '28922e714ea586a9647715fc11b32d144fce41a0'
+  BACKEND_REF: '2fa9e322ec3d63e3d852bd9bfdff4048f306b432'
 
 jobs:
   verify:

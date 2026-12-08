@@ -71,6 +71,10 @@ const contractCodes = [
   'CREDENTIAL_STATE_CONFLICT',
   'WORKPLACE_VERIFICATION_FAILED',
   'STALE_LOCATION',
+  'INVITATION_EXPIRED',
+  'INVITATION_INVALID',
+  'INVITATION_REVOKED',
+  'INVITATION_ALREADY_USED',
 ] as const satisfies readonly ContractApiErrorCode[]
 
 const contractCodeSet = new Set<string>(contractCodes)
@@ -81,6 +85,26 @@ export const httpErrorCopy: Record<ApiHttpErrorCode, ErrorCopy> & {
   forStatus: (status: number) => ErrorCopy
 } = Object.assign(
   {
+    INVITATION_EXPIRED: {
+      code: "INVITATION_EXPIRED",
+      title: "Invitation expired",
+      description: "This invitation has expired. Please contact your organisation administrator for a new invitation.",
+    },
+    INVITATION_INVALID: {
+      code: "INVITATION_INVALID",
+      title: "Invalid invitation",
+      description: "This invitation link is invalid. Please request a new invitation from your organisation administrator.",
+    },
+    INVITATION_REVOKED: {
+      code: "INVITATION_REVOKED",
+      title: "Invitation revoked",
+      description: "This invitation is no longer active. Please use your latest invitation or contact your organisation administrator.",
+    },
+    INVITATION_ALREADY_USED: {
+      code: "INVITATION_ALREADY_USED",
+      title: "Invitation already used",
+      description: "This invitation has already been accepted. Please sign in to access your account.",
+    },
     INVALID_INPUT: {
       code: 'INVALID_INPUT',
       title: 'Some details need attention',

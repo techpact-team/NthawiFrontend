@@ -1,10 +1,7 @@
-Contract: Nthawi API v1, Phase 39A backend / Phase 39B frontend integration
+Contract: Nthawi API v1 - Phase 40
 Backend repository: https://github.com/techpact-team/NthawiBackend
-Backend branch: release/phase39-backend
-Backend implementation commit: 28922e714ea586a9647715fc11b32d144fce41a0
-OpenAPI SHA-256: 18106d537183fafd146639d64e15da40f82bb2fe7ba9a915df86cc79e54a6fe8
-Generated types SHA-256: 4a913b5d8b9173f54c207061a8fc6b98ac64545366221384275c17c5dd10940c
-
-Both frontend contract files match the backend implementation commit byte for byte.
-Backend v0.2.1 is the previous published baseline. Use the Phase 39A commit for
-the date-specific roster, per-weekday hours and corrected attendance readiness.
+Backend release: v0.2.3
+Backend commit: 2fa9e322ec3d63e3d852bd9bfdff4048f306b432
+Snapshot synchronized: 2026-12-08
+OpenAPI SHA-256: e4dd273b4c0b117986e6739ef201fdcb01d181cdf993f3d6aa383bcb44149bca
+Generated types SHA-256: 24bfa139de7f1ab15416bd9576ce8984409de9559fb11fa0187807c5c4740ded

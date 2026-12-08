@@ -153,6 +153,10 @@ const httpErrors = [
   [403, 'ATTENDANCE_VERIFICATION_FAILED'],
   [403, 'CREDENTIAL_PENDING'],
   [403, 'CREDENTIAL_REVOKED'],
+  [410, 'INVITATION_EXPIRED'],
+  [400, 'INVITATION_INVALID'],
+  [410, 'INVITATION_REVOKED'],
+  [409, 'INVITATION_ALREADY_USED'],
 ] as const
 
 for (const [status, code] of httpErrors) {

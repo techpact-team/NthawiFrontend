@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { ApiHttpError, httpErrorCopy } from '../lib/api/errors'
 import {
   EXPIRED_INVITATION_MESSAGE,
   INVALID_INVITATION_MESSAGE,
@@ -8,6 +9,18 @@ import {
 test('invitation copy distinguishes expiry from an invalid or replaced link', () => {
   expect(invitationFailureMessage(new Error('Invitation expired'))).toBe(EXPIRED_INVITATION_MESSAGE)
   expect(invitationFailureMessage(new Error('Bad Request'))).toBe(INVALID_INVITATION_MESSAGE)
+  expect(invitationFailureMessage(new ApiHttpError('INVITATION_EXPIRED', 410, 'Expired'))).toBe(
+    httpErrorCopy.INVITATION_EXPIRED.description,
+  )
+  expect(invitationFailureMessage(new ApiHttpError('INVITATION_INVALID', 400, 'Invalid'))).toBe(
+    httpErrorCopy.INVITATION_INVALID.description,
+  )
+  expect(invitationFailureMessage(new ApiHttpError('INVITATION_REVOKED', 410, 'Revoked'))).toBe(
+    httpErrorCopy.INVITATION_REVOKED.description,
+  )
+  expect(invitationFailureMessage(new ApiHttpError('INVITATION_ALREADY_USED', 409, 'Used'))).toBe(
+    httpErrorCopy.INVITATION_ALREADY_USED.description,
+  )
 })
 
 test('employer directory reports invitation and activation status without claiming delivery', async ({ page }) => {

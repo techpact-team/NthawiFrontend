@@ -5,7 +5,7 @@ export interface components {
     "status": "ok";
   };
     "ApiErrorDetailResponse": {
-    "code": "INVALID_INPUT" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "TOO_LARGE" | "UNAVAILABLE" | "REQUEST_TIMEOUT" | "SERVER_ERROR" | "SESSION_EXPIRED" | "RECENT_LOGIN_REQUIRED" | "ATTENDANCE_VERIFICATION_FAILED" | "CREDENTIAL_PENDING" | "CREDENTIAL_REVOKED" | "INVALID_REGISTRATION_CODE" | "INVALID_REGISTRATION_RESPONSE" | "REGISTRATION_CHALLENGE_INVALID" | "SUPERVISED_REGISTRATION_REQUIRED" | "REPLACEMENT_REQUEST_REQUIRED" | "BACKUP_ELIGIBLE_CREDENTIAL" | "CREDENTIAL_STATE_CONFLICT" | "WORKPLACE_VERIFICATION_FAILED" | "STALE_LOCATION" | "RATE_LIMITED";
+    "code": "INVALID_INPUT" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "TOO_LARGE" | "UNAVAILABLE" | "REQUEST_TIMEOUT" | "SERVER_ERROR" | "SESSION_EXPIRED" | "RECENT_LOGIN_REQUIRED" | "ATTENDANCE_VERIFICATION_FAILED" | "CREDENTIAL_PENDING" | "CREDENTIAL_REVOKED" | "INVALID_REGISTRATION_CODE" | "INVALID_REGISTRATION_RESPONSE" | "REGISTRATION_CHALLENGE_INVALID" | "SUPERVISED_REGISTRATION_REQUIRED" | "REPLACEMENT_REQUEST_REQUIRED" | "BACKUP_ELIGIBLE_CREDENTIAL" | "CREDENTIAL_STATE_CONFLICT" | "WORKPLACE_VERIFICATION_FAILED" | "STALE_LOCATION" | "INVITATION_EXPIRED" | "INVITATION_INVALID" | "INVITATION_REVOKED" | "INVITATION_ALREADY_USED" | "RATE_LIMITED";
     "message": string;
   };
     "ApiErrorResponse": {
@@ -228,6 +228,18 @@ export interface components {
     "StatusInput": {
     "active": boolean;
   };
+    "InvitationStatusResponse": {
+    "status": "not_invited" | "pending" | "accepted" | "revoked" | "expired";
+    "expiresAt": string | null;
+    "validityHours": number;
+    "lastSendingAttemptAt": string | null;
+    "deliveryStatus": "not_sent" | "queued" | "sending" | "temporary_failure" | "permanent_failure" | "exhausted" | "accepted";
+    "attempts": number;
+    "providerAccepted": boolean;
+    "confirmedDelivery": boolean;
+    "failureReason": string | null;
+    "resendPermitted": boolean;
+  };
     "ActivationLinkResponse": {
     "activationLink": string;
   };
@@ -242,6 +254,9 @@ export interface components {
     "fullName": string;
     "organisationName": string;
     "role": "employee" | "supervisor";
+    "expiresAt": string;
+    "validityHours": number;
+    "status": "pending";
   };
     "AcceptInvite": {
     "token": string;
@@ -394,6 +409,21 @@ export interface components {
     "pinLength": 5;
     "allowPinEntry": boolean;
   };
+    "CredentialStatusSummary": {
+    "id": string;
+    "attendanceDeviceId": string;
+    "organisationId": string;
+    "employeeId": string;
+    "createdAt": string;
+    "status": string;
+    "backupEligible": boolean;
+    "backedUp": boolean;
+    "approvedAt": string | null;
+    "approvedBy": string | null;
+    "revokedAt": string | null;
+    "revocationReason": string | null;
+    "lastVerifiedAt": string | null;
+  };
     "AttendanceContextResponse": {
     "date": string;
     "records": Array<components['schemas']["AttendanceRecordResponse"]>;
@@ -403,6 +433,7 @@ export interface components {
     "schedule": components['schemas']["ScheduleResponse"] | null;
     "scheduleDay": components['schemas']["AttendanceScheduleDayResponse"] | null;
     "organisation": components['schemas']["AttendanceOrganisationContextResponse"];
+    "credentials": Array<components['schemas']["CredentialStatusSummary"]>;
   };
     "AttendanceAttemptListItemResponse": {
     "id": string;
@@ -2740,6 +2771,71 @@ export interface operations {
       "200": {
         content: {
           "application/json": components['schemas']["EmployeeResponse"];
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "EmployeeController_invitationStatus": {
+    parameters?: {
+      path: {
+        "org": string;
+        "id": string;
+      };
+    };
+    responses: {
+      "200": {
+        content: {
+          "application/json": components['schemas']["InvitationStatusResponse"];
         };
       };
       "400": {
@@ -6432,6 +6528,7 @@ export interface paths {
     patch: operations["EmployeeController_status"];
   };
   "/api/v1/organisations/{org}/employees/{id}/invitation": {
+    get: operations["EmployeeController_invitationStatus"];
     post: operations["EmployeeController_invite"];
   };
   "/api/v1/organisations/{org}/employees/{id}/activation-link": {

@@ -4642,6 +4642,151 @@
       }
     },
     "/api/v1/organisations/{org}/employees/{id}/invitation": {
+      "get": {
+        "operationId": "EmployeeController_invitationStatus",
+        "parameters": [
+          {
+            "name": "org",
+            "required": true,
+            "in": "path",
+            "description": "Organisation UUID or slug.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Resource UUID.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invitation state, database-clock expiry, last sending attempt, sanitised failure information and whether resend is permitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_session": []
+          }
+        ],
+        "summary": "Read authoritative invitation and email delivery status for an employee (owner only).",
+        "tags": [
+          "Employee"
+        ]
+      },
       "post": {
         "operationId": "EmployeeController_invite",
         "parameters": [
@@ -4679,7 +4824,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Issues and emails a 48-hour invitation (owner only)."
+            "description": "Issues and emails a 48-hour invitation (owner only). Replaces any pending invitation; preview and delivery retries do not consume it."
           },
           "400": {
             "description": "Invalid request input or business-rule validation failure.",
@@ -12927,6 +13072,10 @@
               "CREDENTIAL_STATE_CONFLICT",
               "WORKPLACE_VERIFICATION_FAILED",
               "STALE_LOCATION",
+              "INVITATION_EXPIRED",
+              "INVITATION_INVALID",
+              "INVITATION_REVOKED",
+              "INVITATION_ALREADY_USED",
               "RATE_LIMITED"
             ]
           },
@@ -14079,6 +14228,79 @@
           "active"
         ]
       },
+      "InvitationStatusResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_invited",
+              "pending",
+              "accepted",
+              "revoked",
+              "expired"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "validityHours": {
+            "type": "integer"
+          },
+          "lastSendingAttemptAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Last queueing or provider attempt for this invitation."
+          },
+          "deliveryStatus": {
+            "type": "string",
+            "enum": [
+              "not_sent",
+              "queued",
+              "sending",
+              "temporary_failure",
+              "permanent_failure",
+              "exhausted",
+              "accepted"
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "providerAccepted": {
+            "type": "boolean",
+            "description": "SMTP provider accepted the message. This is not recipient delivery confirmation."
+          },
+          "confirmedDelivery": {
+            "type": "boolean",
+            "description": "Recipient delivery is only reported when a provider delivery event is available; none is configured."
+          },
+          "failureReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Sanitised transport code or SMTP reply, without recipient or message content."
+          },
+          "resendPermitted": {
+            "type": "boolean",
+            "description": "Whether an owner may explicitly issue a replacement invitation."
+          }
+        },
+        "required": [
+          "status",
+          "expiresAt",
+          "validityHours",
+          "lastSendingAttemptAt",
+          "deliveryStatus",
+          "attempts",
+          "providerAccepted",
+          "confirmedDelivery",
+          "failureReason",
+          "resendPermitted"
+        ]
+      },
       "ActivationLinkResponse": {
         "type": "object",
         "properties": {
@@ -14140,6 +14362,22 @@
               "employee",
               "supervisor"
             ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Database-clock expiry instant of this invitation."
+          },
+          "validityHours": {
+            "type": "integer",
+            "description": "Nominal validity in hours from issuance."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending"
+            ],
+            "description": "Preview never consumes the invitation."
           }
         },
         "required": [
@@ -14149,7 +14387,10 @@
           "email",
           "fullName",
           "organisationName",
-          "role"
+          "role",
+          "expiresAt",
+          "validityHours",
+          "status"
         ]
       },
       "AcceptInvite": {
@@ -14989,6 +15230,78 @@
           "allowPinEntry"
         ]
       },
+      "CredentialStatusSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attendanceDeviceId": {
+            "type": "string"
+          },
+          "organisationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "backupEligible": {
+            "type": "boolean"
+          },
+          "backedUp": {
+            "type": "boolean"
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "approvedBy": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "revocationReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastVerifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "attendanceDeviceId",
+          "organisationId",
+          "employeeId",
+          "createdAt",
+          "status",
+          "backupEligible",
+          "backedUp",
+          "approvedAt",
+          "approvedBy",
+          "revokedAt",
+          "revocationReason",
+          "lastVerifiedAt"
+        ]
+      },
       "AttendanceContextResponse": {
         "type": "object",
         "properties": {
@@ -15045,6 +15358,13 @@
           },
           "organisation": {
             "$ref": "#/components/schemas/AttendanceOrganisationContextResponse"
+          },
+          "credentials": {
+            "description": "Own personal credential states, newest first. Reading this endpoint is sufficient for onboarding readiness.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CredentialStatusSummary"
+            }
           }
         },
         "required": [
@@ -15055,7 +15375,8 @@
           "workplace",
           "schedule",
           "scheduleDay",
-          "organisation"
+          "organisation",
+          "credentials"
         ]
       },
       "AttendanceAttemptListItemResponse": {
