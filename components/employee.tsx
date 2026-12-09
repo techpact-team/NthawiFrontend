@@ -72,7 +72,10 @@ function serverVerification(record: AttendanceRecord | null): VerificationStatus
 }
 
 export function EmployeeApp({ page }: { page: string }) {
-  if (page === 'profile') return <SignOut />
+  if (page === 'profile') return <>
+    <Heading title="My profile" />
+    <SignOut />
+  </>
   return <EmployeeRecords page={page} />
 }
 
@@ -159,8 +162,11 @@ function EmployeeRecords({ page }: { page: string }) {
         : 'check_in'
 
   if (deviceSetup)
-    return <EmployeeDeviceSetup policy={policy} timezone={tz} keys={credentials}
-      deviceStatus={deviceStatus} employee={e} refreshWork={work.mutate} />
+    return <>
+      <Heading title="Device setup" />
+      <EmployeeDeviceSetup policy={policy} timezone={tz} keys={credentials}
+        deviceStatus={deviceStatus} employee={e} refreshWork={work.mutate} />
+    </>
   if (page === 'clock')
     return (
       <>

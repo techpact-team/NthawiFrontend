@@ -17,10 +17,29 @@ test('Phase 41 owner dashboard displays analytics charts and responds to filters
   await expect(page.getByRole('region', { name: 'Working hours by workplace' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Working hours by employee' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Monthly', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Monthly', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await page.getByLabel('Workplace', { exact: true }).selectOption('wp_area3')
-  await expect(page.getByRole('group', { name: 'Workforce status by workplace' })).not.toContainText('Kanengo Warehouse')
+  const analytics = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Workforce and attendance analytics', exact: true }) })
+  const total = analytics.locator('dt').filter({ hasText: /^Total employees$/ }).locator('..').locator('dd')
+  const distribution = page.getByRole('region', { name: 'Employees by workplace', exact: true })
+  const trend = page.getByRole('region', { name: 'Attendance, punctuality and absenteeism trends', exact: true })
+  const interval = trend.getByLabel('Trend interval')
+  await expect(total).toHaveText('13')
+  await expect(distribution).toContainText('Kanengo Warehouse')
+  await expect(interval).toHaveValue('daily')
+  await interval.selectOption('monthly')
+  await expect(interval).toHaveValue('monthly')
+  // Monthly trend buckets use YYYY-MM labels; verify that the chart changed,
+  // rather than only checking the selected option.
+  await expect(trend.locator('.recharts-xAxis')).toContainText(/\d{4}-\d{2}/)
+
+  const workplace = page.getByRole('group', { name: 'Dashboard filters' }).getByLabel('Workplace', { exact: true })
+  await workplace.selectOption('wp_area3')
+  await expect(workplace).toHaveValue('wp_area3')
+  await expect(total).toHaveText('6')
+  await expect(distribution).toContainText('Area 3 Shop')
+  await expect(distribution).not.toContainText('Kanengo Warehouse')
+  await workplace.selectOption('')
+  await expect(total).toHaveText('13')
+  await expect(distribution).toContainText('Kanengo Warehouse')
 })
 
 test('Phase 41 employee lifecycle handles deactivate, reactivate, code preservation, and permanent removal', async ({ page }) => {
@@ -32,8 +51,10 @@ test('Phase 41 employee lifecycle handles deactivate, reactivate, code preservat
   const codeField = editDialog.getByLabel('Employee ID')
   await expect(codeField).toHaveValue('CH-003')
   await expect(codeField).toHaveAttribute('readonly', '')
-  await editDialog.getByRole('button', { name: 'Save changes' }).click()
+  await editDialog.getByLabel('Position').fill('Senior Cashier')
+  await editDialog.getByRole('button', { name: 'Save employee', exact: true }).click()
   await expect(editDialog).not.toBeVisible()
+  await expect(page.locator('.page-heading')).toContainText('CH-003 · Senior Cashier')
 
   await page.getByRole('button', { name: 'Deactivate' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Deactivate' }).click()
@@ -43,12 +64,20 @@ test('Phase 41 employee lifecycle handles deactivate, reactivate, code preservat
   await page.getByRole('dialog').getByRole('button', { name: 'Reactivate' }).click()
   await expect(page.getByRole('button', { name: 'Deactivate' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Remove permanently' }).click()
+  await expect(page.locator('.page-heading')).toContainText('CH-003 · Senior Cashier')
+  await page.getByRole('button', { name: 'Remove employee', exact: true }).click()
   const removeDialog = page.getByRole('dialog')
-  await expect(removeDialog.getByText(/Historical attendance and correction records linked to/)).toBeVisible()
+  await expect(removeDialog.getByText(/Historical attendance records, audit logs/)).toContainText('identifier reservation are retained')
+  await expect(removeDialog.getByText(/Any open attendance sessions or pending correction requests/)).toBeVisible()
+  const confirmRemoval = removeDialog.getByRole('button', { name: 'Permanently remove employee', exact: true })
+  await expect(confirmRemoval).toBeDisabled()
   await removeDialog.getByRole('checkbox').check()
-  await removeDialog.getByRole('button', { name: 'Permanently remove employee' }).click()
+  await expect(confirmRemoval).toBeEnabled()
+  await confirmRemoval.click()
   await expect(page).toHaveURL(/\/employees$/)
+  await expect(page.getByRole('heading', { name: 'Employees', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Mphatso Mwale', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Thandiwe Phiri', exact: true })).toBeVisible()
 })
 
 test('Phase 41 employee PWA has no horizontal overflow or nav overlap at 320px, 360px, 390px, and 430px', async ({ page }) => {
@@ -60,26 +89,29 @@ test('Phase 41 employee PWA has no horizontal overflow or nav overlap at 320px, 
     await page.setViewportSize({ width, height: 740 })
     for (const route of routes) {
       await page.goto(route)
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1 }), `${route} at ${width}px`).toBeVisible()
+      const nav = page.getByRole('navigation', { name: 'Employee navigation' })
+      await expect(nav).toBeVisible()
+      await expect(nav.getByRole('link')).toHaveCount(5)
+      await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute('href', route)
+      const last = page.getByRole('main').locator(':scope > :last-child')
+      await expect(last).toBeVisible()
+      // Measure the actual bottom of the page, not an unscrolled viewport.
+      await expect.poll(async () => page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight)
+        return window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1
+      }), { message: `Reach the bottom of ${route} at ${width}px` }).toBe(true)
       const metrics = await page.evaluate(() => {
-        const nav = document.querySelector('nav[aria-label="Employee navigation"]')
-        const main = document.querySelector('main')
-        const lastChild = main?.lastElementChild
-        const navRect = nav?.getBoundingClientRect()
-        const lastRect = lastChild?.getBoundingClientRect()
+        const navRect = document.querySelector('nav[aria-label="Employee navigation"]')!.getBoundingClientRect()
+        const lastRect = document.querySelector('main')!.lastElementChild!.getBoundingClientRect()
         return {
           overflow: document.documentElement.scrollWidth > window.innerWidth,
           scrollWidth: document.documentElement.scrollWidth,
-          innerWidth: window.innerWidth,
-          bottomClearance: navRect && lastRect
-            ? (document.documentElement.scrollHeight - window.scrollY - window.innerHeight) > 0
-              ? true
-              : lastRect.bottom <= navRect.top
-            : true,
+          bottomClearance: navRect.top - lastRect.bottom,
         }
       })
       expect(metrics.overflow, `${route} at ${width}px (scrollWidth=${metrics.scrollWidth})`).toBe(false)
-      expect(metrics.bottomClearance, `${route} nav overlap at ${width}px`).toBe(true)
+      expect(metrics.bottomClearance, `${route} nav overlap at ${width}px`).toBeGreaterThanOrEqual(-1)
     }
   }
 })

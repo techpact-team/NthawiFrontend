@@ -32,7 +32,9 @@ test('employer directory reports invitation and activation status without claimi
   await expect(page.getByText(/An invitation was generated and the email queued/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Resend invitation' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Share activation link' })).toBeVisible()
-  await expect(page.getByText(/confirmed delivery/)).toBeVisible()
+  // Both the fallback and the loaded invitation status must distinguish
+  // queued/provider-accepted mail from confirmed inbox delivery.
+  await expect(page.getByText(/does not (?:confirm inbox delivery|provide confirmed delivery)/)).toBeVisible()
 
   await page.goto('/workspace/chitsime-hardware/employees/emp_02')
   await expect(page.getByText('Account activated', { exact: true }).first()).toBeVisible()
