@@ -1787,12 +1787,17 @@ td:first-child {
   }
 }
 
-/* Phase 39: Responsive chart width constraints */
-
-.recharts-responsive-container,
-.recharts-wrapper {
+/* Recharts 3.8 sizes its chart using a measured outer container and a
+   deliberately zero-width, overflow-visible inner element. Constrain only
+   the measured container: max-width: 100% on the internal .recharts-wrapper
+   resolves against that zero-width parent and collapses the actual SVG. */
+.recharts-responsive-container {
   min-width: 0;
   max-width: 100%;
+}
+
+.recharts-wrapper {
+  min-width: 0;
 }
 
 .recharts-wrapper .recharts-legend-wrapper,

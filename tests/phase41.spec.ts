@@ -26,7 +26,22 @@ test('Phase 41 owner dashboard displays analytics charts and responds to filters
   const trend = page.getByRole('region', { name: 'Attendance, punctuality and absenteeism trends', exact: true })
   const interval = trend.getByRole('combobox', { name: 'Trend interval', exact: true })
   await expect(total).toHaveText('13')
-  await expect(trend.locator('svg.recharts-surface').first()).toBeVisible()
+  // All six charts must have a visible, nonzero drawing surface, not just
+  // headings or a generated SVG viewBox.
+  for (const name of [
+    'Workforce statuses',
+    'Employees by workplace',
+    'Attendance overview',
+    'Attendance, punctuality and absenteeism trends',
+    'Working hours by workplace',
+    'Working hours by employee',
+  ]) {
+    const surface = page.getByRole('region', { name, exact: true }).locator('svg.recharts-surface').first()
+    await expect(surface, `${name} chart must be visible`).toBeVisible()
+    await expect.poll(async () => (await surface.boundingBox())?.width ?? 0, {
+      message: `${name} chart must have a nonzero drawing width`,
+    }).toBeGreaterThan(0)
+  }
   await expect(interval).toHaveValue('daily')
   await trend.getByText('View trend data', { exact: true }).click()
   const trendTable = trend.getByRole('table')
@@ -40,7 +55,22 @@ test('Phase 41 owner dashboard displays analytics charts and responds to filters
   await expect(trendRows).toHaveCount(1)
   await expect(trendRows.first().getByRole('cell').first()).toHaveText('2026-12')
   await expect(trendRows.first().getByRole('cell').nth(1)).toHaveText(/^\d+(?:\.\d+)?%$/)
-  await expect(trend.locator('svg.recharts-surface').first()).toBeVisible()
+  const trendSurface = trend.locator('svg.recharts-surface').first()
+  await expect(trendSurface).toBeVisible()
+  // A real responsive chart must remain visible when its container shrinks.
+  // Measure the painted SVG against the sized outer container, rather than
+  // the intentionally zero-sized Recharts measurement wrapper.
+  const originalViewport = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(async () => trendSurface.evaluate((svg) => {
+    const outer = svg.closest('[data-slot="chart"]')
+    if (!outer) return false
+    const surface = svg.getBoundingClientRect()
+    const container = outer.getBoundingClientRect()
+    return surface.width > 0 && surface.height > 0 && surface.width <= container.width + 1
+  }), { message: 'Trend chart remains visible and fits its mobile container' }).toBe(true)
+  await page.setViewportSize(originalViewport)
+  await expect(trendSurface).toBeVisible()
 
   const workplace = page.getByRole('group', { name: 'Dashboard filters' }).getByRole('combobox', { name: 'Workplace', exact: true })
   const workplaceTable = distribution.getByRole('table')
