@@ -6,10 +6,15 @@ export default defineConfig({
   testDir: './tests',
   testMatch: ['**/contract-v1-ui.spec.ts', '**/live-fullstack.spec.ts', '**/phase38-device-onboarding.spec.ts', '**/phase38-contract-guard.spec.ts', '**/phase39-employee.spec.ts'],
   workers: 1,
+  // Report each completed case instead of buffering a long stream of dots.
+  reporter: 'list',
   timeout: 120_000,
   expect: { timeout: 20_000 },
   use: {
     baseURL: liveFrontendUrl,
+    // A missing UI control should fail near the assertion timeout rather
+    // than consuming the entire integration-test deadline.
+    actionTimeout: 20_000,
     channel: process.env.PLAYWRIGHT_CHANNEL,
     viewport: { width: 1440, height: 900 },
   },

@@ -1140,6 +1140,7 @@ test('slow mobile QR decode with delayed GPS and reacquisition after stale_locat
 })
 
 test('Phase 41 authentication 202 acceptance copy, clock-in eligibility states, and correction idempotency', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'))
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request()
     const path = new URL(req.url()).pathname.replace('/api/v1', '')
@@ -1207,6 +1208,12 @@ test('Phase 41 authentication 202 acceptance copy, clock-in eligibility states, 
       const body = req.postDataJSON() as Record<string, unknown>
       expect(key).toBeTruthy()
       expect(body.clientRequestId).toBe(key)
+      expect(body).toMatchObject({
+        date: '2026-12-08',
+        type: 'missed_check_out',
+        proposedCheckOut: '17:00',
+        reason: 'Forgot to clock out cleanly',
+      })
       seenKeys.push(key)
       if (failCorrection) {
         failCorrection = false
@@ -1250,18 +1257,27 @@ test('Phase 41 authentication 202 acceptance copy, clock-in eligibility states, 
   await page.reload()
   await expect(page.getByText('No work schedule assigned')).toBeVisible()
 
-  await page.goto('/employee/history?action=correction')
+  await page.goto('/employee/history?action=correct-shift')
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Date').fill('2026-12-08')
-  await dialog.getByLabel('Reason').fill('Forgot to clock out cleanly')
-  await dialog.getByRole('button', { name: 'Submit correction' }).click()
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel('Shift date', { exact: true }).fill('2026-12-08')
+  await dialog.getByRole('combobox', { name: 'Correction type' }).selectOption('missed_check_out')
+  await dialog.getByLabel('Proposed check-out (optional)').fill('17:00')
+  await dialog.getByLabel('Reason', { exact: true }).fill('Forgot to clock out cleanly')
+  const submit = dialog.getByRole('button', { name: 'Submit for review', exact: true })
+  await submit.click()
+  await expect.poll(() => seenKeys.length).toBe(1)
   await expect(dialog.getByRole('alert')).toHaveCount(1)
-  await expect(dialog.getByLabel('Reason')).toHaveValue('Forgot to clock out cleanly')
-  await dialog.getByRole('button', { name: 'Submit correction' }).click()
+  await expect(dialog.getByLabel('Reason', { exact: true })).toHaveValue('Forgot to clock out cleanly')
+  await expect(dialog.getByLabel('Proposed check-out (optional)')).toHaveValue('17:00')
+  await submit.click()
   await expect.poll(() => seenKeys.length).toBe(2)
   expect(seenKeys[1]).toBe(seenKeys[0])
   await expect(dialog).not.toBeVisible()
-  await expect(page.getByText('Forgot to clock out cleanly').first()).toBeVisible()
+  const submitted = page.locator('.request').filter({ hasText: 'Forgot to clock out cleanly' })
+  await expect(submitted).toHaveCount(1)
+  await submitted.locator('summary').click()
+  await expect(submitted.getByText('Forgot to clock out cleanly', { exact: true })).toBeVisible()
 })
 
 test('Phase 41 owner dashboard analytics renders KPIs, 6 charts, filters, empty/error states, and employee removal lifecycle', async ({ page }) => {

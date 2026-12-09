@@ -455,7 +455,6 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, deviceStatus, empl
   useEffect(() => () => registration.current?.abort(), [])
   const [code, setCode] = useState('')
   const [message, setMessage] = useState('')
-  const [setupReplacement, setSetupReplacement] = useState(false)
   const [checking, setChecking] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const resolved = resolveDeviceRegistration(employee, policy, keys, deviceStatus?.data)
@@ -463,8 +462,11 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, deviceStatus, empl
   const { replacementRequestedAt } = employee
   const credentials = keys.data ?? []
   const usable = usableCredential(credentials, policy)
+  // Registration progress and attendance readiness are separate. During
+  // supervised replacement, the old approved key remains usable until the
+  // employer approves its replacement. Never treat a pending key as approved.
   const approved = resolved
-    ? (resolved.status === 'registered' && resolved.canClockInWithDevice ? (usable ?? currentCredential(credentials)) : undefined)
+    ? (resolved.canClockInWithDevice ? usable : undefined)
     : usable
   const pendingCredential = credentials.find((key) => key.status === 'pending')
   const pendingApproval = state ? state === 'pending_approval' : Boolean(pendingCredential)
@@ -487,7 +489,7 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, deviceStatus, empl
   }
 
   const verify = async () => {
-    if (pending || registration.current) return
+    if (pending || registration.current || !activeCode) return
     const candidate = code.trim()
     if (!/^[A-Za-z0-9_-]{22}$/.test(candidate)) {
       setMessage('Enter the full one-time code from your employer.')
@@ -562,15 +564,14 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, deviceStatus, empl
     if (approved) return <>
       <h2>Device registered</h2>
       <p className="caption" role="status">{DEVICE_STATUS_LABEL.registered}</p>
-      <EmployeeDeviceFacts summary={statusSummary} credential={approved} timezone={timezone} />
+      <EmployeeDeviceFacts summary={{ ...statusSummary, status: 'registered' }} credential={approved} timezone={timezone} />
       {pendingApproval && <p role="status">Registration pending. A replacement device is waiting for employer approval.</p>}
-      {activeCode || (!state && setupReplacement) || verifying ? registrationForm() : <>
+      {activeCode || verifying ? registrationForm() : <>
         {replacementRequestedAt && !pendingApproval && <p role="status">Ask your employer for a replacement code.</p>}
         <div className="row">
           <Link className="btn primary" href="/employee/home">Continue to dashboard →</Link>
           {pendingApproval ? checkButton('Check approval status')
-            : replacementRequestedAt ? state ? checkButton('Check registration status')
-              : <button type="button" className="btn outline" onClick={() => setSetupReplacement(true)}>Enter replacement code</button>
+            : replacementRequestedAt ? checkButton('Check registration status')
             : requestReplacement}
         </div>
       </>}
@@ -593,7 +594,7 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, deviceStatus, empl
       </p>
       {statusSummary.status === 'revoked' && <p role="status"><Status value="revoked" /> Device registration revoked.</p>}
       {historical?.status === 'rejected' && <p role="status"><Status value="rejected" /> Your previous registration was not approved.</p>}
-      {activeCode || !state || verifying ? registrationForm() : <>
+      {activeCode || verifying ? registrationForm() : <>
         <p className="caption">Ask your employer to verify your identity and issue a one-time {replacement ? 'replacement' : 'registration'} code.</p>
         {available ? checkButton('Check registration status') : unsupported}
       </>}
@@ -658,7 +659,9 @@ export function AttendanceReadiness({ policy, credentials, deviceStatus, employe
   if (!resolved && credentials.data === undefined) return <p className="readiness" role="status">Checking attendance readiness…</p>
   if (!policy && !resolved) return <p className="readiness" role="status">Checking your workplace attendance requirements…</p>
 
-  if (resolved?.status === 'registered' && resolved.canClockInWithDevice) {
+  if (resolved?.canClockInWithDevice && (
+    resolved.status === 'registered' || Boolean(usableCredential(credentials.data, policy))
+  )) {
     return <p className="readiness ready" role="status">
       <Check size={16} aria-hidden="true" /> {DEVICE_STATUS_LABEL.registered}
     </p>

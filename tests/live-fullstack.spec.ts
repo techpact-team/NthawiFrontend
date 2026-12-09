@@ -501,8 +501,9 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   async function completeDeviceSetup(registrationCode: string, replacement = false) {
     await empPage.goto('/employee/home')
     if (replacement) await empPage.getByRole('link', { name: 'Device', exact: true }).click()
-    else await empPage.getByRole('link', { name: 'Register device' }).click()
+    else await empPage.getByRole('link', { name: 'Open device setup', exact: true }).click()
     await expect(empPage).toHaveURL(/\/employee\/device-setup$/)
+    await expect(empPage.getByLabel('One-time registration code')).toBeVisible()
     if (!replacement) {
       await empPage.getByLabel('One-time registration code').fill('A'.repeat(22))
       const invalid = empPage.waitForResponse(res =>
@@ -527,14 +528,150 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
     expect(verification.status()).toBe(201)
     const credential = await verification.json()
     expect(credential).toMatchObject({ status: 'pending', attendanceDeviceId: expect.stringMatching(/^NTW-/) })
-    await expect(empPage.getByText(credential.attendanceDeviceId, { exact: true })).toBeVisible()
+    await expect(empPage.getByRole('main')).not.toContainText(credential.attendanceDeviceId)
+    await expect(empPage.getByRole('main')).not.toContainText(credential.id)
     if (replacement) {
       await expect(empPage.getByText(/A replacement device is waiting for employer approval/)).toBeVisible()
-      await expect(empPage.getByRole('heading', { name: 'Attendance Ready' })).toBeVisible()
+      await expect(empPage.getByRole('heading', { name: 'Device registered', exact: true })).toBeVisible()
+      const state = await empContext.request.get(`/api/v1/organisations/${orgSlug}/attendance/security/status`)
+      expect(state.ok()).toBe(true)
+      expect(await state.json()).toMatchObject({
+        detail: 'pending_approval',
+        canClockInWithDevice: true,
+      })
+      expect(sql(`select count(*) from personal_credentials where employee_id='${employeeId}' and status='approved'`)).toBe('1')
     } else {
-      await expect(empPage.getByRole('heading', { name: 'Device Verification pending' })).toBeVisible()
+      await expect(empPage.getByRole('heading', { name: 'Registration pending', exact: true })).toBeVisible()
+    }
+    // Device references remain available to the employer, never in the employee PWA.
+    await ownerPage.reload()
+    const reviewRow = ownerPage.locator('.review-table tbody tr').filter({ hasText: credential.attendanceDeviceId })
+    await expect(reviewRow).toHaveCount(1)
+    await expect(reviewRow.getByText(credential.attendanceDeviceId, { exact: true })).toBeVisible()
+    await expect(reviewRow.getByRole('button', { name: 'Approve registration' })).toBeVisible()
+  }
+  // Phase 41 checks shift eligibility before GPS validation. Exercise the
+  // rejection/receipt cases against an eligible, not-yet-completed shift,
+  // then enable required WebAuthn for the real clock-in/out journey.
+  await setPolicy('optional')
+  // Exercise the current receipt contract directly: fresh single fix, exact
+  // accuracy and device capture time, business rejections inside HTTP 201,
+  // receipt lookup by request id, and idempotent retry of an identical payload.
+  const attendanceHeaders = {
+    origin: FRONTEND_URL,
+    'x-nthawi-request': '1',
+    'x-nthawi-client': CLIENT_REVISION,
+  }
+  const freshLocation = (
+    overrides: Partial<{
+      latitude: number
+      longitude: number
+      accuracyMetres: number
+      capturedAt: string
+    }> = {},
+  ) => ({
+    latitude: -13.98312,
+    longitude: 33.77418,
+    accuracyMetres: 8,
+    capturedAt: new Date().toISOString(),
+    ...overrides,
+  })
+  const attempt = (location = freshLocation(), clientRequestId = randomUUID()) => ({
+    clientRequestId,
+    action: 'CHECK_IN',
+    credential: { method: 'PIN', workplaceId: workplace.id, pin: workplacePin },
+    location,
+  })
+  async function submitAttempt(body: ReturnType<typeof attempt>) {
+    const res = await empContext.request.post(
+      `/api/v1/organisations/${orgSlug}/attendance/attempts`,
+      { headers: attendanceHeaders, data: body },
+    )
+    expect(res.status()).toBe(201)
+    return (await res.json()) as {
+      success: boolean
+      attemptId: string
+      verificationStatus: string
+      error?: { code: string; detail?: string; canRetry: boolean; canRequestCorrection: boolean }
     }
   }
+
+  const overLimit = await submitAttempt(attempt(freshLocation({ accuracyMetres: 60 })))
+  expect(overLimit).toMatchObject({
+    success: false,
+    verificationStatus: 'REVIEW_REQUIRED',
+    error: { code: 'low_accuracy', detail: 'uncertainty_over_limit', canRetry: true },
+  })
+  const overlap = await submitAttempt(
+    attempt(freshLocation({ latitude: -13.98202, accuracyMetres: 50 })),
+  )
+  expect(overlap).toMatchObject({
+    success: false,
+    verificationStatus: 'REVIEW_REQUIRED',
+    error: { code: 'low_accuracy', detail: 'boundary_overlap', canRetry: true },
+  })
+  const outside = await submitAttempt(
+    attempt(freshLocation({ latitude: 0, longitude: 0, accuracyMetres: 10 })),
+  )
+  expect(outside).toMatchObject({
+    success: false,
+    verificationStatus: 'REJECTED',
+    error: { code: 'outside_boundary' },
+  })
+
+  const staleId = randomUUID()
+  const staleBody = attempt(
+    freshLocation({ capturedAt: new Date(Date.now() - 180_000).toISOString() }),
+    staleId,
+  )
+  const stale = await submitAttempt(staleBody)
+  expect(stale).toMatchObject({
+    success: false,
+    verificationStatus: 'REVIEW_REQUIRED',
+    error: { code: 'stale_location', canRetry: true },
+  })
+  const retried = await submitAttempt(staleBody)
+  expect(retried.attemptId).toBe(stale.attemptId)
+  const recovered = await empContext.request.get(
+    `/api/v1/organisations/${orgSlug}/attendance/attempts/by-request/${staleId}`,
+    { headers: attendanceHeaders },
+  )
+  expect(recovered.status()).toBe(200)
+  expect(await recovered.json()).toEqual(stale)
+  expect(
+    sql(`select count(*) from attendance_attempts where client_request_id='${staleId}'`),
+  ).toBe('1')
+
+  // A legacy placeholder is not usable for attendance; the receipt is a review
+  // outcome with canRetry=false, and the UI must direct the employee to an admin.
+  sql(`update workplaces set latitude=0, longitude=0, location_source=null,
+    location_accuracy_metres=null, location_captured_at=null,
+    location_confirmed_at=null, location_confirmed_by=null
+    where id='${workplace.id}'`)
+  try {
+    const invalidConfiguration = await submitAttempt(attempt(freshLocation()))
+    expect(invalidConfiguration).toMatchObject({
+      success: false,
+      verificationStatus: 'REVIEW_REQUIRED',
+      error: {
+        code: 'invalid_workplace_configuration',
+        canRetry: false,
+        canRequestCorrection: true,
+      },
+    })
+  } finally {
+    // Restore the row so the remaining supervisor/report journey sees a valid site.
+    const quoted = (value: string | null | undefined) => (value == null ? 'null' : `'${value}'`)
+    sql(`update workplaces set latitude=${workplace.latitude}, longitude=${workplace.longitude},
+      radius_metres=${workplace.radiusMeters}, max_accuracy_metres=${workplace.maxAccuracyMetres ?? 50},
+      location_source=${quoted(workplace.locationSource)},
+      location_accuracy_metres=${workplace.locationAccuracyMetres ?? 'null'},
+      location_captured_at=${quoted(workplace.locationCapturedAt)},
+      location_confirmed_at=${quoted(workplace.locationConfirmedAt)},
+      location_confirmed_by=${quoted(workplace.locationConfirmedBy)}
+      where id='${workplace.id}'`)
+  }
+
   await setPolicy('required_non_backup')
   const myContext = await empContext.request.get(`/api/v1/organisations/${orgSlug}/attendance/me/today`)
   expect(myContext.ok()).toBe(true)
@@ -544,18 +681,19 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   })
   await empPage.goto('/employee/home')
   await expect(empPage.getByRole('region', { name: 'Your shift' })).toContainText('12:00 AM – 11:59 PM')
-  await empPage.getByRole('link', { name: 'Register device' }).click()
+  await empPage.getByRole('link', { name: 'Open device setup', exact: true }).click()
   await expect(empPage.getByText(/Ask your employer to verify your identity/)).toBeVisible()
+  await expect(empPage.getByLabel('One-time registration code')).toHaveCount(0)
   await empPage.goto('/employee/clock')
   await expect(empPage.getByRole('link', { name: 'Open device setup' })).toBeVisible()
   await expect(empPage.getByRole('button', { name: 'Open camera' })).toHaveCount(0)
   const firstRegistrationCode = await issueRegistrationCode('Register attendance device')
   await completeDeviceSetup(firstRegistrationCode)
   await empPage.goto('/employee/home')
-  await expect(empPage.getByText('Device registration is awaiting employer approval.')).toBeVisible()
-  await expect(empPage.getByRole('link', { name: 'Register device' })).toHaveCount(0)
+  await expect(empPage.getByText('Registration pending. Awaiting employer approval.')).toBeVisible()
+  await expect(empPage.getByRole('link', { name: 'Open device setup' })).toHaveCount(0)
   await empPage.goto('/employee/clock')
-  await expect(empPage.getByText(/Device Verification pending employer approval/)).toBeVisible()
+  await expect(empPage.locator('.readiness')).toContainText('Your registration is awaiting employer approval.')
   await expect(empPage.getByRole('button', { name: 'Enter PIN' })).toHaveCount(0)
   const assertionOptionsPath = `/api/v1/organisations/${orgSlug}/attendance/security/assertion/options`
   const requestOptions = () => empContext.request.post(assertionOptionsPath, {
@@ -687,96 +825,13 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect(revokedOptions.ok()).toBe(false)
   expect((await revokedOptions.json()).error.code).toBe('CREDENTIAL_REVOKED')
   await cdp.send('WebAuthn.removeVirtualAuthenticator', replacementDevice)
-  // The remaining receipt tests exercise the optional-policy contract on this disposable tenant.
+  // Continue the remaining correction/report journey under optional device policy.
   await setPolicy('optional')
 
-  // Exercise the current receipt contract directly: fresh single fix, exact
-  // accuracy and device capture time, business rejections inside HTTP 201,
-  // receipt lookup by request id, and idempotent retry of an identical payload.
-  const attendanceHeaders = {
-    origin: FRONTEND_URL,
-    'x-nthawi-request': '1',
-    'x-nthawi-client': CLIENT_REVISION,
-  }
-  const freshLocation = (
-    overrides: Partial<{
-      latitude: number
-      longitude: number
-      accuracyMetres: number
-      capturedAt: string
-    }> = {},
-  ) => ({
-    latitude: -13.98312,
-    longitude: 33.77418,
-    accuracyMetres: 8,
-    capturedAt: new Date().toISOString(),
-    ...overrides,
-  })
-  const attempt = (location = freshLocation(), clientRequestId = randomUUID()) => ({
-    clientRequestId,
-    action: 'CHECK_IN',
-    credential: { method: 'PIN', workplaceId: workplace.id, pin: workplacePin },
-    location,
-  })
-  async function submitAttempt(body: ReturnType<typeof attempt>) {
-    const res = await empContext.request.post(
-      `/api/v1/organisations/${orgSlug}/attendance/attempts`,
-      { headers: attendanceHeaders, data: body },
-    )
-    expect(res.status()).toBe(201)
-    return (await res.json()) as {
-      success: boolean
-      attemptId: string
-      verificationStatus: string
-      error?: { code: string; detail?: string; canRetry: boolean; canRequestCorrection: boolean }
-    }
-  }
-
-  const overLimit = await submitAttempt(attempt(freshLocation({ accuracyMetres: 60 })))
-  expect(overLimit).toMatchObject({
-    success: false,
-    verificationStatus: 'REVIEW_REQUIRED',
-    error: { code: 'low_accuracy', detail: 'uncertainty_over_limit', canRetry: true },
-  })
-  const overlap = await submitAttempt(
-    attempt(freshLocation({ latitude: -13.98202, accuracyMetres: 50 })),
-  )
-  expect(overlap).toMatchObject({
-    success: false,
-    verificationStatus: 'REVIEW_REQUIRED',
-    error: { code: 'low_accuracy', detail: 'boundary_overlap', canRetry: true },
-  })
-  const outside = await submitAttempt(
-    attempt(freshLocation({ latitude: 0, longitude: 0, accuracyMetres: 10 })),
-  )
-  expect(outside).toMatchObject({
-    success: false,
-    verificationStatus: 'REJECTED',
-    error: { code: 'outside_boundary' },
-  })
-
-  const staleId = randomUUID()
-  const staleBody = attempt(
-    freshLocation({ capturedAt: new Date(Date.now() - 180_000).toISOString() }),
-    staleId,
-  )
-  const stale = await submitAttempt(staleBody)
-  expect(stale).toMatchObject({
-    success: false,
-    verificationStatus: 'REVIEW_REQUIRED',
-    error: { code: 'stale_location', canRetry: true },
-  })
-  const retried = await submitAttempt(staleBody)
-  expect(retried.attemptId).toBe(stale.attemptId)
-  const recovered = await empContext.request.get(
-    `/api/v1/organisations/${orgSlug}/attendance/attempts/by-request/${staleId}`,
-    { headers: attendanceHeaders },
-  )
-  expect(recovered.status()).toBe(200)
-  expect(await recovered.json()).toEqual(stale)
-  expect(
-    sql(`select count(*) from attendance_attempts where client_request_id='${staleId}'`),
-  ).toBe('1')
+  // A completed shift must not be checked in again, even after the
+  // organisation returns to its optional device policy.
+  const duplicate = await submitAttempt(attempt())
+  expect(duplicate).toMatchObject({ success: false, error: { code: 'duplicate_check_in' } })
 
   // Submit a correction request from history
   await empPage.getByRole('link', { name: 'History and corrections →' }).click()
@@ -819,33 +874,6 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect(draftCheck).not.toContain('-13.98')
   await empPage.evaluate(() => localStorage.removeItem('nthawi.pending:test-offline'))
   await empContext.setOffline(false)
-
-  // A legacy placeholder is not usable for attendance; the receipt is a review
-  // outcome with canRetry=false, and the UI must direct the employee to an admin.
-  sql(`update workplaces set latitude=0, longitude=0, location_source=null,
-    location_accuracy_metres=null, location_captured_at=null,
-    location_confirmed_at=null, location_confirmed_by=null
-    where id='${workplace.id}'`)
-  const invalidConfiguration = await submitAttempt(attempt(freshLocation()))
-  expect(invalidConfiguration).toMatchObject({
-    success: false,
-    verificationStatus: 'REVIEW_REQUIRED',
-    error: {
-      code: 'invalid_workplace_configuration',
-      canRetry: false,
-      canRequestCorrection: true,
-    },
-  })
-  // Restore the row so the remaining supervisor/report journey sees a valid site.
-  const quoted = (value: string | null | undefined) => (value == null ? 'null' : `'${value}'`)
-  sql(`update workplaces set latitude=${workplace.latitude}, longitude=${workplace.longitude},
-    radius_metres=${workplace.radiusMeters}, max_accuracy_metres=${workplace.maxAccuracyMetres ?? 50},
-    location_source=${quoted(workplace.locationSource)},
-    location_accuracy_metres=${workplace.locationAccuracyMetres ?? 'null'},
-    location_captured_at=${quoted(workplace.locationCapturedAt)},
-    location_confirmed_at=${quoted(workplace.locationConfirmedAt)},
-    location_confirmed_by=${quoted(workplace.locationConfirmedBy)}
-    where id='${workplace.id}'`)
 
   /* ── 5. Supervisor invitation -> workplace scoping -> correction review ── */
   const supInvitePath = await waitForEmailLink(request, supervisorEmail, '/invitation')

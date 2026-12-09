@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { captureEvidence } from './release-evidence'
+import type { DeviceRegistrationSummary } from '../lib/domain/types'
 
 function json(status: number, body: unknown) {
   return {
@@ -57,9 +58,53 @@ const workContext = {
   },
 }
 
-async function mockEmployeeRoute(route: Route, path: string, credentials: unknown[]) {
+type RegistrationState = DeviceRegistrationSummary['detail']
+type MockCredential = ReturnType<typeof credential> & { attendanceDeviceId?: string }
+
+async function mockEmployeeRoute(
+  route: Route,
+  path: string,
+  credentials: MockCredential[],
+  state?: RegistrationState,
+  replacementRequestedAt: string | null = null,
+) {
+  const approved = credentials.find((key) => key.status === 'approved')
+  const revoked = credentials.find((key) => key.status === 'revoked')
+  const detail: RegistrationState = state ?? (
+    credentials.some((key) => key.status === 'pending') ? 'pending_approval'
+      : approved ? 'registered_and_approved'
+      : revoked ? 'revoked'
+      : 'not_registered'
+  )
+  // Mirror the pinned backend's independent registration progress/readiness
+  // contract. An issued code is not an approved device.
+  const status: DeviceRegistrationSummary['status'] =
+    detail === 'registered_and_approved' ? 'registered'
+      : detail === 'pending_registration' || detail === 'pending_approval' ? 'pending'
+      : detail === 'revoked' || (detail === 'replacement_required' && !approved && revoked) ? 'revoked'
+      : 'required'
+  const deviceRegistration: DeviceRegistrationSummary = {
+    status,
+    detail,
+    policy: 'required',
+    deviceRequired: true,
+    canClockInWithDevice: Boolean(approved),
+    approvedDeviceReference: approved ? approved.attendanceDeviceId ?? approved.id : null,
+    revocationReason: status === 'revoked' ? revoked?.revocationReason ?? null : null,
+  }
   if (path === '/auth/me') return route.fulfill(json(200, employeeSession))
-  if (path === '/organisations/chitsime/attendance/me/today') return route.fulfill(json(200, workContext))
+  if (path === '/organisations/chitsime/attendance/me/today') return route.fulfill(json(200, {
+    ...workContext,
+    employee: {
+      ...workContext.employee,
+      attendanceRegistrationState: detail,
+      attendanceReady: deviceRegistration.canClockInWithDevice,
+      approvedAttendanceDeviceId: deviceRegistration.approvedDeviceReference,
+      replacementRequestedAt,
+    },
+    deviceRegistration,
+  }))
+  if (path === '/organisations/chitsime/attendance/security/status') return route.fulfill(json(200, deviceRegistration))
   if (path === '/organisations/chitsime/attendance/security/me') return route.fulfill(json(200, credentials))
   if (path === '/organisations/chitsime/attendance/me/history' || path === '/organisations/chitsime/corrections/me') {
     return route.fulfill(json(200, []))
@@ -67,17 +112,23 @@ async function mockEmployeeRoute(route: Route, path: string, credentials: unknow
   return route.fulfill(json(200, []))
 }
 
-async function mockEmployeeApi(page: Page, credentials: unknown[]) {
+async function mockEmployeeApi(page: Page, credentials: MockCredential[], state?: () => RegistrationState) {
   await page.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
-    return mockEmployeeRoute(route, path, credentials)
+    return mockEmployeeRoute(route, path, credentials, state?.())
   })
 }
 
 test('employee device setup and its status stay inside every target viewport', async ({ page }) => {
-  await mockEmployeeApi(page, [])
+  let state: RegistrationState = 'not_registered'
+  await mockEmployeeApi(page, [], () => state)
   await page.goto('/employee/device-setup')
   await expect(page.getByRole('heading', { name: 'Set up your attendance device' })).toBeVisible()
+  await expect(page.getByText(/Ask your employer to verify your identity/)).toBeVisible()
+  await expect(page.getByLabel('One-time registration code')).toHaveCount(0)
+  // Simulate the employer authorizing a real registration grant.
+  state = 'pending_registration'
+  await page.getByRole('button', { name: 'Check registration status' }).click()
   for (const width of [320, 360, 390, 414, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 850 })
     await expect(page.getByLabel('One-time registration code')).toBeVisible()
@@ -146,33 +197,51 @@ test('an employee can request a supervised replacement without silently register
   const requests: string[] = []
   const approved = credential('approved')
   let replacementRequestedAt: string | null = null
+  let state: RegistrationState = 'registered_and_approved'
+  let registrationWrites = 0
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path === '/organisations/chitsime/attendance/security/replacement-requests' && route.request().method() === 'POST') {
       requests.push(path)
       replacementRequestedAt = '2026-12-04T10:00:00.000Z'
+      state = 'replacement_required'
       return route.fulfill({ status: 204 })
     }
-    if (path === '/organisations/chitsime/attendance/me/today') return route.fulfill(json(200, {
-      ...workContext,
-      employee: { ...workContext.employee, replacementRequestedAt },
-    }))
-    return mockEmployeeRoute(route, path, [approved])
+    if (path.endsWith('/registration/options') || path.endsWith('/security/registration')) {
+      registrationWrites += 1
+    }
+    return mockEmployeeRoute(route, path, [approved], state, replacementRequestedAt)
   })
   await page.goto('/employee/device-setup')
   await expect(page.getByRole('heading', { name: 'Device registered' })).toBeVisible()
   await page.getByRole('button', { name: 'Request a replacement' }).click()
   await expect.poll(() => requests.length).toBe(1)
+  await expect(page.getByText('Ask your employer for a replacement code.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Device registered' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Verify attendance device' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Enter replacement code' })).toBeVisible()
   await expect(page.getByLabel('One-time registration code')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Enter replacement code' }).click()
+  await expect(page.getByRole('button', { name: 'Check registration status' })).toBeVisible()
+  // A replacement request grants no new credential. The approved key can
+  // still clock; only employer authorization opens the replacement form.
+  await page.goto('/employee/clock')
+  await expect(page.locator('.readiness')).toContainText('Device registered.')
+  await expect(page.getByRole('button', { name: 'Enter PIN' })).toBeVisible()
+  await page.goto('/employee/device-setup')
+  await expect(page.getByLabel('One-time registration code')).toHaveCount(0)
+  state = 'pending_registration'
+  await page.getByRole('button', { name: 'Check registration status' }).click()
   await expect(page.getByLabel('One-time registration code')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Device registered' })).toBeVisible()
+  expect(registrationWrites).toBe(0)
 })
 
 test('one-time backend code completes WebAuthn setup and only backend data supplies the Device ID', async ({ page }) => {
   const requests: { path: string; body?: Record<string, unknown> }[] = []
   const code = 'A'.repeat(22)
+  const pendingCredential = {
+    ...credential('pending', '20000000-0000-4000-8000-000000000002'),
+    attendanceDeviceId: 'NTW-TEST-PENDING',
+  }
   let registered = false
   await page.addInitScript(() => {
     class FakeAttestationResponse {
@@ -204,15 +273,16 @@ test('one-time backend code completes WebAuthn setup and only backend data suppl
     if (path === '/organisations/chitsime/attendance/security/registration') {
       requests.push({ path, body: req.postDataJSON() })
       registered = true
-      return route.fulfill(json(201, credential('pending', '20000000-0000-4000-8000-000000000002')))
+      return route.fulfill(json(201, pendingCredential))
     }
-    if (path === '/organisations/chitsime/attendance/security/me') {
-      return route.fulfill(json(200, registered ? [credential('pending', '20000000-0000-4000-8000-000000000002')] : []))
-    }
-    return mockEmployeeRoute(route, path, [])
+    return mockEmployeeRoute(
+      route, path, registered ? [pendingCredential] : [],
+      registered ? 'pending_approval' : 'pending_registration',
+    )
   })
 
   await page.goto('/employee/device-setup')
+  await expect(page.getByLabel('One-time registration code')).toBeVisible()
   await page.getByLabel('One-time registration code').fill(code)
   await page.getByRole('button', { name: 'Verify attendance device' }).click()
   await expect.poll(() => requests.length).toBe(2)
@@ -225,7 +295,9 @@ test('one-time backend code completes WebAuthn setup and only backend data suppl
     body: { id: expect.any(String), clientDataJSON: expect.any(String), attestationObject: expect.any(String) },
   })
   await expect(page.getByRole('heading', { name: 'Registration pending' })).toBeVisible()
-  await expect(page.getByRole('main')).not.toContainText('20000000-0000-4000-8000-000000000002')
+  await expect(page.getByRole('main')).not.toContainText(pendingCredential.id)
+  await expect(page.getByRole('main')).not.toContainText(pendingCredential.attendanceDeviceId)
+  await expect(page.getByLabel('One-time registration code')).toHaveCount(0)
 })
 
 test('cancelled authenticator verification does not submit a credential', async ({ page }) => {
@@ -246,10 +318,11 @@ test('cancelled authenticator verification does not submit a credential', async 
       authenticatorSelection: { userVerification: 'required' }, excludeCredentials: [],
     }))
     if (path === '/organisations/chitsime/attendance/security/registration') submissions += 1
-    return mockEmployeeRoute(route, path, [])
+    return mockEmployeeRoute(route, path, [], 'pending_registration')
   })
 
   await page.goto('/employee/device-setup')
+  await expect(page.getByLabel('One-time registration code')).toBeVisible()
   await page.getByLabel('One-time registration code').fill('A'.repeat(22))
   await page.getByRole('button', { name: 'Verify attendance device' }).click()
   await expect(page.locator('.error[role="alert"]')).toContainText('Device verification was cancelled')
