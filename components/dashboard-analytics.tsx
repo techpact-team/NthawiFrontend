@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/chart'
 import type { DashboardAnalytics } from '@/lib/domain/types'
 import { formatDate, formatDuration } from '@/lib/time'
-import { Empty, Filter, Metrics, Panel } from './work-ui'
+import { Empty, Filter, Grid, Metrics, Panel } from './work-ui'
 import { Loading, Recovery } from './recovery'
 
 export type TrendGranularity = 'daily' | 'weekly' | 'monthly'
@@ -239,7 +239,7 @@ export function DashboardAnalyticsView({
               <ChartContainer config={workforceConfig} className="analytics-chart">
                 <BarChart data={workplaceDistData}>
                   <CartesianGrid vertical={false} stroke="#e0e0d8" />
-                  <XAxis dataKey="name" fontSize={11} />
+                  <XAxis dataKey="name" fontSize={11} interval={workplaceDistData.length === 1 ? 0 : 'preserveEnd'} />
                   <YAxis width={30} allowDecimals={false} fontSize={11} />
                   <ChartTooltip content={<ChartTooltipContent />} />
                   <Bar name="Active" dataKey="active" stackId="wp" fill="#0f6b47" />
@@ -256,6 +256,15 @@ export function DashboardAnalyticsView({
                   </span>
                 ))}
               </div>
+              <details className="caption">
+                <summary className="text-link">View workplace data</summary>
+                <Grid
+                  headers={['Workplace', 'Active', 'Invited', 'Awaiting activation', 'Deactivated']}
+                  rows={workplaceDistData.map((site) => [
+                    site.name, site.active, site.invited, site.awaitingActivation, site.deactivated,
+                  ])}
+                />
+              </details>
             </>
           )}
         </section>
@@ -328,7 +337,7 @@ export function DashboardAnalyticsView({
               <ChartContainer config={trendConfig} className="analytics-chart">
                 <LineChart data={trendSeries}>
                   <CartesianGrid vertical={false} stroke="#e0e0d8" />
-                  <XAxis dataKey="label" fontSize={11} />
+                  <XAxis dataKey="label" fontSize={11} interval={trendSeries.length <= 2 ? 0 : 'preserveEnd'} />
                   <YAxis width={36} domain={[0, 100]} fontSize={11} />
                   <ChartTooltip content={<ChartTooltipContent />} />
                   <Line
@@ -374,6 +383,19 @@ export function DashboardAnalyticsView({
                   Absenteeism %
                 </span>
               </div>
+              <details className="caption">
+                <summary className="text-link">View trend data</summary>
+                <Grid
+                  key={granularity}
+                  headers={['Period', 'Attendance %', 'Punctuality %', 'Absenteeism %']}
+                  rows={trendSeries.map((bucket) => [
+                    bucket.label,
+                    bucket.attendancePercent === null ? '—' : `${bucket.attendancePercent}%`,
+                    bucket.punctualityPercent === null ? '—' : `${bucket.punctualityPercent}%`,
+                    bucket.absentPercent === null ? '—' : `${bucket.absentPercent}%`,
+                  ])}
+                />
+              </details>
             </>
           )}
         </section>

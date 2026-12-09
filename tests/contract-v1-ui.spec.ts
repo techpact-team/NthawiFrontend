@@ -1361,10 +1361,10 @@ test('Phase 41 owner dashboard analytics renders KPIs, 6 charts, filters, empty/
   await expect(page.getByRole('region', { name: 'Working hours by workplace' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Working hours by employee' })).toBeVisible()
   await expect(page.getByText('16h 00m').first()).toBeVisible()
-  const trendInterval = page.getByLabel('Trend interval')
+  const trendInterval = page.getByRole('combobox', { name: 'Trend interval', exact: true })
   await trendInterval.selectOption('weekly')
   await expect(trendInterval).toHaveValue('weekly')
-  await page.getByLabel('Workplace', { exact: true }).selectOption('wp-1')
+  await page.getByRole('group', { name: 'Dashboard filters' }).getByRole('combobox', { name: 'Workplace', exact: true }).selectOption('wp-1')
   await expect.poll(() => analyticsQueries).toBeGreaterThanOrEqual(3)
 
   await page.goto('/workspace/chitsime/employees/emp-2')

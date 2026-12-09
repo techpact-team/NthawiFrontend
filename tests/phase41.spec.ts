@@ -9,6 +9,9 @@ async function role(page: Page, name: string) {
 }
 
 test('Phase 41 owner dashboard displays analytics charts and responds to filters', async ({ page }) => {
+  // Keep the seven-day reporting range within one month, even when CI runs
+  // near a calendar boundary.
+  await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'))
   await role(page, 'Organisation owner')
   await expect(page.getByRole('region', { name: 'Workforce status' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Employees by workplace' })).toBeVisible()
@@ -21,25 +24,48 @@ test('Phase 41 owner dashboard displays analytics charts and responds to filters
   const total = analytics.locator('dt').filter({ hasText: /^Total employees$/ }).locator('..').locator('dd')
   const distribution = page.getByRole('region', { name: 'Employees by workplace', exact: true })
   const trend = page.getByRole('region', { name: 'Attendance, punctuality and absenteeism trends', exact: true })
-  const interval = trend.getByLabel('Trend interval')
+  const interval = trend.getByRole('combobox', { name: 'Trend interval', exact: true })
   await expect(total).toHaveText('13')
-  await expect(distribution).toContainText('Kanengo Warehouse')
+  await expect(trend.locator('svg.recharts-surface').first()).toBeVisible()
   await expect(interval).toHaveValue('daily')
+  await trend.getByText('View trend data', { exact: true }).click()
+  const trendTable = trend.getByRole('table')
+  await expect(trendTable).toBeVisible()
+  const trendRows = trendTable.locator('tbody tr')
+  await expect(trendRows).toHaveCount(7)
   await interval.selectOption('monthly')
   await expect(interval).toHaveValue('monthly')
-  // Monthly trend buckets use YYYY-MM labels; verify that the chart changed,
-  // rather than only checking the selected option.
-  await expect(trend.locator('.recharts-xAxis')).toContainText(/\d{4}-\d{2}/)
+  // The accessible table and the line chart share the same selected series.
+  // Verify the actual aggregation instead of Recharts' internal axis markup.
+  await expect(trendRows).toHaveCount(1)
+  await expect(trendRows.first().getByRole('cell').first()).toHaveText('2026-12')
+  await expect(trendRows.first().getByRole('cell').nth(1)).toHaveText(/^\d+(?:\.\d+)?%$/)
+  await expect(trend.locator('svg.recharts-surface').first()).toBeVisible()
 
-  const workplace = page.getByRole('group', { name: 'Dashboard filters' }).getByLabel('Workplace', { exact: true })
+  const workplace = page.getByRole('group', { name: 'Dashboard filters' }).getByRole('combobox', { name: 'Workplace', exact: true })
+  const workplaceTable = distribution.getByRole('table')
+  async function showWorkplaceData() {
+    if (!(await workplaceTable.isVisible())) {
+      await distribution.getByText('View workplace data', { exact: true }).click()
+    }
+    await expect(workplaceTable).toBeVisible()
+  }
+  await showWorkplaceData()
+  await expect(workplaceTable.getByRole('row', { name: /Kanengo Warehouse/ })).toBeVisible()
+  await expect(workplaceTable.getByRole('row', { name: /Area 3 Shop/ })).toBeVisible()
+
   await workplace.selectOption('wp_area3')
   await expect(workplace).toHaveValue('wp_area3')
   await expect(total).toHaveText('6')
-  await expect(distribution).toContainText('Area 3 Shop')
-  await expect(distribution).not.toContainText('Kanengo Warehouse')
+  await showWorkplaceData()
+  await expect(workplaceTable.locator('tbody tr')).toHaveCount(1)
+  await expect(workplaceTable.getByRole('row', { name: /Area 3 Shop/ })).toBeVisible()
+  await expect(workplaceTable.getByRole('row', { name: /Kanengo Warehouse/ })).toHaveCount(0)
   await workplace.selectOption('')
   await expect(total).toHaveText('13')
-  await expect(distribution).toContainText('Kanengo Warehouse')
+  await showWorkplaceData()
+  await expect(workplaceTable.locator('tbody tr')).toHaveCount(2)
+  await expect(workplaceTable.getByRole('row', { name: /Kanengo Warehouse/ })).toBeVisible()
 })
 
 test('Phase 41 employee lifecycle handles deactivate, reactivate, code preservation, and permanent removal', async ({ page }) => {
