@@ -90,27 +90,38 @@ test('missing attendance setup is a concise backend-driven status before clock a
   await mockEmployeeApi(page, [])
   await page.goto('/employee/clock')
 
-  await expect(page.locator('.readiness')).toContainText('Your employer needs to complete attendance device registration')
-  await expect(page.getByRole('link', { name: 'Open device setup' })).toHaveAttribute('href', '/employee/device-setup')
+  const readiness = page.locator('.readiness')
+  await expect(readiness).toContainText('Attendance device registration required')
+  await expect(readiness).toContainText('Ask your employer to verify your identity and issue a registration code.')
+  const setupLink = page.getByRole('link', { name: 'Open device setup' })
+  await expect(setupLink).toHaveAttribute('href', '/employee/device-setup')
   await expect(page.getByRole('button', { name: 'Enter PIN' })).toHaveCount(0)
   await expect(page.locator('#attendance-registration')).toHaveCount(0)
-  for (const width of [320, 360, 390, 414, 768, 1024, 1440]) {
+  for (const width of [320, 360, 390, 430, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 850 })
-    await expect(page.locator('.readiness')).toBeVisible()
+    await expect(readiness).toBeVisible()
+    const metrics = await setupLink.evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight) || 20
+      return { height: rect.height, lineHeight }
+    })
+    expect(metrics.height, `${width}px touch target height`).toBeGreaterThanOrEqual(44)
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px employee clock`).toBeLessThanOrEqual(width)
   }
 })
 
-test('pending registration blocks clocking and displays the backend Device ID and approval state', async ({ page }) => {
+test('pending registration blocks clocking and hides raw backend device IDs in the employee PWA', async ({ page }) => {
   const pending = credential('pending')
   await mockEmployeeApi(page, [pending])
   await page.goto('/employee/clock')
-  await expect(page.locator('.readiness')).toContainText('Device Verification pending employer approval')
+  await expect(page.locator('.readiness')).toContainText('Registration pending.')
+  await expect(page.locator('.readiness')).toContainText('Your registration is awaiting employer approval.')
+  await expect(page.getByRole('main')).not.toContainText(pending.id)
   await expect(page.getByRole('button', { name: 'Enter PIN' })).toHaveCount(0)
 
   await page.goto('/employee/device-setup')
-  await expect(page.getByRole('heading', { name: 'Device Verification pending' })).toBeVisible()
-  await expect(page.getByText(pending.id)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Registration pending' })).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText(pending.id)
   await expect(page.getByText('Awaiting employer approval')).toBeVisible()
   await expect(page.getByLabel('One-time registration code')).toHaveCount(0)
 })
@@ -119,13 +130,15 @@ test('an existing approved device stays ready after local storage is cleared and
   const approved = credential('approved')
   await mockEmployeeApi(page, [approved])
   await page.goto('/employee/clock')
-  await expect(page.getByText(`Attendance Ready · Device ID ${approved.id}`)).toBeVisible()
+  await expect(page.locator('.readiness')).toContainText('Device registered.')
+  await expect(page.getByRole('main')).not.toContainText(approved.id)
   await expect(page.getByRole('button', { name: 'Enter PIN' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open device setup' })).toHaveCount(0)
 
   await page.evaluate(() => localStorage.clear())
   await page.reload()
-  await expect(page.getByText(`Attendance Ready · Device ID ${approved.id}`)).toBeVisible()
+  await expect(page.locator('.readiness')).toContainText('Device registered.')
+  await expect(page.getByRole('main')).not.toContainText(approved.id)
   await expect(page.getByRole('button', { name: 'Verify attendance device' })).toHaveCount(0)
 })
 
@@ -147,7 +160,7 @@ test('an employee can request a supervised replacement without silently register
     return mockEmployeeRoute(route, path, [approved])
   })
   await page.goto('/employee/device-setup')
-  await expect(page.getByRole('heading', { name: 'Attendance Ready' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Device registered' })).toBeVisible()
   await page.getByRole('button', { name: 'Request a replacement' }).click()
   await expect.poll(() => requests.length).toBe(1)
   await expect(page.getByRole('button', { name: 'Verify attendance device' })).toHaveCount(0)
@@ -211,8 +224,8 @@ test('one-time backend code completes WebAuthn setup and only backend data suppl
     path: '/organisations/chitsime/attendance/security/registration',
     body: { id: expect.any(String), clientDataJSON: expect.any(String), attestationObject: expect.any(String) },
   })
-  await expect(page.getByRole('heading', { name: 'Device Verification pending' })).toBeVisible()
-  await expect(page.getByText('20000000-0000-4000-8000-000000000002')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Registration pending' })).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText('20000000-0000-4000-8000-000000000002')
 })
 
 test('cancelled authenticator verification does not submit a credential', async ({ page }) => {
@@ -265,7 +278,7 @@ async function mockOwnerApi(page: Page, onReview: (decision: string, body?: Reco
     }))
     if (path === '/organisations/chitsime/employees' && req.method() === 'POST') {
       const input = req.postDataJSON()
-      const created = { ...employeeRows[0], ...input, id: 'emp-new', membershipId: 'mem-new', employeeCode: input.employeeCode, fullName: input.fullName, email: input.email, status: 'invited' }
+      const created = { ...employeeRows[0], ...input, id: 'emp-new', membershipId: 'mem-new', employeeCode: input.employeeCode || 'EMP-0009', fullName: input.fullName, email: input.email, status: 'invited' }
       employees = [...employees, created]
       return route.fulfill(json(201, created))
     }
@@ -291,20 +304,21 @@ async function mockOwnerApi(page: Page, onReview: (decision: string, body?: Reco
   })
 }
 
-test('Add Employee saves first, then offers backend-issued attendance registration', async ({ page }) => {
+test('Add Employee saves first with backend-generated employeeCode, then offers attendance registration', async ({ page }) => {
   const codes: unknown[] = []
   await mockOwnerApi(page, () => {}, (body) => codes.push(body))
   await page.goto('/workspace/chitsime/employees')
   await page.getByRole('button', { name: 'Add employee' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('heading', { name: 'Attendance device' })).toBeVisible()
-  await expect(dialog.getByText(/no IMEI, serial number or made-up device ID/)).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Attendance device' })).toHaveCount(0)
+  await expect(dialog.getByText(/You can save this employee/)).toHaveCount(0)
+  await expect(dialog.getByLabel('Employee ID')).toHaveCount(0)
   await dialog.getByLabel('Full name').fill('New Employee')
-  await dialog.getByLabel('Employee ID').fill('E-NEW')
   await dialog.getByLabel('Email address').fill('new@test.mw')
   await dialog.getByLabel('Position').fill('Clerk')
   await dialog.getByRole('button', { name: 'Create invitation' }).click()
   await expect(dialog.getByText('New Employee has been saved.')).toBeVisible()
+  await expect(dialog.getByText('EMP-0009')).toBeVisible()
   const register = dialog.getByRole('button', { name: 'Register attendance device' })
   await expect(register).toBeVisible()
   await register.click()

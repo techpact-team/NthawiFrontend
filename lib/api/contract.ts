@@ -7,10 +7,12 @@ import type {
   AuditLogEntry,
   CorrectionInput,
   CorrectionRequest,
+  DashboardAnalytics,
   DashboardSummary,
   DashboardTrendRow,
   Employee,
   EmployeeInput,
+  EmployeeInvitationStatus,
   ID,
   ISODate,
   ISODateTime,
@@ -24,7 +26,15 @@ import type {
   PaymentMethod,
   Plan,
   PlanId,
+  PlatformAdmin,
+  PlatformAdminActivated,
+  PlatformAdminEnrolment,
+  PlatformAdminInvitation,
+  PlatformAdminInvitationPreview,
+  PlatformAdminStatus,
+  PlatformAuthAudit,
   PlatformHealth,
+  PlatformMailStatus,
   RegistrationInput,
   Schedule,
   ScheduleInput,
@@ -87,6 +97,8 @@ export interface NthawiApi {
   createEmployee(slug: string, input: EmployeeInput): Promise<Employee>
   updateEmployee(slug: string, id: ID, input: EmployeeInput): Promise<Employee>
   setEmployeeActive(slug: string, id: ID, active: boolean): Promise<Employee>
+  removeEmployee(slug: string, id: ID): Promise<void>
+  getEmployeeInvitationStatus(slug: string, id: ID): Promise<EmployeeInvitationStatus>
   resendInvitation(slug: string, id: ID): Promise<void>
   createEmployeeActivationLink(slug: string, id: ID): Promise<{ activationLink: string }>
 
@@ -111,6 +123,7 @@ export interface NthawiApi {
   listTimesheets(slug: string, range: AttendanceFilterRange): Promise<AttendanceRecord[]>
   listAttendanceAttempts(slug: string, range: AttendanceFilterRange): Promise<AttendanceAttempt[]>
   getDashboardSummary(slug: string, range: AttendanceFilterRange): Promise<DashboardSummary>
+  getDashboardAnalytics(slug: string, range: AttendanceFilterRange): Promise<DashboardAnalytics>
   getReportTrends(
     slug: string,
     kind: 'attendance' | 'punctuality' | 'working-hours',
@@ -162,4 +175,18 @@ export interface NthawiApi {
     hours: number
   }): Promise<SupportAccessGrant>
   getPlatformHealth(): Promise<PlatformHealth>
+  requestPlatformPasswordReset(input: { email: string }): Promise<void>
+  resetPlatformPassword(input: { token: string; password: string; otp: string }): Promise<void>
+  previewPlatformInvitation(token: string): Promise<PlatformAdminInvitationPreview>
+  enrolPlatformInvitation(input: { token: string; password: string }): Promise<PlatformAdminEnrolment>
+  activatePlatformInvitation(input: { token: string; otp: string }): Promise<PlatformAdminActivated>
+  listPlatformAdmins(): Promise<PlatformAdmin[]>
+  updatePlatformAdminStatus(id: ID, status: Extract<PlatformAdminStatus, 'ACTIVE' | 'SUSPENDED' | 'REVOKED'>): Promise<PlatformAdmin>
+  revokePlatformAdminSessions(id: ID): Promise<void>
+  listPlatformAdminInvitations(): Promise<PlatformAdminInvitation[]>
+  invitePlatformAdmin(input: { email: string; fullName: string }): Promise<PlatformAdminInvitation>
+  resendPlatformAdminInvitation(id: ID): Promise<PlatformAdminInvitation>
+  revokePlatformAdminInvitation(id: ID): Promise<void>
+  listPlatformAuditLogs(): Promise<PlatformAuthAudit[]>
+  getPlatformMailStatus(): Promise<PlatformMailStatus>
 }

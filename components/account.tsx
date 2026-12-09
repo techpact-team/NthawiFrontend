@@ -172,7 +172,7 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
         ) : message ? (
           <div role="status">
             <p>{message}</p>
-            <Link className="text-link" href="/sign-in">
+            <Link className="text-link" href={admin ? '/admin/sign-in' : '/sign-in'}>
               Go to sign in →
             </Link>
           </div>
@@ -292,13 +292,13 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
                     router.replace(`/workspace/${encodeURIComponent(res.organisationSlug)}/onboarding`)
                   } else {
                     setMessage(
-                      'Check your inbox. If this address is eligible, we sent an activation link to complete setup before you sign in.',
+                      'Registration request accepted. If this email address is eligible, activation instructions have been queued for delivery. Acceptance of this request does not confirm inbox delivery.',
                     )
                   }
                 } else if (mode === 'forgot-password') {
                   await api.requestPasswordReset({ email: v.email })
                   setMessage(
-                    'If that email matches an account, check your inbox for recovery instructions.',
+                    'Recovery request accepted. If that email matches an eligible account, recovery instructions have been queued for delivery. Acceptance of this request does not confirm inbox delivery.',
                   )
                 } else {
                   const input = { token: trimmedToken, password: v.password }
@@ -311,16 +311,22 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
             />
           </>
         )}
-        {!admin && <div className="account-links">
-          {mode === 'sign-in' ? (
-            <>
-              <Link href="/forgot-password">Forgot password?</Link>
-              <Link href="/register">Register an organisation</Link>
-            </>
-          ) : (
-            <Link href="/sign-in">← Back to sign in</Link>
-          )}
-        </div>}
+        {admin ? (
+          <div className="account-links">
+            <Link href="/admin/forgot-password">Forgot password?</Link>
+          </div>
+        ) : (
+          <div className="account-links">
+            {mode === 'sign-in' ? (
+              <>
+                <Link href="/forgot-password">Forgot password?</Link>
+                <Link href="/register">Register an organisation</Link>
+              </>
+            ) : (
+              <Link href="/sign-in">← Back to sign in</Link>
+            )}
+          </div>
+        )}
       </main>
     </div>
   )

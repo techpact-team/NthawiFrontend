@@ -1946,6 +1946,767 @@
         ]
       }
     },
+    "/api/v1/platform/auth/invitations/preview": {
+      "post": {
+        "operationId": "PlatformAuthController_previewInvitation",
+        "parameters": [
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminInviteTokenInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Safe invitation metadata for Super Admin onboarding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAdminInvitationPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The endpoint rate limit was reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Preview a platform administrator invitation on the admin origin without consuming it.",
+        "tags": [
+          "PlatformAuth"
+        ]
+      }
+    },
+    "/api/v1/platform/auth/invitations/enrol": {
+      "post": {
+        "operationId": "PlatformAuthController_enrolInvitation",
+        "parameters": [
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminEnrolInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One-time TOTP enrolment URI and secret. Account remains unactivated until MFA confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAdminEnrolmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The endpoint rate limit was reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Verify invitation token, establish or confirm password, and generate TOTP enrolment details.",
+        "tags": [
+          "PlatformAuth"
+        ]
+      }
+    },
+    "/api/v1/platform/auth/invitations/activate": {
+      "post": {
+        "operationId": "PlatformAuthController_activateInvitation",
+        "parameters": [
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminActivateInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Activated Super Admin account ready for login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAdminActivatedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The endpoint rate limit was reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Confirm authenticator TOTP and activate the platform administrator account.",
+        "tags": [
+          "PlatformAuth"
+        ]
+      }
+    },
+    "/api/v1/platform/auth/forgot-password": {
+      "post": {
+        "operationId": "PlatformAuthController_recover",
+        "parameters": [
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted if eligible; MFA verification remains required on reset."
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The endpoint rate limit was reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Request password recovery for an active platform administrator without disclosing account existence.",
+        "tags": [
+          "PlatformAuth"
+        ]
+      }
+    },
+    "/api/v1/platform/auth/reset-password": {
+      "post": {
+        "operationId": "PlatformAuthController_reset",
+        "parameters": [
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminResetPasswordInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Resets password after MFA verification and revokes all active sessions."
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The endpoint rate limit was reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Complete platform administrator password recovery using both the reset token and a valid unused TOTP code.",
+        "tags": [
+          "PlatformAuth"
+        ]
+      }
+    },
     "/api/v1/organisations": {
       "get": {
         "operationId": "OrganisationsController_list",
@@ -4470,6 +5231,156 @@
         "tags": [
           "Employee"
         ]
+      },
+      "delete": {
+        "operationId": "EmployeeController_remove",
+        "parameters": [
+          {
+            "name": "org",
+            "required": true,
+            "in": "path",
+            "description": "Organisation UUID or slug.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Resource UUID.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Permanently removes personal identifiers and organisation access while preserving historical attendance and audit integrity."
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_session": []
+          }
+        ],
+        "summary": "Permanently remove an employee, releasing their email association while preserving historical attendance and employeeCode reservations (owner only).",
+        "tags": [
+          "Employee"
+        ]
       }
     },
     "/api/v1/organisations/{org}/employees/{id}/status": {
@@ -6504,7 +7415,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Current employee, assigned workplace and schedule for the organisation-local date. Missing assignments are null.",
+            "description": "Current employee, assigned workplace, schedule, device registration status and clock-in eligibility for the local date.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6619,7 +7530,7 @@
             "ws_session": []
           }
         ],
-        "summary": "Read the current employee’s attendance readiness, workplace and schedule context.",
+        "summary": "Read the current employee’s attendance readiness, device registration status, eligibility, workplace and schedule context.",
         "tags": [
           "Attendance"
         ]
@@ -8062,6 +8973,142 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ManagerPermission"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_session": []
+          }
+        ],
+        "tags": [
+          "AttendanceSecurity"
+        ]
+      }
+    },
+    "/api/v1/organisations/{org}/attendance/security/status": {
+      "get": {
+        "operationId": "AttendanceSecurityController_status",
+        "parameters": [
+          {
+            "name": "org",
+            "required": true,
+            "in": "path",
+            "description": "Organisation UUID or slug.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authoritative employee device registration status without internal technical identifiers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceRegistrationStatusResponse"
                 }
               }
             }
@@ -9876,6 +10923,23 @@
             }
           },
           {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional UUID idempotency key (or pass clientRequestId in the body).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "X-Nthawi-Request",
             "in": "header",
             "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
@@ -10504,6 +11568,186 @@
           }
         ],
         "summary": "Summarize attendance for an inclusive local-date range.",
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
+    "/api/v1/organisations/{org}/dashboard/analytics": {
+      "get": {
+        "description": "All metrics derive from persisted records in the organisation timezone and obey role scoping (owner, workplace-scoped supervisor, or self-scoped employee). Completed working hours exclude open and incomplete sessions.",
+        "operationId": "ReportsController_analytics",
+        "parameters": [
+          {
+            "name": "org",
+            "required": true,
+            "in": "path",
+            "description": "Organisation UUID or slug.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "Inclusive local work date.",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "Inclusive local work date; no more than 366 days from from.",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "workplaceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional workplace filter, subject to the caller’s role scope."
+          },
+          {
+            "name": "employeeId",
+            "required": false,
+            "in": "query",
+            "description": "Optional employee filter. Ignored for employees; supervisors remain limited to assigned workplaces.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Role-scoped workforce counts, attendance rates, daily/weekly/monthly trends, and completed working hours breakdowns.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardAnalyticsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_session": []
+          }
+        ],
+        "summary": "Read consolidated workforce, attendance, trend and working-hours analytics for the employer dashboard.",
         "tags": [
           "Reports"
         ]
@@ -12668,6 +13912,1267 @@
         ]
       }
     },
+    "/api/v1/platform/admins": {
+      "get": {
+        "operationId": "PlatformController_listAdmins",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Platform administrator records without credentials or secrets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformAdminResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_admin_session": []
+          }
+        ],
+        "summary": "List platform administrators and their statuses.",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/platform/admins/{id}/status": {
+      "patch": {
+        "operationId": "PlatformController_updateAdminStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Resource UUID.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminStatusInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated platform administrator status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAdminResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_admin_session": []
+          }
+        ],
+        "summary": "Activate, suspend or revoke a platform administrator (last active Super Admin cannot be disabled).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/platform/admins/{id}/revoke-sessions": {
+      "post": {
+        "operationId": "PlatformController_revokeAdminSessions",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Resource UUID.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revokes active administrative sessions."
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_admin_session": []
+          }
+        ],
+        "summary": "Revoke all active platform sessions for a platform administrator.",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/platform/admins/invitations": {
+      "get": {
+        "operationId": "PlatformController_listAdminInvitations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Platform administrator invitations without secret material.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformAdminInvitationResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_admin_session": []
+          }
+        ],
+        "summary": "List platform administrator invitations.",
+        "tags": [
+          "Platform"
+        ]
+      },
+      "post": {
+        "operationId": "PlatformController_inviteAdmin",
+        "parameters": [
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminInviteInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created administrator invitation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAdminInvitationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_admin_session": []
+          }
+        ],
+        "summary": "Invite an additional Super Admin via email verification and mandatory TOTP onboarding.",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/platform/admins/invitations/{id}/resend": {
+      "post": {
+        "operationId": "PlatformController_resendAdminInvitation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Resource UUID.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Replacement administrator invitation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAdminInvitationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_admin_session": []
+          }
+        ],
+        "summary": "Revoke and reissue a platform administrator invitation.",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/platform/admins/invitations/{id}": {
+      "delete": {
+        "operationId": "PlatformController_revokeAdminInvitation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Resource UUID.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Invitation revoked."
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_admin_session": []
+          }
+        ],
+        "summary": "Revoke a pending platform administrator invitation and suppress queued email.",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/platform/audit-logs": {
+      "get": {
+        "operationId": "PlatformController_auditLogs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Newest platform audit records first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformAuthAuditResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_admin_session": []
+          }
+        ],
+        "summary": "Read the latest 100 platform authentication and admin lifecycle audit events.",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/platform/mail/status": {
+      "get": {
+        "operationId": "PlatformController_mailStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Queue counts and sanitised transport/SMTP failure codes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformMailStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_admin_session": []
+          }
+        ],
+        "summary": "Read sanitised transactional email queue counts and delivery failures without recipient PII.",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
     "/api/v1/organisations/{org}/exports": {
       "post": {
         "operationId": "StorageController_export",
@@ -13076,6 +15581,18 @@
               "INVITATION_INVALID",
               "INVITATION_REVOKED",
               "INVITATION_ALREADY_USED",
+              "INACTIVE_EMPLOYEE",
+              "DEVICE_REGISTRATION_REQUIRED",
+              "CORRECTION_REQUEST_CONFLICT",
+              "CORRECTION_ALREADY_PENDING",
+              "NO_SHIFT_FOR_CORRECTION",
+              "EMPLOYEE_HAS_ACTIVE_DEPENDENCIES",
+              "PLATFORM_INVITATION_INVALID",
+              "PLATFORM_INVITATION_EXPIRED",
+              "PLATFORM_INVITATION_REVOKED",
+              "PLATFORM_INVITATION_ALREADY_USED",
+              "PLATFORM_ADMIN_EXISTS",
+              "LAST_ADMIN_PROTECTED",
               "RATE_LIMITED"
             ]
           },
@@ -13363,6 +15880,204 @@
         },
         "required": [
           "email",
+          "password",
+          "otp"
+        ]
+      },
+      "AdminInviteTokenInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "PlatformAdminInvitationPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bootstrap",
+              "invite"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending"
+            ]
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "hasExistingAccount": {
+            "type": "boolean"
+          },
+          "mfaEnrolmentStarted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "email",
+          "fullName",
+          "kind",
+          "status",
+          "expiresAt",
+          "emailVerified",
+          "hasExistingAccount",
+          "mfaEnrolmentStarted"
+        ]
+      },
+      "AdminEnrolInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "writeOnly": true
+          },
+          "password": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 128,
+            "format": "password",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ]
+      },
+      "PlatformAdminEnrolmentResponse": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "Base32 TOTP secret returned once during enrolment; never logged."
+          },
+          "otpauthUri": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string",
+            "format": "email"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "otpauthUri",
+          "issuer",
+          "accountName",
+          "expiresAt"
+        ]
+      },
+      "AdminActivateInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "writeOnly": true
+          },
+          "otp": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "token",
+          "otp"
+        ]
+      },
+      "PlatformAdminActivatedResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE"
+            ]
+          },
+          "activatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "email",
+          "fullName",
+          "status",
+          "activatedAt"
+        ]
+      },
+      "AdminResetPasswordInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "writeOnly": true
+          },
+          "password": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 128,
+            "format": "password",
+            "writeOnly": true
+          },
+          "otp": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "writeOnly": true,
+            "description": "Current valid TOTP code; password recovery never bypasses MFA."
+          }
+        },
+        "required": [
+          "token",
           "password",
           "otp"
         ]
@@ -14184,7 +16899,8 @@
           "employeeCode": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 50
+            "maxLength": 50,
+            "description": "Optional on creation; automatically generated (e.g. EMP-0001) when omitted. Existing identifiers cannot be overwritten via update."
           },
           "position": {
             "type": "string",
@@ -14212,7 +16928,6 @@
         "required": [
           "fullName",
           "email",
-          "employeeCode",
           "position",
           "role"
         ]
@@ -14883,6 +17598,12 @@
               "attendance_verification_failed",
               "credential_pending",
               "credential_revoked",
+              "device_registration_required",
+              "inactive_employee",
+              "missing_schedule_assignment",
+              "no_scheduled_shift",
+              "clock_in_window_not_open",
+              "clock_in_window_closed",
               "invalid_qr",
               "workplace_not_assigned",
               "employment_inactive",
@@ -15302,13 +18023,113 @@
           "lastVerifiedAt"
         ]
       },
+      "DeviceRegistrationStatusResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "registered",
+              "pending",
+              "required",
+              "revoked"
+            ],
+            "description": "Authoritative frontend display status."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "not_registered",
+              "pending_registration",
+              "pending_approval",
+              "registered_and_approved",
+              "revoked",
+              "replacement_required"
+            ],
+            "description": "Granular underlying device registration workflow state."
+          },
+          "policy": {
+            "type": "string",
+            "enum": [
+              "optional",
+              "required",
+              "required_non_backup"
+            ]
+          },
+          "deviceRequired": {
+            "type": "boolean"
+          },
+          "canClockInWithDevice": {
+            "type": "boolean"
+          },
+          "approvedDeviceReference": {
+            "type": "string",
+            "nullable": true
+          },
+          "revocationReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "detail",
+          "policy",
+          "deviceRequired",
+          "canClockInWithDevice",
+          "approvedDeviceReference",
+          "revocationReason"
+        ]
+      },
+      "ClockInEligibilityResponse": {
+        "type": "object",
+        "properties": {
+          "eligible": {
+            "type": "boolean"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CHECK_IN",
+              "CHECK_OUT"
+            ],
+            "nullable": true
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "windowOpensAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "windowClosesAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "eligible",
+          "action",
+          "code",
+          "message",
+          "windowOpensAt",
+          "windowClosesAt"
+        ]
+      },
       "AttendanceContextResponse": {
         "type": "object",
         "properties": {
           "date": {
             "type": "string",
             "format": "date",
-            "description": "Current date in the organisation timezone."
+            "description": "Current date in the active workplace or organisation timezone."
           },
           "records": {
             "type": "array",
@@ -15360,11 +18181,17 @@
             "$ref": "#/components/schemas/AttendanceOrganisationContextResponse"
           },
           "credentials": {
-            "description": "Own personal credential states, newest first. Reading this endpoint is sufficient for onboarding readiness.",
+            "description": "Own personal credential states, newest first. Reviewer internal IDs are omitted.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CredentialStatusSummary"
             }
+          },
+          "deviceRegistration": {
+            "$ref": "#/components/schemas/DeviceRegistrationStatusResponse"
+          },
+          "clockInEligibility": {
+            "$ref": "#/components/schemas/ClockInEligibilityResponse"
           }
         },
         "required": [
@@ -15376,7 +18203,9 @@
           "schedule",
           "scheduleDay",
           "organisation",
-          "credentials"
+          "credentials",
+          "deviceRegistration",
+          "clockInEligibility"
         ]
       },
       "AttendanceAttemptListItemResponse": {
@@ -16111,6 +18940,11 @@
             "type": "string",
             "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "example": "17:05"
+          },
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional idempotency key for safely retrying the same correction request."
           }
         },
         "required": [
@@ -16210,6 +19044,543 @@
           "grossDurationSeconds",
           "attendancePercent",
           "punctualityPercent"
+        ]
+      },
+      "DashboardRangeResponse": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "timezone"
+        ]
+      },
+      "WorkforceWorkplaceDistributionResponse": {
+        "type": "object",
+        "properties": {
+          "workplaceId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "workplaceName": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "active": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "invited": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "awaitingActivation": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deactivated": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "workplaceId",
+          "workplaceName",
+          "total",
+          "active",
+          "invited",
+          "awaitingActivation",
+          "deactivated"
+        ]
+      },
+      "WorkforceAnalyticsResponse": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "active": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "invited": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "awaitingActivation": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deactivated": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "byWorkplace": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkforceWorkplaceDistributionResponse"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "active",
+          "invited",
+          "awaitingActivation",
+          "deactivated",
+          "byWorkplace"
+        ]
+      },
+      "AttendanceAnalyticsResponse": {
+        "type": "object",
+        "properties": {
+          "expected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checkedIn": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "onTime": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "late": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "absent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "overdue": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notYet": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "working": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "incomplete": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checkedOut": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "grossDurationSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true,
+            "description": "Sum of completed sessions only; null when none have a measured duration."
+          },
+          "attendancePercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "punctualityPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "scheduledEmployees": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "presentEmployees": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "absentEmployees": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lateEmployees": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missingClockOuts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missingClockOutEmployees": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "expected",
+          "checkedIn",
+          "onTime",
+          "late",
+          "absent",
+          "overdue",
+          "notYet",
+          "working",
+          "incomplete",
+          "checkedOut",
+          "grossDurationSeconds",
+          "attendancePercent",
+          "punctualityPercent",
+          "scheduledEmployees",
+          "presentEmployees",
+          "absentEmployees",
+          "lateEmployees",
+          "missingClockOuts",
+          "missingClockOutEmployees"
+        ]
+      },
+      "AttendanceTrendBucketResponse": {
+        "type": "object",
+        "properties": {
+          "expected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checkedIn": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "onTime": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "late": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "absent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "overdue": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notYet": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "working": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "incomplete": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checkedOut": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "grossDurationSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true,
+            "description": "Sum of completed sessions only; null when none have a measured duration."
+          },
+          "attendancePercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "punctualityPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "period": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "absentPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "latePercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "completedHours": {
+            "type": "number",
+            "nullable": true
+          },
+          "averageCompletedHours": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "expected",
+          "checkedIn",
+          "onTime",
+          "late",
+          "absent",
+          "overdue",
+          "notYet",
+          "working",
+          "incomplete",
+          "checkedOut",
+          "grossDurationSeconds",
+          "attendancePercent",
+          "punctualityPercent",
+          "period",
+          "from",
+          "to",
+          "absentPercent",
+          "latePercent",
+          "completedHours",
+          "averageCompletedHours"
+        ]
+      },
+      "AttendanceTrendsCollectionResponse": {
+        "type": "object",
+        "properties": {
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceTrendBucketResponse"
+            }
+          },
+          "weekly": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceTrendBucketResponse"
+            }
+          },
+          "monthly": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceTrendBucketResponse"
+            }
+          }
+        },
+        "required": [
+          "daily",
+          "weekly",
+          "monthly"
+        ]
+      },
+      "WorkingHoursEmployeeResponse": {
+        "type": "object",
+        "properties": {
+          "completedSessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "incompleteSessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "openSessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalCompletedSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "totalCompletedHours": {
+            "type": "number",
+            "nullable": true
+          },
+          "averageCompletedSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "averageCompletedHours": {
+            "type": "number",
+            "nullable": true
+          },
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeCode": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "completedSessions",
+          "incompleteSessions",
+          "openSessions",
+          "totalCompletedSeconds",
+          "totalCompletedHours",
+          "averageCompletedSeconds",
+          "averageCompletedHours",
+          "employeeId",
+          "employeeCode",
+          "fullName"
+        ]
+      },
+      "WorkingHoursWorkplaceResponse": {
+        "type": "object",
+        "properties": {
+          "completedSessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "incompleteSessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "openSessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalCompletedSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "totalCompletedHours": {
+            "type": "number",
+            "nullable": true
+          },
+          "averageCompletedSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "averageCompletedHours": {
+            "type": "number",
+            "nullable": true
+          },
+          "workplaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workplaceName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "completedSessions",
+          "incompleteSessions",
+          "openSessions",
+          "totalCompletedSeconds",
+          "totalCompletedHours",
+          "averageCompletedSeconds",
+          "averageCompletedHours",
+          "workplaceId",
+          "workplaceName"
+        ]
+      },
+      "WorkingHoursAnalyticsResponse": {
+        "type": "object",
+        "properties": {
+          "completedSessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "incompleteSessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "openSessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalCompletedSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "totalCompletedHours": {
+            "type": "number",
+            "nullable": true
+          },
+          "averageCompletedSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "averageCompletedHours": {
+            "type": "number",
+            "nullable": true
+          },
+          "byEmployee": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkingHoursEmployeeResponse"
+            }
+          },
+          "byWorkplace": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkingHoursWorkplaceResponse"
+            }
+          }
+        },
+        "required": [
+          "completedSessions",
+          "incompleteSessions",
+          "openSessions",
+          "totalCompletedSeconds",
+          "totalCompletedHours",
+          "averageCompletedSeconds",
+          "averageCompletedHours",
+          "byEmployee",
+          "byWorkplace"
+        ]
+      },
+      "DashboardAnalyticsResponse": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "$ref": "#/components/schemas/DashboardRangeResponse"
+          },
+          "workforce": {
+            "$ref": "#/components/schemas/WorkforceAnalyticsResponse"
+          },
+          "attendance": {
+            "$ref": "#/components/schemas/AttendanceAnalyticsResponse"
+          },
+          "trends": {
+            "$ref": "#/components/schemas/AttendanceTrendsCollectionResponse"
+          },
+          "workingHours": {
+            "$ref": "#/components/schemas/WorkingHoursAnalyticsResponse"
+          }
+        },
+        "required": [
+          "range",
+          "workforce",
+          "attendance",
+          "trends",
+          "workingHours"
         ]
       },
       "DashboardTrendResponse": {
@@ -16637,6 +20008,325 @@
         "required": [
           "checkedAt",
           "services"
+        ]
+      },
+      "PlatformAdminResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "userStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACTIVE",
+              "INACTIVE"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING_ENROLMENT",
+              "ACTIVE",
+              "SUSPENDED",
+              "REVOKED"
+            ]
+          },
+          "mfaEnrolled": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "activatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastLoginAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "email",
+          "fullName",
+          "userStatus",
+          "status",
+          "mfaEnrolled",
+          "createdAt",
+          "activatedAt",
+          "revokedAt",
+          "lastLoginAt"
+        ]
+      },
+      "AdminStatusInput": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED",
+              "REVOKED"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "PlatformAdminInvitationResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bootstrap",
+              "invite"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "revoked",
+              "expired"
+            ]
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "emailVerifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "fullName",
+          "kind",
+          "status",
+          "expiresAt",
+          "acceptedAt",
+          "revokedAt",
+          "emailVerifiedAt",
+          "createdAt"
+        ]
+      },
+      "AdminInviteInput": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "example": "alex@example.com"
+          },
+          "fullName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120,
+            "example": "Platform Operator"
+          }
+        },
+        "required": [
+          "email",
+          "fullName"
+        ]
+      },
+      "PlatformAuthAuditResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "actorUserId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "targetUserId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "action": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "actorUserId",
+          "targetUserId",
+          "action",
+          "metadata",
+          "createdAt"
+        ]
+      },
+      "PlatformMailFailureSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "temporary_failure",
+              "permanent_failure",
+              "exhausted"
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastAttemptAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "nextRetryAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "attempts",
+          "reason",
+          "lastAttemptAt",
+          "nextRetryAt"
+        ]
+      },
+      "PlatformMailStatusResponse": {
+        "type": "object",
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sending": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "accepted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "temporaryFailure": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "permanentFailure": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "exhausted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "providerAcceptanceOnly": {
+            "type": "boolean"
+          },
+          "confirmedDeliverySupported": {
+            "type": "boolean"
+          },
+          "recentFailures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformMailFailureSummaryResponse"
+            }
+          }
+        },
+        "required": [
+          "queued",
+          "sending",
+          "accepted",
+          "temporaryFailure",
+          "permanentFailure",
+          "exhausted",
+          "providerAcceptanceOnly",
+          "confirmedDeliverySupported",
+          "recentFailures"
         ]
       },
       "ExportCreatedResponse": {

@@ -5,7 +5,7 @@ export interface components {
     "status": "ok";
   };
     "ApiErrorDetailResponse": {
-    "code": "INVALID_INPUT" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "TOO_LARGE" | "UNAVAILABLE" | "REQUEST_TIMEOUT" | "SERVER_ERROR" | "SESSION_EXPIRED" | "RECENT_LOGIN_REQUIRED" | "ATTENDANCE_VERIFICATION_FAILED" | "CREDENTIAL_PENDING" | "CREDENTIAL_REVOKED" | "INVALID_REGISTRATION_CODE" | "INVALID_REGISTRATION_RESPONSE" | "REGISTRATION_CHALLENGE_INVALID" | "SUPERVISED_REGISTRATION_REQUIRED" | "REPLACEMENT_REQUEST_REQUIRED" | "BACKUP_ELIGIBLE_CREDENTIAL" | "CREDENTIAL_STATE_CONFLICT" | "WORKPLACE_VERIFICATION_FAILED" | "STALE_LOCATION" | "INVITATION_EXPIRED" | "INVITATION_INVALID" | "INVITATION_REVOKED" | "INVITATION_ALREADY_USED" | "RATE_LIMITED";
+    "code": "INVALID_INPUT" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "TOO_LARGE" | "UNAVAILABLE" | "REQUEST_TIMEOUT" | "SERVER_ERROR" | "SESSION_EXPIRED" | "RECENT_LOGIN_REQUIRED" | "ATTENDANCE_VERIFICATION_FAILED" | "CREDENTIAL_PENDING" | "CREDENTIAL_REVOKED" | "INVALID_REGISTRATION_CODE" | "INVALID_REGISTRATION_RESPONSE" | "REGISTRATION_CHALLENGE_INVALID" | "SUPERVISED_REGISTRATION_REQUIRED" | "REPLACEMENT_REQUEST_REQUIRED" | "BACKUP_ELIGIBLE_CREDENTIAL" | "CREDENTIAL_STATE_CONFLICT" | "WORKPLACE_VERIFICATION_FAILED" | "STALE_LOCATION" | "INVITATION_EXPIRED" | "INVITATION_INVALID" | "INVITATION_REVOKED" | "INVITATION_ALREADY_USED" | "INACTIVE_EMPLOYEE" | "DEVICE_REGISTRATION_REQUIRED" | "CORRECTION_REQUEST_CONFLICT" | "CORRECTION_ALREADY_PENDING" | "NO_SHIFT_FOR_CORRECTION" | "EMPLOYEE_HAS_ACTIVE_DEPENDENCIES" | "PLATFORM_INVITATION_INVALID" | "PLATFORM_INVITATION_EXPIRED" | "PLATFORM_INVITATION_REVOKED" | "PLATFORM_INVITATION_ALREADY_USED" | "PLATFORM_ADMIN_EXISTS" | "LAST_ADMIN_PROTECTED" | "RATE_LIMITED";
     "message": string;
   };
     "ApiErrorResponse": {
@@ -61,6 +61,47 @@ export interface components {
   };
     "AdminLoginInput": {
     "email": string;
+    "password": string;
+    "otp": string;
+  };
+    "AdminInviteTokenInput": {
+    "token": string;
+  };
+    "PlatformAdminInvitationPreviewResponse": {
+    "email": string;
+    "fullName": string;
+    "kind": "bootstrap" | "invite";
+    "status": "pending";
+    "expiresAt": string;
+    "emailVerified": boolean;
+    "hasExistingAccount": boolean;
+    "mfaEnrolmentStarted": boolean;
+  };
+    "AdminEnrolInput": {
+    "token": string;
+    "password": string;
+  };
+    "PlatformAdminEnrolmentResponse": {
+    "secret": string;
+    "otpauthUri": string;
+    "issuer": string;
+    "accountName": string;
+    "expiresAt": string;
+  };
+    "AdminActivateInput": {
+    "token": string;
+    "otp": string;
+  };
+    "PlatformAdminActivatedResponse": {
+    "id": string;
+    "userId": string;
+    "email": string;
+    "fullName": string;
+    "status": "ACTIVE";
+    "activatedAt": string | null;
+  };
+    "AdminResetPasswordInput": {
+    "token": string;
     "password": string;
     "otp": string;
   };
@@ -219,7 +260,7 @@ export interface components {
     "fullName": string;
     "email": string;
     "phone"?: string;
-    "employeeCode": string;
+    "employeeCode"?: string;
     "position": string;
     "role": "employee" | "supervisor";
     "workplaceId"?: string | null;
@@ -347,7 +388,7 @@ export interface components {
     "data": components['schemas']["AcceptedAttendanceReceiptDataResponse"];
   };
     "AttendanceRejectionErrorResponse": {
-    "code": "attendance_verification_failed" | "credential_pending" | "credential_revoked" | "invalid_qr" | "workplace_not_assigned" | "employment_inactive" | "rate_limited" | "invalid_pin" | "no_open_check_in" | "no_eligible_shift" | "stale_location" | "outside_boundary" | "low_accuracy" | "invalid_workplace_configuration" | "duplicate_check_in";
+    "code": "attendance_verification_failed" | "credential_pending" | "credential_revoked" | "device_registration_required" | "inactive_employee" | "missing_schedule_assignment" | "no_scheduled_shift" | "clock_in_window_not_open" | "clock_in_window_closed" | "invalid_qr" | "workplace_not_assigned" | "employment_inactive" | "rate_limited" | "invalid_pin" | "no_open_check_in" | "no_eligible_shift" | "stale_location" | "outside_boundary" | "low_accuracy" | "invalid_workplace_configuration" | "duplicate_check_in";
     "message"?: string;
     "detail"?: "uncertainty_over_limit" | "boundary_overlap" | "assertion_required" | "session_missing" | "challenge_missing_or_expired" | "challenge_payload_mismatch" | "credential_not_found" | "no_approved_credential" | "credential_policy_mismatch" | "user_handle_mismatch" | "invalid_assertion";
     "canRetry": boolean;
@@ -424,6 +465,23 @@ export interface components {
     "revocationReason": string | null;
     "lastVerifiedAt": string | null;
   };
+    "DeviceRegistrationStatusResponse": {
+    "status": "registered" | "pending" | "required" | "revoked";
+    "detail": "not_registered" | "pending_registration" | "pending_approval" | "registered_and_approved" | "revoked" | "replacement_required";
+    "policy": "optional" | "required" | "required_non_backup";
+    "deviceRequired": boolean;
+    "canClockInWithDevice": boolean;
+    "approvedDeviceReference": string | null;
+    "revocationReason": string | null;
+  };
+    "ClockInEligibilityResponse": {
+    "eligible": boolean;
+    "action": "CHECK_IN" | "CHECK_OUT" | null;
+    "code": string | null;
+    "message": string | null;
+    "windowOpensAt": string | null;
+    "windowClosesAt": string | null;
+  };
     "AttendanceContextResponse": {
     "date": string;
     "records": Array<components['schemas']["AttendanceRecordResponse"]>;
@@ -434,6 +492,8 @@ export interface components {
     "scheduleDay": components['schemas']["AttendanceScheduleDayResponse"] | null;
     "organisation": components['schemas']["AttendanceOrganisationContextResponse"];
     "credentials": Array<components['schemas']["CredentialStatusSummary"]>;
+    "deviceRegistration": components['schemas']["DeviceRegistrationStatusResponse"];
+    "clockInEligibility": components['schemas']["ClockInEligibilityResponse"];
   };
     "AttendanceAttemptListItemResponse": {
     "id": string;
@@ -579,6 +639,7 @@ export interface components {
     "supportingInfo"?: string;
     "proposedCheckIn"?: string;
     "proposedCheckOut"?: string;
+    "clientRequestId"?: string;
   };
     "Review": {
     "decision": "approved" | "rejected";
@@ -598,6 +659,117 @@ export interface components {
     "grossDurationSeconds": number | null;
     "attendancePercent": number | null;
     "punctualityPercent": number | null;
+  };
+    "DashboardRangeResponse": {
+    "from": string;
+    "to": string;
+    "timezone": string;
+  };
+    "WorkforceWorkplaceDistributionResponse": {
+    "workplaceId": string | null;
+    "workplaceName": string;
+    "total": number;
+    "active": number;
+    "invited": number;
+    "awaitingActivation": number;
+    "deactivated": number;
+  };
+    "WorkforceAnalyticsResponse": {
+    "total": number;
+    "active": number;
+    "invited": number;
+    "awaitingActivation": number;
+    "deactivated": number;
+    "byWorkplace": Array<components['schemas']["WorkforceWorkplaceDistributionResponse"]>;
+  };
+    "AttendanceAnalyticsResponse": {
+    "expected": number;
+    "checkedIn": number;
+    "onTime": number;
+    "late": number;
+    "absent": number;
+    "overdue": number;
+    "notYet": number;
+    "working": number;
+    "incomplete": number;
+    "checkedOut": number;
+    "grossDurationSeconds": number | null;
+    "attendancePercent": number | null;
+    "punctualityPercent": number | null;
+    "scheduledEmployees": number;
+    "presentEmployees": number;
+    "absentEmployees": number;
+    "lateEmployees": number;
+    "missingClockOuts": number;
+    "missingClockOutEmployees": number;
+  };
+    "AttendanceTrendBucketResponse": {
+    "expected": number;
+    "checkedIn": number;
+    "onTime": number;
+    "late": number;
+    "absent": number;
+    "overdue": number;
+    "notYet": number;
+    "working": number;
+    "incomplete": number;
+    "checkedOut": number;
+    "grossDurationSeconds": number | null;
+    "attendancePercent": number | null;
+    "punctualityPercent": number | null;
+    "period": string;
+    "from": string;
+    "to": string;
+    "absentPercent": number | null;
+    "latePercent": number | null;
+    "completedHours": number | null;
+    "averageCompletedHours": number | null;
+  };
+    "AttendanceTrendsCollectionResponse": {
+    "daily": Array<components['schemas']["AttendanceTrendBucketResponse"]>;
+    "weekly": Array<components['schemas']["AttendanceTrendBucketResponse"]>;
+    "monthly": Array<components['schemas']["AttendanceTrendBucketResponse"]>;
+  };
+    "WorkingHoursEmployeeResponse": {
+    "completedSessions": number;
+    "incompleteSessions": number;
+    "openSessions": number;
+    "totalCompletedSeconds": number | null;
+    "totalCompletedHours": number | null;
+    "averageCompletedSeconds": number | null;
+    "averageCompletedHours": number | null;
+    "employeeId": string;
+    "employeeCode": string;
+    "fullName": string;
+  };
+    "WorkingHoursWorkplaceResponse": {
+    "completedSessions": number;
+    "incompleteSessions": number;
+    "openSessions": number;
+    "totalCompletedSeconds": number | null;
+    "totalCompletedHours": number | null;
+    "averageCompletedSeconds": number | null;
+    "averageCompletedHours": number | null;
+    "workplaceId": string;
+    "workplaceName": string;
+  };
+    "WorkingHoursAnalyticsResponse": {
+    "completedSessions": number;
+    "incompleteSessions": number;
+    "openSessions": number;
+    "totalCompletedSeconds": number | null;
+    "totalCompletedHours": number | null;
+    "averageCompletedSeconds": number | null;
+    "averageCompletedHours": number | null;
+    "byEmployee": Array<components['schemas']["WorkingHoursEmployeeResponse"]>;
+    "byWorkplace": Array<components['schemas']["WorkingHoursWorkplaceResponse"]>;
+  };
+    "DashboardAnalyticsResponse": {
+    "range": components['schemas']["DashboardRangeResponse"];
+    "workforce": components['schemas']["WorkforceAnalyticsResponse"];
+    "attendance": components['schemas']["AttendanceAnalyticsResponse"];
+    "trends": components['schemas']["AttendanceTrendsCollectionResponse"];
+    "workingHours": components['schemas']["WorkingHoursAnalyticsResponse"];
   };
     "DashboardTrendResponse": {
     "expected": number;
@@ -683,6 +855,69 @@ export interface components {
     "PlatformHealthResponse": {
     "checkedAt": string;
     "services": Array<components['schemas']["PlatformHealthServiceResponse"]>;
+  };
+    "PlatformAdminResponse": {
+    "id": string;
+    "userId": string;
+    "email": string;
+    "fullName": string;
+    "userStatus": "PENDING" | "ACTIVE" | "INACTIVE";
+    "status": "PENDING_ENROLMENT" | "ACTIVE" | "SUSPENDED" | "REVOKED";
+    "mfaEnrolled": boolean;
+    "createdAt": string;
+    "activatedAt": string | null;
+    "revokedAt": string | null;
+    "lastLoginAt": string | null;
+  };
+    "AdminStatusInput": {
+    "status": "ACTIVE" | "SUSPENDED" | "REVOKED";
+  };
+    "PlatformAdminInvitationResponse": {
+    "id": string;
+    "email": string;
+    "fullName": string;
+    "kind": "bootstrap" | "invite";
+    "status": "pending" | "accepted" | "revoked" | "expired";
+    "expiresAt": string;
+    "acceptedAt": string | null;
+    "revokedAt": string | null;
+    "emailVerifiedAt": string | null;
+    "createdAt": string;
+  };
+    "AdminInviteInput": {
+    "email": string;
+    "fullName": string;
+  };
+    "PlatformAuthAuditResponse": {
+    "id": string;
+    "userId": string | null;
+    "actorUserId": string | null;
+    "targetUserId": string | null;
+    "action": string;
+    "metadata": {
+    [key: string]: unknown;
+  } | null;
+    "createdAt": string;
+  };
+    "PlatformMailFailureSummaryResponse": {
+    "id": string;
+    "kind": string;
+    "status": "temporary_failure" | "permanent_failure" | "exhausted";
+    "attempts": number;
+    "reason": string | null;
+    "lastAttemptAt": string | null;
+    "nextRetryAt": string | null;
+  };
+    "PlatformMailStatusResponse": {
+    "queued": number;
+    "sending": number;
+    "accepted": number;
+    "temporaryFailure": number;
+    "permanentFailure": number;
+    "exhausted": number;
+    "providerAcceptanceOnly": boolean;
+    "confirmedDeliverySupported": boolean;
+    "recentFailures": Array<components['schemas']["PlatformMailFailureSummaryResponse"]>;
   };
     "ExportCreatedResponse": {
     "id": string;
@@ -1591,6 +1826,368 @@ export interface operations {
         };
       };
       "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformAuthController_previewInvitation": {
+    parameters?: {
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components['schemas']["AdminInviteTokenInput"];
+      };
+    };
+    responses: {
+      "200": {
+        content: {
+          "application/json": components['schemas']["PlatformAdminInvitationPreviewResponse"];
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "429": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformAuthController_enrolInvitation": {
+    parameters?: {
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components['schemas']["AdminEnrolInput"];
+      };
+    };
+    responses: {
+      "200": {
+        content: {
+          "application/json": components['schemas']["PlatformAdminEnrolmentResponse"];
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "429": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformAuthController_activateInvitation": {
+    parameters?: {
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components['schemas']["AdminActivateInput"];
+      };
+    };
+    responses: {
+      "200": {
+        content: {
+          "application/json": components['schemas']["PlatformAdminActivatedResponse"];
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "429": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformAuthController_recover": {
+    parameters?: {
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components['schemas']["EmailInput"];
+      };
+    };
+    responses: {
+      "202": { content?: never; };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "429": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformAuthController_reset": {
+    parameters?: {
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components['schemas']["AdminResetPasswordInput"];
+      };
+    };
+    responses: {
+      "204": { content?: never; };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "429": {
         content: {
           "application/json": components['schemas']["ApiErrorResponse"];
         };
@@ -2700,6 +3297,70 @@ export interface operations {
           "application/json": components['schemas']["EmployeeResponse"];
         };
       };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "EmployeeController_remove": {
+    parameters?: {
+      path: {
+        "org": string;
+        "id": string;
+      };
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    responses: {
+      "204": { content?: never; };
       "400": {
         content: {
           "application/json": components['schemas']["ApiErrorResponse"];
@@ -4334,6 +4995,70 @@ export interface operations {
       };
     };
   };
+  "AttendanceSecurityController_status": {
+    parameters?: {
+      path: {
+        "org": string;
+      };
+    };
+    responses: {
+      "200": {
+        content: {
+          "application/json": components['schemas']["DeviceRegistrationStatusResponse"];
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
   "AttendanceSecurityController_mine": {
     parameters?: {
       path: {
@@ -5100,6 +5825,8 @@ export interface operations {
         "org": string;
       };
       header: {
+        "idempotency-key": string;
+        "Idempotency-Key"?: string;
         "X-Nthawi-Request": "1";
       };
     };
@@ -5319,6 +6046,76 @@ export interface operations {
       "200": {
         content: {
           "application/json": components['schemas']["DashboardSummaryResponse"];
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "ReportsController_analytics": {
+    parameters?: {
+      path: {
+        "org": string;
+      };
+      query: {
+        "from": string;
+        "to": string;
+        "workplaceId"?: string;
+        "employeeId"?: string;
+      };
+    };
+    responses: {
+      "200": {
+        content: {
+          "application/json": components['schemas']["DashboardAnalyticsResponse"];
         };
       };
       "400": {
@@ -6306,6 +7103,576 @@ export interface operations {
       };
     };
   };
+  "PlatformController_listAdmins": {
+    responses: {
+      "200": {
+        content: {
+          "application/json": Array<components['schemas']["PlatformAdminResponse"]>;
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformController_updateAdminStatus": {
+    parameters?: {
+      path: {
+        "id": string;
+      };
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components['schemas']["AdminStatusInput"];
+      };
+    };
+    responses: {
+      "200": {
+        content: {
+          "application/json": components['schemas']["PlatformAdminResponse"];
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformController_revokeAdminSessions": {
+    parameters?: {
+      path: {
+        "id": string;
+      };
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    responses: {
+      "204": { content?: never; };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformController_listAdminInvitations": {
+    responses: {
+      "200": {
+        content: {
+          "application/json": Array<components['schemas']["PlatformAdminInvitationResponse"]>;
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformController_inviteAdmin": {
+    parameters?: {
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components['schemas']["AdminInviteInput"];
+      };
+    };
+    responses: {
+      "201": {
+        content: {
+          "application/json": components['schemas']["PlatformAdminInvitationResponse"];
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformController_resendAdminInvitation": {
+    parameters?: {
+      path: {
+        "id": string;
+      };
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    responses: {
+      "201": {
+        content: {
+          "application/json": components['schemas']["PlatformAdminInvitationResponse"];
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformController_revokeAdminInvitation": {
+    parameters?: {
+      path: {
+        "id": string;
+      };
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    responses: {
+      "204": { content?: never; };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformController_auditLogs": {
+    responses: {
+      "200": {
+        content: {
+          "application/json": Array<components['schemas']["PlatformAuthAuditResponse"]>;
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "PlatformController_mailStatus": {
+    responses: {
+      "200": {
+        content: {
+          "application/json": components['schemas']["PlatformMailStatusResponse"];
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
   "StorageController_export": {
     parameters?: {
       path: {
@@ -6487,6 +7854,21 @@ export interface paths {
   "/api/v1/platform/auth/logout": {
     post: operations["PlatformAuthController_logout"];
   };
+  "/api/v1/platform/auth/invitations/preview": {
+    post: operations["PlatformAuthController_previewInvitation"];
+  };
+  "/api/v1/platform/auth/invitations/enrol": {
+    post: operations["PlatformAuthController_enrolInvitation"];
+  };
+  "/api/v1/platform/auth/invitations/activate": {
+    post: operations["PlatformAuthController_activateInvitation"];
+  };
+  "/api/v1/platform/auth/forgot-password": {
+    post: operations["PlatformAuthController_recover"];
+  };
+  "/api/v1/platform/auth/reset-password": {
+    post: operations["PlatformAuthController_reset"];
+  };
   "/api/v1/organisations": {
     get: operations["OrganisationsController_list"];
     post: operations["OrganisationsController_create"];
@@ -6523,6 +7905,7 @@ export interface paths {
   "/api/v1/organisations/{org}/employees/{id}": {
     get: operations["EmployeeController_detail"];
     put: operations["EmployeeController_update"];
+    delete: operations["EmployeeController_remove"];
   };
   "/api/v1/organisations/{org}/employees/{id}/status": {
     patch: operations["EmployeeController_status"];
@@ -6585,6 +7968,9 @@ export interface paths {
   "/api/v1/organisations/{org}/attendance/security/managers/{id}": {
     put: operations["AttendanceSecurityController_manager"];
   };
+  "/api/v1/organisations/{org}/attendance/security/status": {
+    get: operations["AttendanceSecurityController_status"];
+  };
   "/api/v1/organisations/{org}/attendance/security/me": {
     get: operations["AttendanceSecurityController_mine"];
   };
@@ -6626,6 +8012,9 @@ export interface paths {
   "/api/v1/organisations/{org}/dashboard/summary": {
     get: operations["ReportsController_total"];
   };
+  "/api/v1/organisations/{org}/dashboard/analytics": {
+    get: operations["ReportsController_analytics"];
+  };
   "/api/v1/organisations/{org}/reports/attendance": {
     get: operations["ReportsController_trends[0]"];
   };
@@ -6665,6 +8054,31 @@ export interface paths {
   };
   "/api/v1/platform/health": {
     get: operations["PlatformController_health"];
+  };
+  "/api/v1/platform/admins": {
+    get: operations["PlatformController_listAdmins"];
+  };
+  "/api/v1/platform/admins/{id}/status": {
+    patch: operations["PlatformController_updateAdminStatus"];
+  };
+  "/api/v1/platform/admins/{id}/revoke-sessions": {
+    post: operations["PlatformController_revokeAdminSessions"];
+  };
+  "/api/v1/platform/admins/invitations": {
+    get: operations["PlatformController_listAdminInvitations"];
+    post: operations["PlatformController_inviteAdmin"];
+  };
+  "/api/v1/platform/admins/invitations/{id}/resend": {
+    post: operations["PlatformController_resendAdminInvitation"];
+  };
+  "/api/v1/platform/admins/invitations/{id}": {
+    delete: operations["PlatformController_revokeAdminInvitation"];
+  };
+  "/api/v1/platform/audit-logs": {
+    get: operations["PlatformController_auditLogs"];
+  };
+  "/api/v1/platform/mail/status": {
+    get: operations["PlatformController_mailStatus"];
   };
   "/api/v1/organisations/{org}/exports": {
     post: operations["StorageController_export"];

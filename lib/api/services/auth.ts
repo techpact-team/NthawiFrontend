@@ -1,7 +1,16 @@
 import type { components } from '@/docs/contracts/v1/api-types'
 import { getApiClient } from '@/lib/api/client'
 import { ApiHttpError } from '@/lib/api/errors'
-import type { Invitation, Membership, RegistrationInput, Session, User } from '@/lib/domain/types'
+import type {
+  Invitation,
+  Membership,
+  PlatformAdminActivated,
+  PlatformAdminEnrolment,
+  PlatformAdminInvitationPreview,
+  RegistrationInput,
+  Session,
+  User,
+} from '@/lib/domain/types'
 
 type AuthDescriptionResponse = components['schemas']['AuthDescriptionResponse']
 type SafeUserResponse = components['schemas']['SafeUserResponse']
@@ -156,6 +165,46 @@ export const authService = {
   async deactivateAccount(password: string): Promise<void> {
     await getApiClient().request('/auth/deactivate', 'post', {
       body: { password },
+    })
+  },
+
+  async requestPlatformPasswordReset(input: { email: string }): Promise<void> {
+    await getApiClient().request('/platform/auth/forgot-password', 'post', {
+      body: { email: input.email.trim().toLowerCase() },
+    })
+  },
+
+  async resetPlatformPassword(input: { token: string; password: string; otp: string }): Promise<void> {
+    await getApiClient().request('/platform/auth/reset-password', 'post', {
+      body: {
+        token: input.token.trim(),
+        password: input.password,
+        otp: input.otp.trim(),
+      },
+    })
+  },
+
+  async previewPlatformInvitation(token: string): Promise<PlatformAdminInvitationPreview> {
+    return getApiClient().request('/platform/auth/invitations/preview', 'post', {
+      body: { token: token.trim() },
+    })
+  },
+
+  async enrolPlatformInvitation(input: { token: string; password: string }): Promise<PlatformAdminEnrolment> {
+    return getApiClient().request('/platform/auth/invitations/enrol', 'post', {
+      body: {
+        token: input.token.trim(),
+        password: input.password,
+      },
+    })
+  },
+
+  async activatePlatformInvitation(input: { token: string; otp: string }): Promise<PlatformAdminActivated> {
+    return getApiClient().request('/platform/auth/invitations/activate', 'post', {
+      body: {
+        token: input.token.trim(),
+        otp: input.otp.trim(),
+      },
     })
   },
 }

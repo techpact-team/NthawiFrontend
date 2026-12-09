@@ -4,6 +4,12 @@ const messages: Record<AttendanceFailureCode, string> = {
   attendance_verification_failed: 'Your attendance device could not be verified. Retry, use the previously approved device, or request a replacement.',
   credential_revoked: 'This credential was revoked. Ask your employer to authorise a replacement or request an attendance exception.',
   credential_pending: 'Registration awaiting employer approval. Your employer must approve it before you can record attendance.',
+  device_registration_required: 'Attendance device registration is required. Ask your employer for a registration code before clocking in.',
+  inactive_employee: 'Your employee profile is inactive in this organisation.',
+  missing_schedule_assignment: 'No work schedule is assigned to your profile. Ask your supervisor to assign a schedule.',
+  no_scheduled_shift: 'You have no scheduled shift available for this period.',
+  clock_in_window_not_open: 'Your clock-in window is not open yet.',
+  clock_in_window_closed: 'The clock-in window for this shift has closed.',
   outside_boundary: 'You appear to be outside the permitted workplace boundary.',
   low_accuracy: 'Location accuracy is insufficient. Move to an open area and try again.',
   invalid_workplace_configuration:

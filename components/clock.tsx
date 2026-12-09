@@ -17,10 +17,11 @@ import type {
   AttendanceAction,
   AttendanceMethod,
   AttendanceResult,
+  ClockInEligibility,
   MyWorkContext,
 } from '@/lib/domain/types'
 import type { components } from '@/docs/contracts/v1/api-types'
-import { formatDate, formatDistance, formatDuration, formatTime, localTime, minutesBetween } from '@/lib/time'
+import { formatDate, formatDateTime, formatDistance, formatDuration, formatTime, localTime, minutesBetween } from '@/lib/time'
 import { Loading } from './recovery'
 import {
   ATTENDANCE_ACQUISITION_MS,
@@ -51,7 +52,9 @@ export function Pending({ work }: { work: MyWorkContext }) {
   const { session } = useShell(),
     key = pendingDraftKey(work.organisation.id, work.employee.id, session.user.id),
     [draft, setDraft] = useState(() => readDraft(key)),
-    { run, pending } = useApiAction()
+    { run, pending } = useApiAction(),
+    requestIdRef = useRef<string>(crypto.randomUUID()),
+    inFlight = useRef(false)
   if (!draft) return null
   return (
     <div className="notice">
@@ -62,26 +65,35 @@ export function Pending({ work }: { work: MyWorkContext }) {
       <button
         className="btn outline"
         disabled={pending}
+        aria-busy={pending}
         onClick={async () => {
-          const result = await run(
-            (api) =>
-              api.createCorrection(work.organisation.slug, {
-                date: draft.date,
-                type: 'connection_failed',
-                reason: `Offline ${draft.action === 'check_in' ? 'check-in' : 'check-out'} captured at ${draft.at} (device time). Please review.`,
-                ...(draft.action === 'check_in'
-                  ? { proposedCheckIn: draft.time }
-                  : { proposedCheckOut: draft.time }),
-              }),
-            { invalidate: ['my-corrections', 'corrections'], success: 'Sent for review' },
-          )
-          if (result.ok) {
-            localStorage.removeItem(key)
-            setDraft(null)
+          if (inFlight.current || pending) return
+          inFlight.current = true
+          try {
+            const result = await run(
+              (api) =>
+                api.createCorrection(work.organisation.slug, {
+                  date: draft.date,
+                  type: 'connection_failed',
+                  reason: `Offline ${draft.action === 'check_in' ? 'check-in' : 'check-out'} captured at ${draft.at} (device time). Please review.`,
+                  ...(draft.action === 'check_in'
+                    ? { proposedCheckIn: draft.time }
+                    : { proposedCheckOut: draft.time }),
+                  clientRequestId: requestIdRef.current,
+                }),
+              { invalidate: ['my-corrections', 'corrections', 'my-work', 'dashboard-analytics'], success: 'Sent for review' },
+            )
+            if (result.ok) {
+              localStorage.removeItem(key)
+              requestIdRef.current = crypto.randomUUID()
+              setDraft(null)
+            }
+          } finally {
+            inFlight.current = false
           }
         }}
       >
-        Send for review
+        {pending ? 'Sending…' : 'Send for review'}
       </button>{' '}
       <Link className="text-link" href="/employee/history">
         View requests
@@ -90,12 +102,91 @@ export function Pending({ work }: { work: MyWorkContext }) {
   )
 }
 
+function EligibilityNotice({
+  eligibility,
+  timezone,
+}: {
+  eligibility: ClockInEligibility
+  timezone: string
+}) {
+  switch (eligibility.code) {
+    case 'inactive_employee':
+    case 'employment_inactive':
+      return (
+        <div className="notice" role="status">
+          <strong>Employee profile inactive</strong>
+          <p>Your employee profile is not active in this organisation. Contact your employer for help.</p>
+        </div>
+      )
+    case 'workplace_not_assigned':
+      return (
+        <div className="notice" role="status">
+          <strong>No workplace assigned</strong>
+          <p>Ask your supervisor to assign an active workplace before recording attendance.</p>
+        </div>
+      )
+    case 'missing_schedule_assignment':
+      return (
+        <div className="notice" role="status">
+          <strong>No work schedule assigned</strong>
+          <p>Ask your supervisor to assign a working schedule before clocking in.</p>
+        </div>
+      )
+    case 'no_scheduled_shift':
+      return (
+        <div className="notice" role="status">
+          <strong>No scheduled shift available</strong>
+          <p>You have no scheduled shift available for this period.</p>
+        </div>
+      )
+    case 'clock_in_window_not_open':
+      return (
+        <div className="notice" role="status">
+          <strong>Clock-in window not open yet</strong>
+          <p>
+            {eligibility.windowOpensAt
+              ? `Clock-in opens at ${formatDateTime(eligibility.windowOpensAt, timezone)}.`
+              : 'Your clock-in window is not open yet.'}
+          </p>
+        </div>
+      )
+    case 'clock_in_window_closed':
+      return (
+        <div className="notice" role="status">
+          <strong>Clock-in window closed</strong>
+          <p>The clock-in window for this shift has closed.</p>
+          <Link className="text-link" href="/employee/history?action=correct-shift">
+            Request a correction →
+          </Link>
+        </div>
+      )
+    case 'duplicate_check_in':
+      return (
+        <div className="notice" role="status">
+          <strong>Attendance already recorded</strong>
+          <p>A check-in has already been recorded for this shift.</p>
+          <Link className="text-link" href="/employee/history">
+            View attendance history →
+          </Link>
+        </div>
+      )
+    default:
+      return (
+        <div className="notice" role="status">
+          <strong>Clocking unavailable</strong>
+          <p>{eligibility.message || 'You are not currently eligible to record attendance.'}</p>
+        </div>
+      )
+  }
+}
+
 export function Clock({
   work,
   action,
   complete,
   shiftDate,
   registrationNeeded,
+  eligibility,
   readiness,
 }: {
   work: MyWorkContext
@@ -103,6 +194,7 @@ export function Clock({
   complete: boolean
   shiftDate: string
   registrationNeeded: boolean
+  eligibility?: ClockInEligibility | null
   readiness: ReactNode
 }) {
   const { session } = useShell()
@@ -121,7 +213,7 @@ export function Clock({
     [result, setResult] = useState<Extract<AttendanceResult, { ok: true }> | null>(null),
     [version, setVersion] = useState(0)
   const { run, pending } = useApiAction(),
-    tz = work.organisation.timezone,
+    tz = work.workplace?.timezone || work.organisation.timezone,
     name = action === 'check_in' ? 'Check in' : 'Check out',
     key = pendingDraftKey(work.organisation.id, work.employee.id, session.user.id)
   const location = usePrecisionLocation()
@@ -148,16 +240,22 @@ export function Clock({
   }), [siteLat, siteLng, siteRadius, limit])
 
   const { start: startLocation } = location
-  // Acquisition begins when the employee intentionally enters the attendance
-  // workflow, so it runs alongside QR scanning or PIN entry rather than after.
+  const deviceEligibilityCode =
+    eligibility?.code === 'device_registration_required' ||
+    eligibility?.code === 'credential_pending' ||
+    eligibility?.code === 'credential_revoked'
+  const eligibilityBlocked = Boolean(eligibility && !eligibility.eligible)
+  // Acquisition begins when the employee intentionally enters the eligible
+  // attendance workflow, so it runs alongside QR scanning or PIN entry.
   const hasWorkplace = !!work.workplace
+  const canClock = !complete && !registrationNeeded && !eligibilityBlocked && hasWorkplace && Boolean(work.schedule || eligibility?.eligible)
   useEffect(() => {
     mark('attendance-entry')
-    if (complete || registrationNeeded || !hasWorkplace) return
+    if (!canClock) return
     // The hook keeps a single managed session; StrictMode's effect replay
     // reuses or restarts it rather than opening a second watcher.
     startLocation(locationOptions)
-  }, [complete, registrationNeeded, hasWorkplace, startLocation, locationOptions])
+  }, [canClock, startLocation, locationOptions])
 
   function clearReceipt() {
     localStorage.removeItem(receiptKey)
@@ -469,13 +567,18 @@ export function Clock({
         </Panel>
       ) : (
         <Panel title={complete ? 'Shift completed' : name}>
-          <p>
-            {complete
-              ? 'Both attendance times are already recorded.'
-              : registrationNeeded ? 'An approved attendance credential is required to record this shift.'
-              : 'Your location is checked while you scan the workplace QR code or enter its PIN.'}
-          </p>
-          {!registrationNeeded && !complete && work.workplace && work.schedule && (
+          {complete ? (
+            <p>Both attendance times are already recorded.</p>
+          ) : eligibilityBlocked && !deviceEligibilityCode && eligibility ? (
+            <EligibilityNotice eligibility={eligibility} timezone={tz} />
+          ) : registrationNeeded || deviceEligibilityCode ? (
+            <p>Complete attendance device verification before recording this shift.</p>
+          ) : !work.workplace || !work.schedule ? (
+            <p>Ask your supervisor to assign a workplace and schedule.</p>
+          ) : (
+            <p>Your location is checked while you scan the workplace QR code or enter its PIN.</p>
+          )}
+          {canClock && (
             <fieldset disabled={!!phase || pending || !!pendingRequestId}>
               <div className="row">
                 <button
@@ -543,9 +646,6 @@ export function Clock({
               )}
             </fieldset>
           )}
-          {(!work.workplace || !work.schedule) && (
-            <p>Ask your supervisor to assign a workplace and schedule.</p>
-          )}
           {location.progress?.state !== 'error' && (
             <p role="status">{location.progress?.message ?? phase}</p>
           )}
@@ -555,6 +655,7 @@ export function Clock({
           {location.progress?.state === 'error' && (
             <div role="alert" className="error">
               <p>{location.progress.message}</p>
+              <LocationHelp code={location.progress.code} />
               <div className="row">
                 <button type="button" className="btn primary" onClick={() => {
                   setError('')
@@ -569,7 +670,6 @@ export function Clock({
               </div>
             </div>
           )}
-          {!complete && <LocationHelp />}
           {credentialException && (
             <div className="verification-recovery" role="status">
               <h3>Your attendance device could not be verified.</h3>

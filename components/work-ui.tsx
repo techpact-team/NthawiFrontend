@@ -24,33 +24,51 @@ export const human = (value: string) =>
   value.replace(/_/g, ' ').replace(/^./, (s) => s.toUpperCase())
 export function Status({ value }: { value?: string | null }) {
   if (!value) return <>—</>
+  const normalized = value.toLowerCase()
   const good = [
     'verified',
     'approved',
     'active',
+    'registered',
     'on_time',
     'confirmed',
     'operational',
     'checked_out',
     'account_activated',
-  ].includes(value)
+    'accepted',
+  ].includes(normalized)
   const warn = [
     'late',
     'pending_review',
     'pending',
+    'pending_enrolment',
+    'required',
     'trialing',
     'missed_checkout',
     'missing_checkout',
     'awaiting_confirmation',
     'not_checked_in',
     'invitation_pending',
-  ].includes(value)
-  const bad = ['absent', 'rejected', 'suspended', 'outage', 'expired', 'cancelled'].includes(value)
+    'temporary_failure',
+  ].includes(normalized)
+  const bad = [
+    'absent',
+    'rejected',
+    'suspended',
+    'revoked',
+    'deactivated',
+    'removed',
+    'outage',
+    'expired',
+    'cancelled',
+    'permanent_failure',
+    'exhausted',
+  ].includes(normalized)
   const Icon = good ? Check : warn || bad ? CircleAlert : CircleDashed
   return (
     <span className={`status ${good ? 'good' : bad ? 'bad' : warn ? 'warn' : ''}`}>
       <Icon size={13} />
-      {human(value)}
+      {human(normalized)}
     </span>
   )
 }
@@ -242,6 +260,7 @@ export function Form({
   groupIntro?: (group: string, form: FormControls) => ReactNode
 }) {
   const { run, pending } = useApiAction()
+  const inFlight = useRef(false)
   const [error, setError] = useState('')
   const form = useForm<Record<string, string | boolean>>()
   const { register, handleSubmit } = form
@@ -306,40 +325,48 @@ export function Form({
   return (
     <form
       className="form"
-      onSubmit={handleSubmit(async (raw) => {
-        if (pending) return
-        const values: Values = Object.fromEntries(
-          Object.entries(raw).map(([key, value]) => [
-            key,
-            typeof value === 'boolean' ? (value ? 'on' : '') : String(value ?? ''),
-          ]),
-        )
-        for (const f of fields)
-          if (f.type !== 'password') values[f.name] = values[f.name]?.trim() || ''
-        const issue = fields.find((f) => f.type !== 'checkbox' && !f.optional && !values[f.name])
-        const email = fields.find(
-          (f) =>
-            f.type === 'email' && values[f.name] && !z.email().safeParse(values[f.name]).success,
-        )
-        const message = issue
-          ? `Enter ${issue.label.toLowerCase()}.`
-          : email
-            ? `Check ${email.label.toLowerCase()}.`
-            : validate?.(values)
-        setError(message || '')
-        if (message) return
-        const result = await run((api) => submit(api, values), {
-          invalidate: refresh,
-          success,
-          onError: (err) =>
-            setError(
-              err instanceof ApiError && err.fields
-                ? Object.values(err.fields).join(' ')
-                : describeError(err).description,
-            ),
-        })
-        if (result.ok) done?.()
-      })}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (pending || inFlight.current) return
+        void handleSubmit(async (raw) => {
+          const values: Values = Object.fromEntries(
+            Object.entries(raw).map(([key, value]) => [
+              key,
+              typeof value === 'boolean' ? (value ? 'on' : '') : String(value ?? ''),
+            ]),
+          )
+          for (const f of fields)
+            if (f.type !== 'password') values[f.name] = values[f.name]?.trim() || ''
+          const issue = fields.find((f) => f.type !== 'checkbox' && !f.optional && !values[f.name])
+          const email = fields.find(
+            (f) =>
+              f.type === 'email' && values[f.name] && !z.email().safeParse(values[f.name]).success,
+          )
+          const message = issue
+            ? `Enter ${issue.label.toLowerCase()}.`
+            : email
+              ? `Check ${email.label.toLowerCase()}.`
+              : validate?.(values)
+          setError(message || '')
+          if (message) return
+          inFlight.current = true
+          try {
+            const result = await run((api) => submit(api, values), {
+              invalidate: refresh,
+              success,
+              onError: (err) =>
+                setError(
+                  err instanceof ApiError && err.fields
+                    ? Object.values(err.fields).join(' ')
+                    : describeError(err).description,
+                ),
+            })
+            if (result.ok) done?.()
+          } finally {
+            inFlight.current = false
+          }
+        })(event)
+      }}
     >
       {Array.from(groups, ([name, group]) =>
         name ? (
@@ -357,10 +384,9 @@ export function Form({
           {error}
         </p>
       )}
-      <button disabled={pending} className="btn primary">
+      <button disabled={pending} aria-busy={pending} className="btn primary">
         {pending ? 'Please wait…' : button}
       </button>
-      {pending && <Loading message="Processing your request…" />}
     </form>
   )
 }

@@ -74,7 +74,7 @@ export function EmployerSecurity({ policy, timezone }: { policy?: SecurityPolicy
     {policy && <Form key={policy} fields={[{
       name: 'policy', label: 'Personal verification policy', value: policy, options: Object.entries(policies),
     }]} button="Save attendance policy" submit={(_, values) => personalSecurity.policy(slug, values.policy as SecurityPolicy)}
-      success="Attendance policy saved" refresh={['organisation', 'my-work', 'audit-logs']} />}
+      success="Attendance policy saved" refresh={['organisation', 'my-work', 'device-status', 'audit-logs']} />}
     {!policy && <p role="status">Attendance policy unavailable.</p>}
     {policy === 'required_non_backup' && (
       <p className="notice">Synced passkeys cannot be approved under the current policy.</p>
@@ -139,12 +139,12 @@ export function EmployerSecurity({ policy, timezone }: { policy?: SecurityPolicy
                               throw error
                             }
                           }}
-                          refresh={['credential-directory', 'my-credentials', 'employees', 'audit-logs', 'security-indicators']} />
+                          refresh={['credential-directory', 'my-credentials', 'device-status', 'my-work', 'employees', 'audit-logs', 'security-indicators']} />
                         <Action compact icon={<X size={16} />} label="Reject registration"
                           success="Registration rejected"
                           confirm={`Reject this registration for ${employeeName(key.employeeId)}?`}
                           submit={() => personalSecurity.review(slug, key.id, 'reject')}
-                          refresh={['credential-directory', 'my-credentials', 'employees', 'audit-logs', 'security-indicators']} />
+                          refresh={['credential-directory', 'my-credentials', 'device-status', 'my-work', 'employees', 'audit-logs', 'security-indicators']} />
                       </>
                     )}
                     {key.status === 'approved' && currentForEmployee(key.employeeId)?.id === key.id &&

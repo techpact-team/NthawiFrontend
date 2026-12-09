@@ -1,7 +1,7 @@
 import type { components } from '@/docs/contracts/v1/api-types'
 import { getApiClient } from '@/lib/api/client'
 import type { AttendanceFilterRange } from '@/lib/api/contract'
-import type { DashboardSummary, DashboardTrendRow, ID } from '@/lib/domain/types'
+import type { DashboardAnalytics, DashboardSummary, DashboardTrendRow, ID } from '@/lib/domain/types'
 
 type DashboardSummaryResponse = components['schemas']['DashboardSummaryResponse']
 type DashboardTrendResponse = components['schemas']['DashboardTrendResponse']
@@ -55,6 +55,16 @@ export const reportsService = {
       },
     )
     return mapSummary(summary)
+  },
+
+  async getDashboardAnalytics(
+    org: string,
+    range: AttendanceFilterRange,
+  ): Promise<DashboardAnalytics> {
+    return getApiClient().request('/organisations/{org}/dashboard/analytics', 'get', {
+      pathParams: { org },
+      query: buildQuery(range),
+    })
   },
 
   async getReportTrends(

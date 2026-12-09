@@ -75,6 +75,18 @@ const contractCodes = [
   'INVITATION_INVALID',
   'INVITATION_REVOKED',
   'INVITATION_ALREADY_USED',
+  'INACTIVE_EMPLOYEE',
+  'DEVICE_REGISTRATION_REQUIRED',
+  'CORRECTION_REQUEST_CONFLICT',
+  'CORRECTION_ALREADY_PENDING',
+  'NO_SHIFT_FOR_CORRECTION',
+  'EMPLOYEE_HAS_ACTIVE_DEPENDENCIES',
+  'PLATFORM_INVITATION_INVALID',
+  'PLATFORM_INVITATION_EXPIRED',
+  'PLATFORM_INVITATION_REVOKED',
+  'PLATFORM_INVITATION_ALREADY_USED',
+  'PLATFORM_ADMIN_EXISTS',
+  'LAST_ADMIN_PROTECTED',
 ] as const satisfies readonly ContractApiErrorCode[]
 
 const contractCodeSet = new Set<string>(contractCodes)
@@ -104,6 +116,66 @@ export const httpErrorCopy: Record<ApiHttpErrorCode, ErrorCopy> & {
       code: "INVITATION_ALREADY_USED",
       title: "Invitation already used",
       description: "This invitation has already been accepted. Please sign in to access your account.",
+    },
+    INACTIVE_EMPLOYEE: {
+      code: 'INACTIVE_EMPLOYEE',
+      title: 'Employee profile inactive',
+      description: 'Your employee profile is not active in this organisation.',
+    },
+    DEVICE_REGISTRATION_REQUIRED: {
+      code: 'DEVICE_REGISTRATION_REQUIRED',
+      title: 'Attendance device registration required',
+      description: 'Register an attendance device and await employer approval before clocking in.',
+    },
+    CORRECTION_REQUEST_CONFLICT: {
+      code: 'CORRECTION_REQUEST_CONFLICT',
+      title: 'Correction details changed',
+      description: 'This request ID was already used for a different correction. Review your entries and submit again.',
+    },
+    CORRECTION_ALREADY_PENDING: {
+      code: 'CORRECTION_ALREADY_PENDING',
+      title: 'Correction already pending',
+      description: 'A pending correction request already exists for this shift.',
+    },
+    NO_SHIFT_FOR_CORRECTION: {
+      code: 'NO_SHIFT_FOR_CORRECTION',
+      title: 'No scheduled shift found',
+      description: 'No scheduled shift was found for this date.',
+    },
+    EMPLOYEE_HAS_ACTIVE_DEPENDENCIES: {
+      code: 'EMPLOYEE_HAS_ACTIVE_DEPENDENCIES',
+      title: 'Cannot remove employee yet',
+      description: 'Resolve open attendance sessions and pending correction requests before permanently removing this employee.',
+    },
+    PLATFORM_INVITATION_INVALID: {
+      code: 'PLATFORM_INVITATION_INVALID',
+      title: 'Invalid administrator invitation',
+      description: 'This administrator invitation link is not valid.',
+    },
+    PLATFORM_INVITATION_EXPIRED: {
+      code: 'PLATFORM_INVITATION_EXPIRED',
+      title: 'Administrator invitation expired',
+      description: 'This administrator invitation has expired. Request a new invitation.',
+    },
+    PLATFORM_INVITATION_REVOKED: {
+      code: 'PLATFORM_INVITATION_REVOKED',
+      title: 'Administrator invitation revoked',
+      description: 'This administrator invitation is no longer active.',
+    },
+    PLATFORM_INVITATION_ALREADY_USED: {
+      code: 'PLATFORM_INVITATION_ALREADY_USED',
+      title: 'Administrator invitation already used',
+      description: 'This administrator invitation has already been used. Sign in instead.',
+    },
+    PLATFORM_ADMIN_EXISTS: {
+      code: 'PLATFORM_ADMIN_EXISTS',
+      title: 'Administrator already active',
+      description: 'This user is already an active platform administrator.',
+    },
+    LAST_ADMIN_PROTECTED: {
+      code: 'LAST_ADMIN_PROTECTED',
+      title: 'Last administrator protected',
+      description: 'The last operational platform administrator cannot be suspended or revoked.',
     },
     INVALID_INPUT: {
       code: 'INVALID_INPUT',

@@ -112,3 +112,200 @@ test('dedicated admin origin requires TOTP, restores its isolated session, and s
   })
   expect(wrongOrigin.status()).toBe(403)
 })
+
+test('Super Admin enforces private onboarding, invitation activation with TOTP, mandatory-TOTP recovery, and admin management', async ({
+  page,
+  request,
+}) => {
+  expect((await request.get('/admin/register')).status()).toBe(404)
+  await page.goto('/admin/sign-in')
+  await expect(page.getByRole('link', { name: /register/i })).toHaveCount(0)
+
+  const inviteToken = 'A'.repeat(43)
+  let currentStatus: 'ACTIVE' | 'SUSPENDED' = 'ACTIVE'
+  let invitedPayload: Record<string, unknown> | null = null
+  const admins = [
+    {
+      id: 'padm-1',
+      userId: 'adm-1',
+      email: 'ops@nthawi.test',
+      fullName: 'Platform Ops',
+      userStatus: 'ACTIVE',
+      status: 'ACTIVE',
+      mfaEnrolled: true,
+      createdAt: '2026-11-01T08:00:00Z',
+      activatedAt: '2026-11-01T08:15:00Z',
+      revokedAt: null,
+      lastLoginAt: '2026-12-08T08:00:00Z',
+    },
+    {
+      id: 'padm-2',
+      userId: 'adm-2',
+      email: 'backup@nthawi.test',
+      fullName: 'Backup Admin',
+      userStatus: 'ACTIVE',
+      status: 'ACTIVE',
+      mfaEnrolled: true,
+      createdAt: '2026-11-02T08:00:00Z',
+      activatedAt: '2026-11-02T08:15:00Z',
+      revokedAt: null,
+      lastLoginAt: null,
+    },
+  ]
+
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname.replace('/api/v1', '')
+
+    if (path === '/platform/auth/invitations/preview' && req.method() === 'POST') {
+      expect(req.postDataJSON()).toEqual({ token: inviteToken })
+      return route.fulfill(json(200, {
+        email: 'new-admin@nthawi.test',
+        fullName: 'New Super Admin',
+        kind: 'invite',
+        status: 'pending',
+        expiresAt: '2026-12-12T08:00:00Z',
+        emailVerified: false,
+        hasExistingAccount: false,
+        mfaEnrolmentStarted: false,
+      }))
+    }
+    if (path === '/platform/auth/invitations/enrol' && req.method() === 'POST') {
+      expect(req.postDataJSON()).toEqual({ token: inviteToken, password: 'AdminStrongPassword!123' })
+      return route.fulfill(json(200, {
+        secret: 'JBSWY3DPEHPK3PXP',
+        otpauthUri: 'otpauth://totp/Nthawi%20Admin:new-admin@nthawi.test?secret=JBSWY3DPEHPK3PXP&issuer=Nthawi%20Admin',
+        issuer: 'Nthawi Admin',
+        accountName: 'new-admin@nthawi.test',
+        expiresAt: '2026-12-12T08:00:00Z',
+      }))
+    }
+    if (path === '/platform/auth/invitations/activate' && req.method() === 'POST') {
+      expect(req.postDataJSON()).toEqual({ token: inviteToken, otp: '123456' })
+      return route.fulfill(json(200, {
+        id: 'padm-new',
+        userId: 'usr-new',
+        email: 'new-admin@nthawi.test',
+        fullName: 'New Super Admin',
+        status: 'ACTIVE',
+        activatedAt: '2026-12-09T09:00:00Z',
+      }))
+    }
+    if (path === '/platform/auth/forgot-password' && req.method() === 'POST') {
+      return route.fulfill(json(202, { accepted: true }))
+    }
+    if (path === '/platform/auth/reset-password' && req.method() === 'POST') {
+      expect(req.postDataJSON()).toEqual({
+        token: inviteToken,
+        password: 'RotatedPassword!456',
+        otp: '654321',
+      })
+      return route.fulfill({ status: 204, headers: { 'cache-control': 'no-store' } })
+    }
+    if (path === '/platform/auth/me') {
+      return route.fulfill(json(200, {
+        id: 'adm-1',
+        fullName: 'Platform Ops',
+        email: 'ops@nthawi.test',
+        phone: null,
+      }))
+    }
+    if (path === '/platform/admins' && req.method() === 'GET') {
+      return route.fulfill(json(200, admins.map((a) => (a.id === 'padm-2' ? { ...a, status: currentStatus } : a))))
+    }
+    if (path === '/platform/admins/invitations' && req.method() === 'GET') {
+      return route.fulfill(json(200, []))
+    }
+    if (path === '/platform/admins/invitations' && req.method() === 'POST') {
+      invitedPayload = req.postDataJSON() as Record<string, unknown>
+      return route.fulfill(json(201, {
+        id: 'pinv-1',
+        email: invitedPayload.email,
+        fullName: invitedPayload.fullName,
+        kind: 'invite',
+        status: 'pending',
+        expiresAt: '2026-12-11T09:00:00Z',
+        acceptedAt: null,
+        revokedAt: null,
+        emailVerifiedAt: null,
+        createdAt: '2026-12-09T09:00:00Z',
+      }))
+    }
+    if (path === '/platform/admins/padm-2/status' && req.method() === 'PATCH') {
+      const body = req.postDataJSON() as { status: 'ACTIVE' | 'SUSPENDED' | 'REVOKED' }
+      if (body.status === 'REVOKED') {
+        return route.fulfill(json(409, {
+          success: false,
+          error: { code: 'LAST_ADMIN_PROTECTED', message: 'Last active admin protected.' },
+          message: 'Last active admin protected.',
+        }))
+      }
+      currentStatus = body.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE'
+      return route.fulfill(json(200, { ...admins[1], status: currentStatus }))
+    }
+    if (path === '/platform/audit-logs') {
+      return route.fulfill(json(200, [{
+        id: 'aud-1',
+        userId: 'adm-1',
+        actorUserId: 'adm-1',
+        targetUserId: null,
+        action: 'PLATFORM_LOGIN_SUCCEEDED',
+        metadata: { email: 'ops@nthawi.test' },
+        createdAt: '2026-12-09T08:00:00Z',
+      }]))
+    }
+    if (path === '/platform/mail/status') {
+      return route.fulfill(json(200, {
+        queued: 1,
+        sending: 0,
+        accepted: 2,
+        temporaryFailure: 0,
+        permanentFailure: 0,
+        exhausted: 0,
+        providerAcceptanceOnly: true,
+        confirmedDeliverySupported: false,
+        recentFailures: [],
+      }))
+    }
+    return route.fulfill(json(200, []))
+  })
+
+  await page.goto(`/admin/activate?token=${inviteToken}`)
+  await expect(page.getByText('New Super Admin')).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/activate$/)
+  await page.getByLabel('Establish password').fill('AdminStrongPassword!123')
+  await page.getByLabel('Confirm password').fill('AdminStrongPassword!123')
+  await page.getByRole('button', { name: 'Continue to authenticator setup' }).click()
+  await expect(page.getByLabel('Authenticator manual setup key')).toContainText('JBSWY3DPEHPK3PXP')
+  await expect(page.getByAltText('Super Admin authenticator QR code')).toBeVisible()
+  await page.getByLabel('Authenticator code').fill('123456')
+  await page.getByRole('button', { name: 'Verify MFA and activate' }).click()
+  await expect(page.getByText('Super Admin access activated')).toBeVisible()
+
+  await page.goto('/admin/forgot-password')
+  await page.getByLabel('Administrator email address').fill('ops@nthawi.test')
+  await page.getByRole('button', { name: 'Send recovery instructions' }).click()
+  await expect(page.getByText(/does not confirm inbox delivery/i)).toBeVisible()
+
+  await page.goto(`/admin/reset-password?token=${inviteToken}`)
+  await expect(page).toHaveURL(/\/admin\/reset-password$/)
+  await expect(page.getByLabel('Authenticator code')).toHaveAttribute('required', '')
+  await page.getByLabel('New password').fill('RotatedPassword!456')
+  await page.getByLabel('Confirm new password').fill('RotatedPassword!456')
+  await page.getByLabel('Authenticator code').fill('654321')
+  await page.getByRole('button', { name: 'Reset Super Admin password' }).click()
+  await expect(page.getByText('Super Admin password updated')).toBeVisible()
+
+  await page.goto('/platform/administrators')
+  await expect(page.getByRole('heading', { name: 'Super administrators' })).toBeVisible()
+  await expect(page.getByText(/do not confirm inbox receipt/i)).toBeVisible()
+  await page.getByRole('button', { name: 'Invite administrator' }).click()
+  const inviteDialog = page.getByRole('dialog')
+  await inviteDialog.getByLabel('Full name').fill('Third Operator')
+  await inviteDialog.getByLabel('Work email').fill('third@nthawi.test')
+  await inviteDialog.getByRole('button', { name: 'Create invitation' }).click()
+  expect(invitedPayload).toEqual({ fullName: 'Third Operator', email: 'third@nthawi.test' })
+  await page.getByRole('row', { name: /Backup Admin/ }).getByRole('button', { name: 'Revoke access' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Revoke access' }).click()
+  await expect(page.getByText(/Last active administrator/i)).toBeVisible()
+})

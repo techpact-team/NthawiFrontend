@@ -70,6 +70,8 @@ export function mapWorkContext(ctx: AttendanceContextResponse): MyWorkContext {
     scheduleDay: ctx.scheduleDay,
     records: ctx.records?.map(mapAttendanceRecord),
     openSession: ctx.openSession ? mapAttendanceRecord(ctx.openSession) : null,
+    deviceRegistration: ctx.deviceRegistration,
+    clockInEligibility: ctx.clockInEligibility,
   }
 }
 

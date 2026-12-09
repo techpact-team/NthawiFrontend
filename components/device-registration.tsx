@@ -16,7 +16,11 @@ import {
 import { DATA_SOURCE } from '@/lib/api/client'
 import { describeError, isNotFoundError } from '@/lib/api/errors'
 import { useApiAction, useApiQuery } from '@/lib/api/hooks'
-import type { Employee } from '@/lib/domain/types'
+import type {
+  DeviceRegistrationStatus,
+  DeviceRegistrationSummary,
+  Employee,
+} from '@/lib/domain/types'
 import { formatDateTime } from '@/lib/time'
 import { useShell } from './shell'
 import { Action, Modal, Status, Wait, waiting } from './work-ui'
@@ -24,17 +28,39 @@ import { Action, Modal, Status, Wait, waiting } from './work-ui'
 const EXCEPTION_URL = '/employee/history?action=credential-exception'
 const DEVICE_URL = '/employee/device-setup'
 
+export const DEVICE_STATUS_LABEL: Record<DeviceRegistrationStatus, string> = {
+  registered: 'Device registered.',
+  required: 'Registration required.',
+  pending: 'Registration pending.',
+  revoked: 'Device registration revoked.',
+}
+
+const VALID_STATUSES = new Set<DeviceRegistrationStatus>(['registered', 'pending', 'required', 'revoked'])
+
+export function useDeviceStatus(slug: string, enabled = true) {
+  return useApiQuery(
+    enabled && DATA_SOURCE === 'api' ? ['device-status', slug] : null,
+    () => personalSecurity.status(slug),
+    {
+      refreshInterval: (data) =>
+        data && typeof data === 'object' && 'status' in data && data.status === 'pending' ? 15_000 : 0,
+    },
+  )
+}
+
 export function useEmployeeCredentials(slug: string, enabled = true) {
   return useApiQuery(enabled && DATA_SOURCE === 'api' ? ['my-credentials', slug] : null,
     () => personalSecurity.mine(slug), {
-      refreshInterval: (rows) => rows?.some((row) => row.status === 'pending') ? 15_000 : 0,
+      refreshInterval: (rows) =>
+        Array.isArray(rows) && rows.some((row) => row.status === 'pending') ? 15_000 : 0,
     })
 }
 
 export function useCredentialDirectory(slug: string, enabled = true) {
   return useApiQuery(enabled && DATA_SOURCE === 'api' ? ['credential-directory', slug] : null,
     () => personalSecurity.directory(slug), {
-      refreshInterval: (rows) => rows?.some((row) => row.status === 'pending') ? 15_000 : 0,
+      refreshInterval: (rows) =>
+        Array.isArray(rows) && rows.some((row) => row.status === 'pending') ? 15_000 : 0,
     })
 }
 
@@ -49,7 +75,78 @@ function usableCredential(credentials: PersonalCredential[] | undefined, policy?
     (policy !== 'required_non_backup' || !key.backupEligible))
 }
 
-export function canRecordAttendance(employee: Employee, policy: SecurityPolicy | undefined, keys: ReturnType<typeof useEmployeeCredentials>) {
+function isValidDeviceSummary(value: unknown): value is DeviceRegistrationSummary {
+  return Boolean(
+    value &&
+    typeof value === 'object' &&
+    'status' in value &&
+    typeof (value as { status?: unknown }).status === 'string' &&
+    VALID_STATUSES.has((value as { status: DeviceRegistrationStatus }).status),
+  )
+}
+
+export function resolveDeviceRegistration(
+  employee: Employee,
+  policy: SecurityPolicy | undefined,
+  keys?: ReturnType<typeof useEmployeeCredentials>,
+  backendSummary?: DeviceRegistrationSummary | unknown,
+): DeviceRegistrationSummary | null {
+  if (isValidDeviceSummary(backendSummary)) return backendSummary
+
+  const state = employee.attendanceRegistrationState
+  const rows = Array.isArray(keys?.data) ? keys.data : undefined
+  if (!state && !rows) return null
+
+  const usable = usableCredential(rows, policy)
+  const hasPending = rows?.some((k) => k.status === 'pending') ?? false
+  const hasRevoked = rows?.some((k) => k.status === 'revoked') ?? false
+  const effectivePolicy = policy ?? 'required'
+  const deviceRequired = effectivePolicy !== 'optional'
+
+  let status: DeviceRegistrationStatus
+  let detail: DeviceRegistrationSummary['detail']
+  if (state) {
+    detail = state
+    if (state === 'registered_and_approved') status = 'registered'
+    else if (state === 'pending_registration' || state === 'pending_approval') status = 'pending'
+    else if (state === 'revoked' || (state === 'replacement_required' && !employee.approvedAttendanceDeviceId && hasRevoked)) status = 'revoked'
+    else status = 'required'
+  } else if (usable) {
+    status = 'registered'
+    detail = 'registered_and_approved'
+  } else if (hasPending) {
+    status = 'pending'
+    detail = 'pending_approval'
+  } else if (hasRevoked) {
+    status = 'revoked'
+    detail = 'revoked'
+  } else {
+    status = 'required'
+    detail = 'not_registered'
+  }
+
+  const canClockInWithDevice =
+    employee.attendanceReady ?? (effectivePolicy === 'optional' || Boolean(usable || status === 'registered'))
+
+  return {
+    status,
+    detail,
+    policy: effectivePolicy,
+    deviceRequired,
+    canClockInWithDevice,
+    approvedDeviceReference: employee.approvedAttendanceDeviceId ?? null,
+    revocationReason: null,
+  }
+}
+
+export function canRecordAttendance(
+  employee: Employee,
+  policy: SecurityPolicy | undefined,
+  keys: ReturnType<typeof useEmployeeCredentials>,
+  backendSummary?: DeviceRegistrationSummary | unknown,
+) {
+  const resolved = resolveDeviceRegistration(employee, policy, keys, backendSummary)
+  if (resolved) return resolved.canClockInWithDevice
   return employee.attendanceReady ??
     (policy === 'optional' || Boolean(policy && !keys.error && usableCredential(keys.data, policy)))
 }
@@ -63,7 +160,7 @@ function when(value: string | null | undefined, timezone: string) {
   return value ? <time dateTime={value}>{formatDateTime(value, timezone)}</time> : '—'
 }
 
-/** Only values returned by the backend are shown as device details. */
+/** Employer-facing device details (includes backend-issued reference ID for review). */
 export function DeviceFacts({ credential, timezone }: { credential: PersonalCredential; timezone: string }) {
   return (
     <dl className="device-facts">
@@ -89,6 +186,47 @@ export function DeviceFacts({ credential, timezone }: { credential: PersonalCred
       <dd>{when(credential.lastVerifiedAt, timezone)}</dd>
       <dt>Security classification</dt>
       <dd>{classification(credential)}</dd>
+    </dl>
+  )
+}
+
+/** Employee-facing device summary without raw device IDs or technical identifiers. */
+function EmployeeDeviceFacts({
+  summary,
+  credential,
+  timezone,
+}: {
+  summary: DeviceRegistrationSummary
+  credential?: PersonalCredential
+  timezone: string
+}) {
+  return (
+    <dl className="device-facts">
+      <dt>Registration status</dt>
+      <dd>
+        <Status value={summary.status === 'registered' ? 'approved' : summary.status} />{' '}
+        <span>{DEVICE_STATUS_LABEL[summary.status]}</span>
+      </dd>
+      {credential && (
+        <>
+          <dt>Device registration date</dt>
+          <dd>{when(credential.createdAt, timezone)}</dd>
+          <dt>Approval status</dt>
+          <dd>
+            {credential.status === 'approved'
+              ? <>Approved {when(credential.approvedAt, timezone)}</>
+              : credential.status === 'pending'
+                ? 'Awaiting employer approval'
+                : credential.status === 'rejected'
+                  ? 'Not approved'
+                  : credential.status === 'revoked'
+                    ? <>Revoked {when(credential.revokedAt, timezone)}{credential.revocationReason ? ` · ${credential.revocationReason.replace(/_/g, ' ')}` : ''}</>
+                    : 'No registration'}
+          </dd>
+          <dt>Last device verification</dt>
+          <dd>{when(credential.lastVerifiedAt, timezone)}</dd>
+        </>
+      )}
     </dl>
   )
 }
@@ -119,7 +257,7 @@ export function RevokeDevice({ slug, credential, name }: { slug: string; credent
             onClick={async () => {
               const result = await run(() => personalSecurity.review(slug, credential.id, 'revoke', reason), {
                 success: 'Credential revoked',
-                invalidate: ['credential-directory', 'my-credentials', 'employees', 'audit-logs', 'security-indicators'],
+                invalidate: ['credential-directory', 'my-credentials', 'device-status', 'my-work', 'employees', 'audit-logs', 'security-indicators'],
               })
               if (result.ok) close()
             }}>
@@ -147,8 +285,6 @@ export function RegistrationCodeDialog({ slug, employeeId, name, replacementRequ
   useEffect(() => {
     if (!issued) return
     let active = true
-    // The QR encodes only the backend-issued enrolment code, never a device ID.
-    // Load the encoder only when a code is actually shown, not on every employee page.
     void import('qrcode').then(({ default: QRCode }) =>
       QRCode.toDataURL(issued.registrationCode, { width: 220, margin: 1, errorCorrectionLevel: 'M' }),
     )
@@ -204,7 +340,7 @@ export function RegistrationCodeDialog({ slug, employeeId, name, replacementRequ
                   success="Registration cancelled"
                   confirm={`Cancel the registration code for ${name}? Any pending enrolment will be removed. Approved devices stay active.`}
                   submit={() => personalSecurity.cancelRegistrationCode(slug, employeeId)}
-                  refresh={['credential-directory', 'my-credentials', 'employees']} />
+                  refresh={['credential-directory', 'my-credentials', 'device-status', 'my-work', 'employees']} />
               </div>
             </>
           ) : (
@@ -216,7 +352,7 @@ export function RegistrationCodeDialog({ slug, employeeId, name, replacementRequ
             <button className="btn primary" disabled={pending || !identityVerified} aria-busy={pending} onClick={async () => {
               const result = await run(() => personalSecurity.registrationCode(slug, employeeId, replaceExisting), {
                 success: 'Registration code issued',
-                invalidate: ['credential-directory', 'my-credentials', 'employees'],
+                invalidate: ['credential-directory', 'my-credentials', 'device-status', 'my-work', 'employees'],
               })
               if (result.ok) setIssued(result.data)
             }}>
@@ -231,9 +367,7 @@ export function RegistrationCodeDialog({ slug, employeeId, name, replacementRequ
 }
 
 /**
- * Employer-facing attendance device status and actions. Used by the employee
- * detail view and by the Add/Edit Employee workflow. No device value is
- * entered or invented here; the Device ID comes from the credential directory.
+ * Employer-facing attendance device status and actions.
  */
 export function EmployerDeviceSection({ employeeId, employeeName, timezone, replacementRequestedAt, compact = false }: {
   employeeId: string
@@ -253,8 +387,7 @@ export function EmployerDeviceSection({ employeeId, employeeName, timezone, repl
     (replacementRequested && (current.status === 'approved' || current.status === 'revoked'))
   const heading = <h3>Attendance device</h3>
   const intro = <p>
-    Nthawi issues the Attendance Device ID after the employee verifies their device. You can save
-    the employee record now and register the device later. Incomplete attendance setup stays visible
+    Nthawi issues the Attendance Device ID after the employee verifies their device. Incomplete attendance setup stays visible
     here and in the employee’s dashboard.
   </p>
   if (compact) return <section className="device-section">
@@ -283,12 +416,12 @@ export function EmployerDeviceSection({ employeeId, employeeName, timezone, repl
                 success="Registration approved"
                 confirm={`Confirm that you verified ${employeeName}'s identity in person, then approve this registration?`}
                 submit={() => personalSecurity.review(slug, current.id, 'approve')}
-                refresh={['credential-directory', 'my-credentials', 'employees', 'audit-logs', 'security-indicators']} />
+                refresh={['credential-directory', 'my-credentials', 'device-status', 'my-work', 'employees', 'audit-logs', 'security-indicators']} />
               <Action compact icon={<X size={16} />} label="Reject registration"
                 success="Registration rejected"
                 confirm={`Reject this registration for ${employeeName}?`}
                 submit={() => personalSecurity.review(slug, current.id, 'reject')}
-                refresh={['credential-directory', 'my-credentials', 'employees', 'audit-logs', 'security-indicators']} />
+                refresh={['credential-directory', 'my-credentials', 'device-status', 'my-work', 'employees', 'audit-logs', 'security-indicators']} />
             </>}
             {current?.status === 'approved' && <RevokeDevice slug={slug} credential={current} name={employeeName} />}
           </> : <p className="caption">Independent review required. Another authorised employer must approve or revoke this device.</p>}
@@ -296,7 +429,7 @@ export function EmployerDeviceSection({ employeeId, employeeName, timezone, repl
             success="Registration cancelled"
             confirm={`Cancel the pending registration for ${employeeName}? An approved device stays active.`}
             submit={() => personalSecurity.cancelRegistrationCode(slug, employeeId)}
-            refresh={['credential-directory', 'my-credentials', 'employees']} />}
+            refresh={['credential-directory', 'my-credentials', 'device-status', 'my-work', 'employees']} />}
           <Link className="text-link" href={`/workspace/${encodeURIComponent(slug)}/settings`}>
             Attendance Security settings →
           </Link>
@@ -306,14 +439,13 @@ export function EmployerDeviceSection({ employeeId, employeeName, timezone, repl
 }
 
 /**
- * One-time employee device setup. An existing approved credential never
- * triggers this step; a lost or unavailable device uses an employer-supervised
- * replacement instead of a silent new registration.
+ * One-time employee device setup without raw device IDs or technical identifiers.
  */
-export function EmployeeDeviceSetup({ policy, timezone, keys, employee, refreshWork }: {
+export function EmployeeDeviceSetup({ policy, timezone, keys, deviceStatus, employee, refreshWork }: {
   policy?: SecurityPolicy
   timezone: string
   keys: ReturnType<typeof useEmployeeCredentials>
+  deviceStatus?: ReturnType<typeof useDeviceStatus>
   employee: Employee
   refreshWork: () => Promise<unknown>
 }) {
@@ -326,22 +458,29 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, employee, refreshW
   const [setupReplacement, setSetupReplacement] = useState(false)
   const [checking, setChecking] = useState(false)
   const [verifying, setVerifying] = useState(false)
-  const { attendanceRegistrationState: state, replacementRequestedAt } = employee
+  const resolved = resolveDeviceRegistration(employee, policy, keys, deviceStatus?.data)
+  const state = resolved?.detail ?? employee.attendanceRegistrationState
+  const { replacementRequestedAt } = employee
   const credentials = keys.data ?? []
   const usable = usableCredential(credentials, policy)
-  const approved = state && (!employee.attendanceReady || usable?.attendanceDeviceId !== employee.approvedAttendanceDeviceId)
-    ? undefined : usable
+  const approved = resolved
+    ? (resolved.status === 'registered' && resolved.canClockInWithDevice ? (usable ?? currentCredential(credentials)) : undefined)
+    : usable
   const pendingCredential = credentials.find((key) => key.status === 'pending')
   const pendingApproval = state ? state === 'pending_approval' : Boolean(pendingCredential)
   const activeCode = state === 'pending_registration'
-  const replacement = Boolean(replacementRequestedAt) || state === 'revoked' || state === 'replacement_required'
+  const replacement = Boolean(replacementRequestedAt) || resolved?.status === 'revoked' || state === 'revoked' || state === 'replacement_required'
   const historical = currentCredential(credentials)
   const available = supportsVerification()
 
   async function checkStatus() {
     setChecking(true)
     try {
-      await Promise.all([refreshWork(), keys.mutate()])
+      await Promise.all([
+        refreshWork(),
+        keys.mutate(),
+        ...(deviceStatus ? [deviceStatus.mutate()] : []),
+      ])
     } finally {
       setChecking(false)
     }
@@ -364,7 +503,7 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, employee, refreshW
       return credential
     }, {
       success: 'Device verification sent for approval',
-      invalidate: ['my-work', 'my-credentials', 'credential-directory'],
+      invalidate: ['my-work', 'device-status', 'my-credentials', 'credential-directory'],
       onError: (error) => {
         if (controller.signal.aborted) return
         setMessage(isNotFoundError(error)
@@ -404,19 +543,27 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, employee, refreshW
     setMessage('')
     await run(() => personalSecurity.requestReplacement(slug), {
       success: 'Replacement requested · your employer will review it',
-      invalidate: ['employees', 'my-credentials', 'my-work'],
+      invalidate: ['employees', 'my-credentials', 'device-status', 'my-work'],
       onError: (error) => setMessage(describeError(error).description),
     })
   }}>Request a replacement</button>
 
   const content = (): ReactNode => {
+    const statusSummary: DeviceRegistrationSummary = resolved ?? {
+      status: approved ? 'registered' : pendingApproval ? 'pending' : historical?.status === 'revoked' ? 'revoked' : 'required',
+      detail: state ?? 'not_registered',
+      policy: policy ?? 'required',
+      deviceRequired: policy !== 'optional',
+      canClockInWithDevice: Boolean(approved),
+      approvedDeviceReference: null,
+      revocationReason: null,
+    }
+
     if (approved) return <>
-      <h2>Attendance Ready</h2>
-      <p className="caption" role="status">Your attendance device is approved.</p>
-      <DeviceFacts credential={approved} timezone={timezone} />
-      {pendingApproval && <p role="status">A replacement device is waiting for employer approval.
-        {pendingCredential && <> Device ID <code>{pendingCredential.attendanceDeviceId ?? pendingCredential.id}</code></>}
-      </p>}
+      <h2>Device registered</h2>
+      <p className="caption" role="status">{DEVICE_STATUS_LABEL.registered}</p>
+      <EmployeeDeviceFacts summary={statusSummary} credential={approved} timezone={timezone} />
+      {pendingApproval && <p role="status">Registration pending. A replacement device is waiting for employer approval.</p>}
       {activeCode || (!state && setupReplacement) || verifying ? registrationForm() : <>
         {replacementRequestedAt && !pendingApproval && <p role="status">Ask your employer for a replacement code.</p>}
         <div className="row">
@@ -429,9 +576,11 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, employee, refreshW
       </>}
     </>
     if (pendingApproval) return <>
-      <h2>Device Verification pending</h2>
-      <p className="caption" role="status">Your employer must approve this device before you can use it to record attendance.</p>
-      {pendingCredential && <DeviceFacts credential={pendingCredential} timezone={timezone} />}
+      <h2>Registration pending</h2>
+      <p className="caption" role="status">
+        {DEVICE_STATUS_LABEL.pending} Your employer must approve this device before you can use it to record attendance.
+      </p>
+      <EmployeeDeviceFacts summary={statusSummary} credential={pendingCredential} timezone={timezone} />
       <div className="row">
         {checkButton('Check approval status')}
         <Link className="text-link" href="/employee/home">Continue to dashboard →</Link>
@@ -439,13 +588,16 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, employee, refreshW
     </>
     return <>
       <h2>{replacement ? 'Set up replacement device' : 'Set up your attendance device'}</h2>
-      {historical?.status === 'revoked' && <p role="status"><Status value="revoked" /> Your previous device was revoked.</p>}
+      <p className="caption" role="status">
+        {DEVICE_STATUS_LABEL[statusSummary.status]}
+      </p>
+      {statusSummary.status === 'revoked' && <p role="status"><Status value="revoked" /> Device registration revoked.</p>}
       {historical?.status === 'rejected' && <p role="status"><Status value="rejected" /> Your previous registration was not approved.</p>}
       {activeCode || !state || verifying ? registrationForm() : <>
         <p className="caption">Ask your employer to verify your identity and issue a one-time {replacement ? 'replacement' : 'registration'} code.</p>
         {available ? checkButton('Check registration status') : unsupported}
       </>}
-      {!replacementRequestedAt && (historical?.status === 'revoked' || historical?.status === 'approved') &&
+      {!replacementRequestedAt && (statusSummary.status === 'revoked' || historical?.status === 'revoked' || historical?.status === 'approved') &&
         !activeCode && <div className="row">{requestReplacement}</div>}
     </>
   }
@@ -461,53 +613,84 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, employee, refreshW
 type DeviceStatusProps = {
   policy?: SecurityPolicy
   credentials: ReturnType<typeof useEmployeeCredentials>
+  deviceStatus?: DeviceRegistrationSummary
   employee: Employee
 }
 
-export function HomeDeviceStatus({ policy, credentials, employee }: DeviceStatusProps) {
-  const state = employee.attendanceRegistrationState
-  if (!state && credentials.error) return <p className="readiness" role="alert">Device status could not be checked.</p>
-  if (!state && !credentials.data) return <p className="readiness" role="status">Checking device status…</p>
-  if (canRecordAttendance(employee, policy, credentials) &&
-    (state ? employee.approvedAttendanceDeviceId : usableCredential(credentials.data, policy))) {
-    return <p className="readiness ready" role="status"><Check size={16} aria-hidden="true" /> Attendance device approved.</p>
+export function HomeDeviceStatus({ policy, credentials, deviceStatus, employee }: DeviceStatusProps) {
+  const resolved = resolveDeviceRegistration(employee, policy, credentials, deviceStatus)
+  if (!resolved && credentials.error) return <p className="readiness" role="alert">Device status could not be checked.</p>
+  if (!resolved && !credentials.data) return <p className="readiness" role="status">Checking device status…</p>
+  if (!resolved) return null
+
+  if (resolved.status === 'registered' && resolved.canClockInWithDevice) {
+    return <p className="readiness ready" role="status"><Check size={16} aria-hidden="true" /> {DEVICE_STATUS_LABEL.registered}</p>
   }
-  if (state === 'pending_approval' || (!state && credentials.data?.some((key) => key.status === 'pending'))) {
-    return <p className="readiness" role="status">Device registration is awaiting employer approval.</p>
+  if (resolved.status === 'pending' && resolved.detail === 'pending_approval') {
+    return <p className="readiness" role="status">{DEVICE_STATUS_LABEL.pending} Awaiting employer approval.</p>
   }
-  const replacement = state === 'revoked' || state === 'replacement_required'
-  if (policy === 'optional' && state !== 'pending_registration' && !replacement) return null
-  return <section className="readiness home-device" aria-label="Device registration">
-    <p>{replacement ? 'Ask your employer to authorise a replacement device.'
-      : !state || state === 'pending_registration' ? 'Register your device to record attendance.'
-      : 'Ask your employer for a registration code.'}</p>
-    <Link className="btn primary" href={DEVICE_URL}>{replacement ? 'Manage device' : 'Register device'}</Link>
-  </section>
+  if (!resolved.deviceRequired && resolved.status === 'required') return null
+
+  return (
+    <section className="readiness readiness-stack home-device" aria-label="Device registration">
+      <strong>{DEVICE_STATUS_LABEL[resolved.status]}</strong>
+      <p>
+        {resolved.status === 'revoked'
+          ? 'Ask your employer to authorise a replacement device.'
+          : resolved.detail === 'pending_registration'
+            ? 'Open device setup to verify your attendance device.'
+            : 'Ask your employer to verify your identity and issue a registration code.'}
+      </p>
+      <Link className="btn primary readiness-action" href={DEVICE_URL}>
+        {resolved.status === 'revoked' ? 'Manage device' : 'Open device setup'}
+      </Link>
+    </section>
+  )
 }
 
 /** Readiness shown before clock actions. */
-export function AttendanceReadiness({ policy, credentials, employee }: DeviceStatusProps) {
+export function AttendanceReadiness({ policy, credentials, deviceStatus, employee }: DeviceStatusProps) {
   if (DATA_SOURCE !== 'api') return null
-  if (credentials.error) return <p className="readiness" role="alert">
+  const resolved = resolveDeviceRegistration(employee, policy, credentials, deviceStatus)
+  if (!resolved && credentials.error) return <p className="readiness" role="alert">
     Attendance device status could not be checked. Try again before recording attendance.
   </p>
-  if (credentials.data === undefined) return <p className="readiness" role="status">Checking attendance readiness…</p>
-  if (!policy) return <p className="readiness" role="status">Checking your workplace attendance requirements…</p>
-  const ready = canRecordAttendance(employee, policy, credentials)
-  const approved = ready && (employee.approvedAttendanceDeviceId ?? usableCredential(credentials.data, policy)?.id)
-  if (approved) return <p className="readiness ready" role="status">
-    <Check size={16} aria-hidden="true" /> Attendance Ready · Device ID <code>{approved}</code>
-  </p>
-  if (ready && policy === 'optional') return <p className="readiness ready" role="status">
-    <Check size={16} aria-hidden="true" /> Attendance Ready · Device Verification is optional
-  </p>
-  if (employee.attendanceRegistrationState === 'pending_approval' ||
-    (!employee.attendanceRegistrationState && credentials.data.some((key) => key.status === 'pending'))) return <p className="readiness" role="status">
-    <RefreshCw size={16} aria-hidden="true" /> Device Verification pending employer approval.{' '}
-    <Link className="text-link" href={DEVICE_URL}>View status</Link>
-  </p>
-  return <p className="readiness" role="alert">
-    Your employer needs to complete attendance device registration. Ask them to verify your identity and issue a registration code.{' '}
-    <Link className="text-link" href={DEVICE_URL}>Open device setup</Link>
-  </p>
+  if (!resolved && credentials.data === undefined) return <p className="readiness" role="status">Checking attendance readiness…</p>
+  if (!policy && !resolved) return <p className="readiness" role="status">Checking your workplace attendance requirements…</p>
+
+  if (resolved?.status === 'registered' && resolved.canClockInWithDevice) {
+    return <p className="readiness ready" role="status">
+      <Check size={16} aria-hidden="true" /> {DEVICE_STATUS_LABEL.registered}
+    </p>
+  }
+  if (resolved && !resolved.deviceRequired && resolved.canClockInWithDevice) {
+    return <p className="readiness ready" role="status">
+      <Check size={16} aria-hidden="true" /> Device verification is optional
+    </p>
+  }
+  if (resolved?.status === 'pending') {
+    return (
+      <section className="readiness readiness-stack" role="status">
+        <strong>{DEVICE_STATUS_LABEL.pending}</strong>
+        <p>
+          {resolved.detail === 'pending_approval'
+            ? 'Your registration is awaiting employer approval.'
+            : 'Ask your employer for your code and open device setup to finish verification.'}
+        </p>
+        <Link className="btn outline readiness-action" href={DEVICE_URL}>
+          Open device setup
+        </Link>
+      </section>
+    )
+  }
+  return (
+    <section className="readiness readiness-stack" role="alert">
+      <strong>Attendance device registration required</strong>
+      {resolved?.status === 'revoked' && <p className="caption">{DEVICE_STATUS_LABEL.revoked}</p>}
+      <p>Ask your employer to verify your identity and issue a registration code.</p>
+      <Link className="btn primary readiness-action" href={DEVICE_URL}>
+        Open device setup
+      </Link>
+    </section>
+  )
 }

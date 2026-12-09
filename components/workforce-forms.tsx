@@ -39,16 +39,24 @@ export function EmployeeForm({
   const createdEmployee = useRef<Employee | null>(null)
   const [savedEmployee, setSavedEmployee] = useState<Employee | null>(null)
   if (savedEmployee) return <div className="form">
-    <p role="status"><strong>{savedEmployee.fullName} has been saved.</strong> You can issue an attendance registration code now or finish this later from the employee record.</p>
-    <EmployerDeviceSection employeeId={savedEmployee.id} employeeName={savedEmployee.fullName} timezone={timezone}
-      replacementRequestedAt={savedEmployee.replacementRequestedAt} />
+    <p role="status">
+      <strong>{savedEmployee.fullName} has been saved.</strong>{' '}
+      Employee ID: <code>{savedEmployee.employeeCode}</code>.{' '}
+      {DATA_SOURCE === 'api'
+        ? 'You can issue an attendance registration code now or finish this later from the employee record.'
+        : 'You can finish setup or manage assignments from the employee record.'}
+    </p>
+    {DATA_SOURCE === 'api' && (
+      <EmployerDeviceSection employeeId={savedEmployee.id} employeeName={savedEmployee.fullName} timezone={timezone}
+        replacementRequestedAt={savedEmployee.replacementRequestedAt} />
+    )}
     <button type="button" className="btn outline" onClick={done}>Done</button>
   </div>
   return (
     <>
     <Form
       done={() => { if (!createdEmployee.current) done() }}
-      refresh={['employees', 'subscription', 'tenants', 'organisation', 'onboarding']}
+      refresh={['employees', 'subscription', 'tenants', 'organisation', 'onboarding', 'dashboard-summary', 'dashboard-analytics', 'reports', 'my-work', 'my-attendance']}
       button={e ? 'Save employee' : 'Create invitation'}
       fields={[
         {
@@ -58,13 +66,20 @@ export function EmployeeForm({
           value: e?.fullName,
           maxLength: 120,
         },
-        {
-          group: 'Identity and contact',
-          name: 'employeeCode',
-          label: 'Employee ID',
-          value: e?.employeeCode,
-          maxLength: 50,
-        },
+        ...(e
+          ? [
+              {
+                group: 'Identity and contact',
+                name: 'employeeCode',
+                label: 'Employee ID',
+                value: e.employeeCode,
+                maxLength: 50,
+                readOnly: true,
+                optional: true,
+                hint: 'Employee ID is generated automatically and preserved during editing.',
+              } satisfies FieldSpec,
+            ]
+          : []),
         {
           group: 'Identity and contact',
           name: 'email',
@@ -124,9 +139,6 @@ export function EmployeeForm({
         if (v.fullName.length < 2 || v.fullName.length > 120) {
           return 'Full name must be between 2 and 120 characters.'
         }
-        if (v.employeeCode.length < 1 || v.employeeCode.length > 50) {
-          return 'Employee ID must be between 1 and 50 characters.'
-        }
         if (v.position.length < 1 || v.position.length > 100) {
           return 'Position must be between 1 and 100 characters.'
         }
@@ -138,7 +150,7 @@ export function EmployeeForm({
         const input: EmployeeInput = {
           fullName: v.fullName,
           email: v.email,
-          employeeCode: v.employeeCode,
+          ...(e ? { employeeCode: e.employeeCode } : {}),
           phone: v.phone || undefined,
           position: v.position,
           workplaceId: v.workplaceId || null,
@@ -147,26 +159,14 @@ export function EmployeeForm({
         }
         if (e) return api.updateEmployee(slug, e.id, input)
         const created = await api.createEmployee(slug, input)
-        if (DATA_SOURCE === 'api') {
-          createdEmployee.current = created
-          setSavedEmployee(created)
-        }
+        createdEmployee.current = created
+        setSavedEmployee(created)
         return created
       }}
     />
-    {e && DATA_SOURCE === 'api' ? (
+    {e && DATA_SOURCE === 'api' && (
       <EmployerDeviceSection employeeId={e.id} employeeName={e.fullName} timezone={timezone}
         replacementRequestedAt={e.replacementRequestedAt} />
-    ) : (
-      <section className="device-section">
-        <h3>Attendance device</h3>
-        <p>
-          You can save this employee now and register their attendance device later. Verify their
-          identity in person and give them a backend-issued registration code; no IMEI, serial number
-          or made-up device ID is needed. Incomplete attendance setup stays visible on the employee
-          record and their dashboard.
-        </p>
-      </section>
     )}
     </>
   )
@@ -194,7 +194,7 @@ export function WorkplaceForm({ workplace: w, done }: { workplace?: Workplace; d
             />
           )
         }
-        refresh={['workplaces', 'my-work', 'organisation', 'onboarding']}
+        refresh={['workplaces', 'my-work', 'my-attendance', 'organisation', 'onboarding', 'dashboard-analytics', 'dashboard-summary']}
         button={w ? 'Save workplace' : 'Create workplace and codes'}
         fields={[
           {
@@ -369,7 +369,7 @@ export function ScheduleForm({ schedule: s, done }: { schedule?: Schedule; done:
     <Form
       fields={fields}
       done={done}
-      refresh={['schedules', 'my-work', 'organisation', 'onboarding']}
+      refresh={['schedules', 'my-work', 'my-attendance', 'organisation', 'onboarding', 'dashboard-analytics', 'dashboard-summary']}
       validate={(v) =>
         !WEEK_ORDER.some((d) => v[`day${d}`])
           ? 'Choose at least one working day.'

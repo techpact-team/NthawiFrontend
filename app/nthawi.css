@@ -1147,11 +1147,12 @@ details > p,
   align-items: flex-start;
   gap: 8px;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border-left: 3px solid var(--warning);
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--secondary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .readiness.ready {
   border-left-color: var(--success);
@@ -1159,10 +1160,24 @@ details > p,
 .readiness svg {
   flex: none;
 }
+.readiness-stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.readiness-stack > strong,
+.readiness-stack > p {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.readiness-action {
+  min-height: 44px;
+  white-space: normal;
+  text-align: center;
+}
 .home-device {
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  align-items: flex-start;
 }
 .detail-list {
   display: grid;
@@ -1460,7 +1475,8 @@ td:first-child {
   margin: 0 auto;
   min-height: 100dvh;
   border-inline: 1px solid var(--border);
-  padding-bottom: 85px;
+  padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  overflow-x: clip;
 }
 .employee-shell .btn,
 .employee-shell .field input,
@@ -1468,7 +1484,16 @@ td:first-child {
   min-height: 44px;
 }
 .employee-shell .workspace-content {
-  padding: 20px 16px;
+  padding: 16px;
+  min-width: 0;
+}
+.employee-shell .topbar {
+  padding: 0 12px;
+  gap: 8px;
+}
+.employee-shell .topbar .brand {
+  font-size: 20px;
+  min-width: 0;
 }
 .bottom-nav {
   position: fixed;
@@ -1780,4 +1805,77 @@ td:first-child {
 .recharts-default-legend {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* Phase 41: Mobile readiness button and dashboard analytics grids */
+@media (max-width: 480px) {
+  .readiness-action {
+    width: 100%;
+  }
+  .employee-shell .row {
+    gap: 8px;
+  }
+  .employee-shell .row > .btn {
+    max-width: 100%;
+  }
+}
+
+.analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.analytics-card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 16px;
+}
+.analytics-card h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.analytics-card-wide {
+  grid-column: 1 / -1;
+}
+.analytics-chart {
+  width: 100%;
+  min-width: 0;
+  height: 260px;
+  margin-top: 12px;
+}
+.analytics-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--subtle);
+}
+.analytics-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.analytics-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: none;
+}
+@media (max-width: 900px) {
+  .analytics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.danger-btn {
+  color: #b42318;
+  border-color: #f0b4ae;
+  background: #fff5f5;
+}
+.danger-btn:hover {
+  background: #fee4e2;
 }

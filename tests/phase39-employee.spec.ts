@@ -73,7 +73,7 @@ test('Home uses the organisation-local roster instead of the weekly summary or a
   const shift = page.getByRole('region', { name: 'Your shift' })
   await expect(shift).toContainText('8:00 AM – 5:00 PM')
   await expect(page.getByText('08:21', { exact: true })).toBeVisible()
-  await expect(page.getByText('Attendance device approved.')).toBeVisible()
+  await expect(page.getByText('Device registered.')).toBeVisible()
   await expect(page.getByRole('main')).not.toContainText(/Attendance ID|Device ID|NTW-TEST|10000000-0000/)
   await expect(page.getByRole('link', { name: 'Register device' })).toHaveCount(0)
   await captureEvidence(page, 'employee-approved')
@@ -147,9 +147,10 @@ test('home registration follows employer authorisation and shows pending and rev
   })
   await page.setViewportSize({ width: 390, height: 850 })
   await page.goto('/employee/home')
-  await expect(page.getByText('Ask your employer for a registration code.')).toBeVisible()
+  await expect(page.getByText('Registration required.')).toBeVisible()
+  await expect(page.getByText('Ask your employer to verify your identity and issue a registration code.')).toBeVisible()
   await captureEvidence(page, 'employee-unregistered')
-  await page.getByRole('link', { name: 'Register device' }).click()
+  await page.getByRole('link', { name: 'Open device setup' }).click()
   await expect(page).toHaveURL(/\/employee\/device-setup$/)
   await expect(page.getByText(/Ask your employer to verify your identity/)).toBeVisible()
   await expect(page.getByLabel('One-time registration code')).toHaveCount(0)
@@ -160,14 +161,15 @@ test('home registration follows employer authorisation and shows pending and rev
 
   state = 'pending_approval'
   await page.goto('/employee/home')
-  await expect(page.getByText('Device registration is awaiting employer approval.')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Register device' })).toHaveCount(0)
+  await expect(page.getByText('Registration pending. Awaiting employer approval.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open device setup' })).toHaveCount(0)
 
   state = 'revoked'
   await page.reload()
+  await expect(page.getByText('Device registration revoked.')).toBeVisible()
   await expect(page.getByText('Ask your employer to authorise a replacement device.')).toBeVisible()
   await page.getByRole('link', { name: 'Manage device' }).click()
-  await expect(page.getByText('Your previous device was revoked.')).toBeVisible()
+  await expect(page.getByText('Device registration revoked.', { exact: true }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Request a replacement' })).toBeVisible()
   expect(historyRequests).toBe(0)
 })
@@ -235,7 +237,7 @@ for (const [status, code, message] of [
         ? { ...shiftContext(), employee: { id: 'emp-1', ...readiness('pending_registration') } } : [] })
     })
     await page.goto('/employee/home')
-    await page.getByRole('link', { name: 'Register device' }).click()
+    await page.getByRole('link', { name: 'Open device setup' }).click()
     const input = page.getByLabel('One-time registration code')
     await input.fill('A'.repeat(22))
     await input.press('Enter')
@@ -277,10 +279,58 @@ test('a rejected WebAuthn verification explains how to restart supervised setup'
       ? { ...shiftContext(), employee: { id: 'emp-1', ...readiness('pending_registration') } } : [] })
   })
   await page.goto('/employee/home')
-  await page.getByRole('link', { name: 'Register device' }).click()
+  await page.getByRole('link', { name: 'Open device setup' }).click()
   await page.getByLabel('One-time registration code').fill('A'.repeat(22))
   await page.getByRole('button', { name: 'Verify attendance device' }).click()
   await expect(page.getByRole('alert').filter({ hasText: /fresh code.*attendance phone/ })).toBeVisible()
-  await expect(page.getByText('Device Verification pending')).toHaveCount(0)
+  await expect(page.getByText('Registration pending', { exact: true })).toHaveCount(0)
   expect(completion).toBe(1)
+})
+
+test('device setup displays all 4 backend deviceRegistration statuses without exposing raw device IDs', async ({ page }) => {
+  let status: 'registered' | 'required' | 'pending' | 'revoked' = 'required'
+  await employeeApi(page, (route, path) => {
+    if (path === `${org}/attendance/security/status`) {
+      return route.fulfill({
+        json: {
+          status,
+          detail:
+            status === 'registered'
+              ? 'registered_and_approved'
+              : status === 'pending'
+                ? 'pending_approval'
+                : status === 'revoked'
+                  ? 'revoked'
+                  : 'not_registered',
+          policy: 'required',
+          deviceRequired: true,
+          canClockInWithDevice: status === 'registered',
+          approvedDeviceReference: status === 'registered' ? reference : null,
+          revocationReason: status === 'revoked' ? 'lost' : null,
+        },
+      })
+    }
+    if (path === directoryPath) {
+      return route.fulfill({
+        json: status === 'registered' ? [credential('approved')] : status === 'pending' ? [credential('pending')] : status === 'revoked' ? [credential('revoked')] : [],
+      })
+    }
+    if (path === todayPath) {
+      return route.fulfill({ json: shiftContext() })
+    }
+    return route.fulfill({ json: [] })
+  })
+
+  for (const [nextStatus, expectedText] of [
+    ['required', 'Registration required.'],
+    ['pending', 'Registration pending.'],
+    ['revoked', 'Device registration revoked.'],
+    ['registered', 'Device registered.'],
+  ] as const) {
+    status = nextStatus
+    await page.goto('/employee/device-setup')
+    await expect(page.getByText(expectedText, { exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('main')).not.toContainText(reviewId)
+    await expect(page.getByRole('main')).not.toContainText(reference)
+  }
 })

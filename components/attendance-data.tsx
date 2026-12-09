@@ -11,6 +11,7 @@ import {
   useAttendanceAttempts,
   useAttendanceRecords,
   useCorrections,
+  useDashboardAnalytics,
   useDashboardSummary,
   useEmployees,
   useLiveAttendance,
@@ -56,7 +57,13 @@ import {
   type Cell,
 } from './work-ui'
 
+import type { TrendGranularity } from './dashboard-analytics'
+
 const Trend = dynamic(() => import('./trend'), { ssr: false })
+const DashboardAnalyticsPanel = dynamic(
+  () => import('./dashboard-analytics').then((mod) => mod.DashboardAnalyticsView),
+  { ssr: false },
+)
 const options = (items: string[]): [string, string][] => items.map((v) => [v, human(v)])
 
 function serverPresence(record: AttendanceRecord): Presence {
@@ -478,6 +485,7 @@ function LiveAttendanceView({ page }: { page: string }) {
   const [status, setStatus] = useState('')
   const [verify, setVerify] = useState('')
   const [emp, setEmp] = useState('')
+  const [granularity, setGranularity] = useState<TrendGranularity>('daily')
   const [reportKind, setReportKind] = useState<'attendance' | 'punctuality' | 'working-hours'>(
     'attendance',
   )
@@ -493,7 +501,7 @@ function LiveAttendanceView({ page }: { page: string }) {
           from,
           to,
           ...(wp ? { workplaceId: wp } : {}),
-          ...(emp && !dashboard ? { employeeId: emp } : {}),
+          ...(emp ? { employeeId: emp } : {}),
         }
       : null
   const todayRange = today
@@ -501,7 +509,7 @@ function LiveAttendanceView({ page }: { page: string }) {
         from: today,
         to: today,
         ...(wp ? { workplaceId: wp } : {}),
-        ...(emp && !dashboard ? { employeeId: emp } : {}),
+        ...(emp ? { employeeId: emp } : {}),
       }
     : null
 
@@ -514,10 +522,15 @@ function LiveAttendanceView({ page }: { page: string }) {
     recordsPage ? activeRange : null,
   )
   const timesheetsQuery = useTimesheets(slug, timesheets ? activeRange : null)
+  const analyticsQuery = useDashboardAnalytics(
+    slug,
+    dashboard ? activeRange : null,
+    true,
+  )
   const summaryQuery = useDashboardSummary(
     slug,
-    dashboard || live ? todayRange : report ? activeRange : null,
-    dashboard || live,
+    live ? todayRange : report ? activeRange : null,
+    live,
   )
   const trendsQuery = useReportTrends(
     slug,
@@ -529,7 +542,7 @@ function LiveAttendanceView({ page }: { page: string }) {
     orgQuery,
     employeesQuery,
     workplacesQuery,
-    ...(dashboard ? [liveRecordsQuery, summaryQuery, trendsQuery] : []),
+    ...(dashboard ? [liveRecordsQuery] : []),
     ...(live ? [liveRecordsQuery, summaryQuery] : []),
     ...(recordsPage ? [historicalRecordsQuery] : []),
     ...(timesheets ? [timesheetsQuery] : []),
@@ -565,6 +578,13 @@ function LiveAttendanceView({ page }: { page: string }) {
 
   const summary = summaryQuery.data
   const trends = trendsQuery.data ?? []
+  const analyticsData =
+    analyticsQuery.data &&
+    typeof analyticsQuery.data === 'object' &&
+    'workforce' in analyticsQuery.data &&
+    'attendance' in analyticsQuery.data
+      ? analyticsQuery.data
+      : undefined
 
   async function triggerCsvExport() {
     if (!activeRange && !todayRange) return
@@ -613,7 +633,7 @@ function LiveAttendanceView({ page }: { page: string }) {
           </Link>
         </p>
       )}
-      <div className="filters">
+      <div className="filters" role="group" aria-label={dashboard ? 'Dashboard filters' : 'Filters'}>
         <Filter
           label="Workplace"
           value={wp}
@@ -621,10 +641,31 @@ function LiveAttendanceView({ page }: { page: string }) {
           all="All workplaces"
           options={workplaces.map((w) => [w.id, w.name])}
         />
-        {!live && !dashboard && <Range from={from} to={to} today={today} setRange={setRange} />}
+        {dashboard && (
+          <Filter
+            label="Employee"
+            all="All employees"
+            options={employees.map((e) => [e.id, e.fullName])}
+            value={emp}
+            set={setEmp}
+          />
+        )}
+        {!live && <Range from={from} to={to} today={today} setRange={setRange} />}
       </div>
-      {(dashboard || live || report) && summary && (
-        <AttendanceSummaryMetrics summary={summary} hideEmpty={owner && dashboard} />
+      {dashboard && (
+        <Panel title="Workforce and attendance analytics">
+          <DashboardAnalyticsPanel
+            analytics={analyticsData}
+            loading={analyticsQuery.isLoading}
+            error={analyticsQuery.error}
+            onRetry={() => void analyticsQuery.mutate()}
+            granularity={granularity}
+            onGranularityChange={setGranularity}
+          />
+        </Panel>
+      )}
+      {(live || report) && summary && (
+        <AttendanceSummaryMetrics summary={summary} hideEmpty={false} />
       )}
 
       {!report && (
@@ -677,9 +718,8 @@ function LiveAttendanceView({ page }: { page: string }) {
       {dashboard && <FollowUp rows={rows} wp={wp} from={today} tz={tz} />}
 
       {(dashboard || report) && (
-        <Panel title={report ? 'Report builder' : 'Attendance over the selected period'}>
+        <Panel title={report ? 'Report builder' : 'Daily breakdown by workplace'}>
           <div className="filters" role="group" aria-label="Analysis period">
-            {dashboard && <Range from={from} to={to} today={today} setRange={setRange} />}
             {report && (
               <>
                 <Filter
@@ -712,7 +752,7 @@ function LiveAttendanceView({ page }: { page: string }) {
             <Empty>No attendance data for this period.</Empty>
           ) : (
             <>
-              <Trend trendRows={trends} compact={employees.length <= 3} />
+              {report && <Trend trendRows={trends} compact={employees.length <= 3} />}
               <ServerTrendsTable trends={trends} workplaces={workplaces} />
             </>
           )}
@@ -813,7 +853,18 @@ function SampleAttendanceView({ page }: { page: string }) {
     [status, setStatus] = useState(''),
     [verify, setVerify] = useState(''),
     [emp, setEmp] = useState(''),
-    [mode, setMode] = useState('daily')
+    [mode, setMode] = useState('daily'),
+    [granularity, setGranularity] = useState<TrendGranularity>('daily')
+  const sampleAnalyticsRange =
+    dashboard && book.today && isValidRange(book.from, book.to)
+      ? {
+          from: book.from,
+          to: book.to,
+          ...(wp ? { workplaceId: wp } : {}),
+          ...(emp ? { employeeId: emp } : {}),
+        }
+      : null
+  const sampleAnalytics = useDashboardAnalytics(slug, sampleAnalyticsRange, true)
   const queries = dashboard ? [...book.queries, todayRecords] : book.queries
   if (waiting(...queries)) return <Wait queries={queries} />
   const { rows, today, tz, org } = book
@@ -878,7 +929,7 @@ function SampleAttendanceView({ page }: { page: string }) {
           </Link>
         </p>
       )}
-      <div className="filters">
+      <div className="filters" role="group" aria-label={dashboard ? 'Dashboard filters' : 'Filters'}>
         <Filter
           label="Workplace"
           value={wp}
@@ -886,9 +937,30 @@ function SampleAttendanceView({ page }: { page: string }) {
           all="All workplaces"
           options={book.workplaces.data!.map((w) => [w.id, w.name])}
         />
-        {!live && !dashboard && <Range {...book} />}
+        {dashboard && (
+          <Filter
+            label="Employee"
+            all="All employees"
+            options={book.employees.data!.map((e) => [e.id, e.fullName])}
+            value={emp}
+            set={setEmp}
+          />
+        )}
+        {!live && <Range {...book} />}
       </div>
-      {(dashboard || live) && (
+      {dashboard && (
+        <Panel title="Workforce and attendance analytics">
+          <DashboardAnalyticsPanel
+            analytics={sampleAnalytics.data}
+            loading={sampleAnalytics.isLoading}
+            error={sampleAnalytics.error}
+            onRetry={() => void sampleAnalytics.mutate()}
+            granularity={granularity}
+            onGranularityChange={setGranularity}
+          />
+        </Panel>
+      )}
+      {live && (
         <>
           <Metrics
             items={[
@@ -981,11 +1053,6 @@ function SampleAttendanceView({ page }: { page: string }) {
       {dashboard && <FollowUp rows={day} wp={wp} from={today} tz={tz} />}
       {(dashboard || report) && (
         <Panel title="Attendance over the selected period">
-          {dashboard && (
-            <div className="filters" role="group" aria-label="Analysis period">
-              <Range {...book} />
-            </div>
-          )}
           {!scoped.length ? (
             <Empty>No attendance data for this period.</Empty>
           ) : (

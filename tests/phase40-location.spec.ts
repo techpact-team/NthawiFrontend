@@ -167,3 +167,27 @@ test('navigating away during concurrent acquisition stops the watcher before any
   await expect(page.getByRole('link', { name: 'Clock in', exact: true })).toBeVisible()
   expect(await page.evaluate(() => window.phase40Location.active())).toBe(0)
 })
+
+test('location accuracy help shows concise actionable guidance only on error without expandable details', async ({ page }) => {
+  await clockWithProbe(page)
+  await expect(page.getByText('Help with location accuracy')).toHaveCount(0)
+  await page.evaluate(() => window.phase40Location.emit(12, -13.98312, 33.77418))
+  await expect(page.getByRole('status')).toContainText('Location verified.')
+  await expect(page.getByText('Enable location permissions.')).toHaveCount(0)
+
+  // Install the denial mock before the application starts location acquisition.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        watchPosition(_ok: PositionCallback, err: PositionErrorCallback) {
+          queueMicrotask(() => err({ code: 1 } as GeolocationPositionError))
+          return 1
+        },
+        clearWatch() {},
+      },
+    })
+  })
+  await page.reload()
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Enable location permissions.')
+})

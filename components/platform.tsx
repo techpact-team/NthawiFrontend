@@ -5,8 +5,13 @@ import { formatDateTime } from '@/lib/time'
 import { useShell } from './shell'
 import {
   useAllPayments,
+  usePlatformAdminInvitations,
+  usePlatformAdmins,
+  usePlatformAuditLogs,
   usePlatformHealth,
+  usePlatformMailStatus,
   usePlans,
+  useSession,
   useSupportAccess,
   useSupportTickets,
   useTenants,
@@ -14,6 +19,7 @@ import {
 import { type PlanId, type TenantStatus, type TicketStatus } from '@/lib/domain/types'
 import { Payments } from './workspace-admin'
 import {
+  Action,
   badge,
   Empty,
   Form,
@@ -150,13 +156,245 @@ function Support() {
   )
 }
 
+function formatAuditMetadata(metadata: Record<string, unknown> | null) {
+  if (!metadata) return '—'
+  const entries = Object.entries(metadata)
+    .filter(([, value]) => value !== null && value !== undefined && value !== '')
+    .map(([key, value]) => `${key}: ${typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : JSON.stringify(value)}`)
+  return entries.length ? entries.join(' · ') : '—'
+}
+
+function PlatformAdministrators() {
+  const admins = usePlatformAdmins()
+  const invitations = usePlatformAdminInvitations()
+  const auditLogs = usePlatformAuditLogs()
+  const mail = usePlatformMailStatus()
+  const session = useSession()
+  const { search } = useShell()
+
+  if (waiting(admins, invitations, auditLogs, mail)) {
+    return <Wait queries={[admins, invitations, auditLogs, mail]} />
+  }
+
+  const term = search.trim().toLowerCase()
+  const adminRows = admins.data!.filter(
+    (a) =>
+      !term ||
+      a.fullName.toLowerCase().includes(term) ||
+      a.email.toLowerCase().includes(term) ||
+      a.status.toLowerCase().includes(term),
+  )
+  const invitationRows = invitations.data!.filter(
+    (inv) =>
+      !term ||
+      inv.fullName.toLowerCase().includes(term) ||
+      inv.email.toLowerCase().includes(term) ||
+      inv.status.toLowerCase().includes(term),
+  )
+  const mailStatus = mail.data!
+  const mailFailureCount =
+    mailStatus.temporaryFailure + mailStatus.permanentFailure + mailStatus.exhausted
+  const currentUserId = session.data?.user?.id
+  const currentEmail = session.data?.user?.email?.toLowerCase()
+
+  return (
+    <>
+      <Heading
+        title="Super administrators"
+        note="Manage platform operators, invitation-only onboarding, mandatory TOTP security, and mail acceptance visibility."
+      >
+        <Modal label="Invite administrator">
+          {(done) => (
+            <Form
+              fields={[
+                { name: 'fullName', label: 'Full name', autoComplete: 'name' },
+                { name: 'email', label: 'Work email', type: 'email', autoComplete: 'email' },
+              ]}
+              submit={(api, v) =>
+                api.invitePlatformAdmin({
+                  fullName: v.fullName.trim(),
+                  email: v.email.trim(),
+                })
+              }
+              done={done}
+              refresh={['platform-admin-invitations', 'platform-audit-logs', 'platform-mail-status']}
+              button="Create invitation"
+              success="Administrator invitation queued for dispatch. Provider acceptance does not confirm inbox delivery."
+            />
+          )}
+        </Modal>
+      </Heading>
+
+      <div className="notice" role="status">
+        <strong>Private Super Admin directory</strong>
+        <p>
+          Public administrator registration is disabled. New operators can only be enrolled via a
+          signed invitation with verified email and mandatory authenticator app setup (TOTP).
+        </p>
+      </div>
+
+      <Metrics
+        items={[
+          ['Administrators', admins.data!.length],
+          ['Active', admins.data!.filter((a) => a.status === 'ACTIVE').length],
+          ['Pending invitations', invitations.data!.filter((i) => i.status === 'pending').length],
+          ['Mail alerts', mailFailureCount],
+        ]}
+      />
+
+      <Panel title="Administrator accounts">
+        <Grid
+          headers={['Name', 'Email', 'Status', 'MFA', 'Last sign-in (UTC)', 'Actions']}
+          rows={adminRows.map((a) => {
+            const isSelf =
+              (currentUserId && a.userId === currentUserId) ||
+              (currentEmail && a.email.toLowerCase() === currentEmail)
+            return [
+              isSelf ? `${a.fullName} (you)` : a.fullName,
+              a.email,
+              badge(a.status.toLowerCase()),
+              a.mfaEnrolled ? 'TOTP enrolled' : 'Enrolment required',
+              a.lastLoginAt ? formatDateTime(a.lastLoginAt, 'UTC') : 'Never',
+              {
+                text: 'Actions',
+                view: (
+                  <div className="row wrap">
+                    {!isSelf && a.status === 'ACTIVE' && (
+                      <Action
+                        label="Suspend"
+                        confirm={`Suspend ${a.fullName}? They will not be able to sign in until reactivated.`}
+                        submit={(api) => api.updatePlatformAdminStatus(a.id, 'SUSPENDED')}
+                        refresh={['platform-admins', 'platform-audit-logs']}
+                        success={`${a.fullName} suspended.`}
+                      />
+                    )}
+                    {!isSelf && a.status === 'SUSPENDED' && (
+                      <Action
+                        label="Activate"
+                        confirm={`Reactivate Super Admin access for ${a.fullName}?`}
+                        submit={(api) => api.updatePlatformAdminStatus(a.id, 'ACTIVE')}
+                        refresh={['platform-admins', 'platform-audit-logs']}
+                        success={`${a.fullName} activated.`}
+                      />
+                    )}
+                    {!isSelf && (a.status === 'ACTIVE' || a.status === 'SUSPENDED') && (
+                      <Action
+                        label="Revoke access"
+                        confirm={`Revoke Super Admin access for ${a.fullName}? At least one active MFA-enrolled administrator must remain.`}
+                        submit={(api) => api.updatePlatformAdminStatus(a.id, 'REVOKED')}
+                        refresh={['platform-admins', 'platform-audit-logs']}
+                        success={`Administrator access revoked for ${a.fullName}.`}
+                      />
+                    )}
+                    {a.status !== 'REVOKED' && (
+                      <Action
+                        label="Revoke sessions"
+                        confirm={`End all active Super Admin sessions for ${a.fullName}?`}
+                        submit={(api) => api.revokePlatformAdminSessions(a.id)}
+                        refresh={['platform-audit-logs']}
+                        success={`All active sessions revoked for ${a.fullName}.`}
+                      />
+                    )}
+                  </div>
+                ),
+              },
+            ]
+          })}
+          empty="No matching Super Administrators."
+        />
+      </Panel>
+
+      <Panel title="Administrator invitations">
+        <Grid
+          headers={['Name', 'Email', 'Kind', 'Status', 'Expires (UTC)', 'Actions']}
+          rows={invitationRows.map((inv) => [
+            inv.fullName,
+            inv.email,
+            human(inv.kind),
+            badge(inv.status),
+            formatDateTime(inv.expiresAt, 'UTC'),
+            {
+              text: inv.status,
+              view: (
+                <div className="row wrap">
+                  {(inv.status === 'pending' || inv.status === 'expired') && (
+                    <Action
+                      label="Resend"
+                      submit={(api) => api.resendPlatformAdminInvitation(inv.id)}
+                      refresh={[
+                        'platform-admin-invitations',
+                        'platform-audit-logs',
+                        'platform-mail-status',
+                      ]}
+                      success={`Invitation re-queued for ${inv.email}. Provider acceptance does not confirm inbox arrival.`}
+                    />
+                  )}
+                  {inv.status === 'pending' && (
+                    <Action
+                      label="Revoke"
+                      confirm={`Revoke the pending Super Admin invitation for ${inv.email}?`}
+                      submit={(api) => api.revokePlatformAdminInvitation(inv.id)}
+                      refresh={['platform-admin-invitations', 'platform-audit-logs']}
+                      success={`Invitation revoked for ${inv.email}.`}
+                    />
+                  )}
+                </div>
+              ),
+            },
+          ])}
+          empty="No administrator invitations recorded."
+        />
+      </Panel>
+
+      <Panel title="Mail dispatch status">
+        <p className="caption">
+          {mailStatus.providerAcceptanceOnly || !mailStatus.confirmedDeliverySupported
+            ? 'SMTP and provider responses reflect handoff acceptance only and do not confirm inbox receipt.'
+            : 'Mail queue and recent dispatch state.'}
+        </p>
+        <Metrics
+          items={[
+            ['Queued', mailStatus.queued],
+            ['Sending', mailStatus.sending],
+            ['Accepted by provider', mailStatus.accepted],
+            ['Temporary failures', mailStatus.temporaryFailure],
+            ['Permanent failures', mailStatus.permanentFailure],
+            ['Exhausted', mailStatus.exhausted],
+          ]}
+        />
+        {mailStatus.recentFailures.length > 0 && (
+          <Grid
+            headers={['Mail kind', 'Status', 'Attempts', 'Last attempt (UTC)', 'Reason']}
+            rows={mailStatus.recentFailures.map((job) => [
+              human(job.kind.toLowerCase()),
+              badge(job.status),
+              job.attempts,
+              job.lastAttemptAt ? formatDateTime(job.lastAttemptAt, 'UTC') : '—',
+              job.reason || '—',
+            ])}
+          />
+        )}
+      </Panel>
+
+      <Panel title="Authentication and admin audit log">
+        <Grid
+          headers={['Time (UTC)', 'Action', 'Details']}
+          rows={auditLogs.data!.map((entry) => [
+            formatDateTime(entry.createdAt, 'UTC'),
+            human(entry.action.toLowerCase()),
+            formatAuditMetadata(entry.metadata),
+          ])}
+          empty="No platform authentication events recorded yet."
+        />
+      </Panel>
+    </>
+  )
+}
+
 export function Platform({ page }: { page: string }) {
   const liveMode = DATA_SOURCE === 'api'
-  const tenants = useTenants(),
-    plans = usePlans(),
-    pay = useAllPayments(),
-    tickets = useSupportTickets(!liveMode)
   const { search } = useShell()
+  if (page === 'administrators') return <PlatformAdministrators />
   if (page === 'support')
     return (
       <>
@@ -174,12 +412,29 @@ export function Platform({ page }: { page: string }) {
         <Health />
         <Panel title="Access policy">
           <p>
-            Platform operators manage customer accounts and billing within the live access
-            directory. Confidential employee attendance records remain inside each organisation.
+            Platform operators manage customer accounts, Super Admin access, and billing within the
+            isolated administrative workspace. Confidential employee attendance records remain inside
+            each organisation.
           </p>
         </Panel>
       </>
     )
+  return <PlatformDirectoryAndOverview page={page} liveMode={liveMode} search={search} />
+}
+
+function PlatformDirectoryAndOverview({
+  page,
+  liveMode,
+  search,
+}: {
+  page: string
+  liveMode: boolean
+  search: string
+}) {
+  const tenants = useTenants(),
+    plans = usePlans(),
+    pay = useAllPayments(),
+    tickets = useSupportTickets(!liveMode)
   const queries = liveMode ? [tenants, plans, pay] : [tenants, plans, pay, tickets]
   if (waiting(...queries)) return <Wait queries={queries} />
   const all = tenants.data!

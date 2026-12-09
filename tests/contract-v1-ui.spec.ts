@@ -1138,3 +1138,240 @@ test('slow mobile QR decode with delayed GPS and reacquisition after stale_locat
   expect(requestIds[1]).not.toBe(requestIds[0])
   expect(assertionRequests).toEqual(attemptBodies)
 })
+
+test('Phase 41 authentication 202 acceptance copy, clock-in eligibility states, and correction idempotency', async ({ page }) => {
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname.replace('/api/v1', '')
+    if (path === '/auth/register' && req.method() === 'POST') {
+      return route.fulfill(json(202, { accepted: true }))
+    }
+    if (path === '/auth/forgot-password' && req.method() === 'POST') {
+      return route.fulfill(json(202, { accepted: true }))
+    }
+    return route.fulfill(json(401, { success: false, error: { code: 'UNAUTHENTICATED', message: 'Sign in' } }))
+  })
+
+  await page.goto('/register')
+  await page.getByLabel('Your full name').fill('Test Owner')
+  await page.getByLabel('Email address').fill('owner@example.test')
+  await page.getByLabel('New password').fill('ValidPassword!123')
+  await page.getByRole('button', { name: 'Create organisation' }).click()
+  await expect(page.getByText(/Acceptance of this request does not confirm inbox delivery/i)).toBeVisible()
+  await expect(page.getByText('Check your inbox')).toHaveCount(0)
+
+  await page.goto('/forgot-password')
+  await page.getByLabel('Email address').fill('owner@example.test')
+  await page.getByRole('button', { name: 'Send recovery link' }).click()
+  await expect(page.getByText(/Acceptance of this request does not confirm inbox delivery/i)).toBeVisible()
+
+  let eligibility: Record<string, unknown> = {
+    eligible: false,
+    action: null,
+    code: 'clock_in_window_not_open',
+    message: 'Window opens at 06:30.',
+    windowOpensAt: '2026-12-09T04:30:00Z',
+    windowClosesAt: '2026-12-09T15:00:00Z',
+  }
+  const seenKeys: string[] = []
+  let failCorrection = true
+  let corrections: Record<string, unknown>[] = []
+
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname.replace('/api/v1', '')
+    if (path === '/auth/me') {
+      return route.fulfill(json(200, {
+        user: { id: 'usr-1', fullName: 'Thandi Phiri', email: 'thandi@test.mw', phone: null },
+        platformAdmin: false,
+        memberships: [{ organisationId: 'org-1', organisationSlug: 'chitsime', organisationName: 'Chitsime', role: 'employee', employeeId: 'emp-1', workplaceIds: ['wp-1'] }],
+      }))
+    }
+    if (path === '/organisations/chitsime/attendance/me/today') {
+      return route.fulfill(json(200, {
+        date: '2026-12-09',
+        organisation: { id: 'org-1', slug: 'chitsime', name: 'Chitsime', timezone: 'Africa/Blantyre', pinLength: 5, allowPinEntry: true, attendanceSecurity: 'optional' },
+        employee: { id: 'emp-1', organisationId: 'org-1', membershipId: 'mem-1', employeeCode: 'EMP-0001', fullName: 'Thandi Phiri', email: 'thandi@test.mw', position: 'Clerk', role: 'employee', status: 'active', createdAt: '2026-11-01T08:00:00Z', workplaceId: 'wp-1', scheduleId: 'sch-1', supervisedWorkplaceIds: [] },
+        workplace: { id: 'wp-1', name: 'Area 3 Shop', address: 'Area 3', latitude: -13.98, longitude: 33.77, radiusMeters: 100, geofenceEnabled: true, timezone: 'Africa/Blantyre' },
+        schedule: { id: 'sch-1', name: 'Day Shift', days: [0, 1, 2, 3, 4, 5, 6], startTime: '08:00', endTime: '17:00', graceMinutes: 10, breakMinutes: 60, flexible: false },
+        scheduleDay: { dayOfWeek: 3, isRestDay: false, startTime: '08:00', endTime: '17:00', endsNextDay: false, breakMinutes: 60 },
+        records: [],
+        openSession: null,
+        clockInEligibility: eligibility,
+      }))
+    }
+    if (path === '/organisations/chitsime/attendance/me/history') return route.fulfill(json(200, []))
+    if (path === '/organisations/chitsime/corrections/me') return route.fulfill(json(200, corrections))
+    if (path === '/organisations/chitsime/corrections' && req.method() === 'POST') {
+      const key = req.headers()['idempotency-key']
+      const body = req.postDataJSON() as Record<string, unknown>
+      expect(key).toBeTruthy()
+      expect(body.clientRequestId).toBe(key)
+      seenKeys.push(key)
+      if (failCorrection) {
+        failCorrection = false
+        return route.fulfill(json(503, { success: false, error: { code: 'UNAVAILABLE', message: 'Temporary outage' } }))
+      }
+      const created = {
+        id: 'cor-p41',
+        organisationId: 'org-1',
+        employeeId: 'emp-1',
+        workplaceId: 'wp-1',
+        date: body.date,
+        type: body.type,
+        proposedCheckIn: body.proposedCheckIn ?? null,
+        proposedCheckOut: body.proposedCheckOut ?? null,
+        reason: body.reason,
+        supportingInfo: body.supportingInfo ?? null,
+        status: 'pending',
+        submittedAt: '2026-12-09T09:00:00Z',
+        originalCheckInAt: null,
+        originalCheckOutAt: null,
+        history: [{ at: '2026-12-09T09:00:00Z', actorName: 'Thandi Phiri', action: 'submitted' }],
+      }
+      corrections = [created]
+      return route.fulfill(json(201, created))
+    }
+    return route.fulfill(json(200, []))
+  })
+
+  await page.goto('/employee/clock')
+  await expect(page.getByText('Clock-in window not open yet')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enter PIN' })).toHaveCount(0)
+
+  eligibility = {
+    eligible: false,
+    action: null,
+    code: 'missing_schedule_assignment',
+    message: null,
+    windowOpensAt: null,
+    windowClosesAt: null,
+  }
+  await page.reload()
+  await expect(page.getByText('No work schedule assigned')).toBeVisible()
+
+  await page.goto('/employee/history?action=correction')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Date').fill('2026-12-08')
+  await dialog.getByLabel('Reason').fill('Forgot to clock out cleanly')
+  await dialog.getByRole('button', { name: 'Submit correction' }).click()
+  await expect(dialog.getByRole('alert')).toHaveCount(1)
+  await expect(dialog.getByLabel('Reason')).toHaveValue('Forgot to clock out cleanly')
+  await dialog.getByRole('button', { name: 'Submit correction' }).click()
+  await expect.poll(() => seenKeys.length).toBe(2)
+  expect(seenKeys[1]).toBe(seenKeys[0])
+  await expect(dialog).not.toBeVisible()
+  await expect(page.getByText('Forgot to clock out cleanly').first()).toBeVisible()
+})
+
+test('Phase 41 owner dashboard analytics renders KPIs, 6 charts, filters, empty/error states, and employee removal lifecycle', async ({ page }) => {
+  let failAnalytics = true
+  let analyticsQueries = 0
+  let employeeRemoved = false
+  let failDeleteWithConflict = true
+  const analyticsPayload = {
+    range: { from: '2026-12-03', to: '2026-12-09', timezone: 'Africa/Blantyre' },
+    workforce: {
+      total: 3,
+      active: 2,
+      invited: 1,
+      awaitingActivation: 0,
+      deactivated: 0,
+      byWorkplace: [{ workplaceId: 'wp-1', workplaceName: 'Area 3 Shop', total: 3, active: 2, invited: 1, awaitingActivation: 0, deactivated: 0 }],
+    },
+    attendance: {
+      expected: 4, checkedIn: 3, onTime: 2, late: 1, absent: 1, overdue: 0, notYet: 0,
+      working: 0, incomplete: 1, checkedOut: 2, grossDurationSeconds: 57600,
+      attendancePercent: 75, punctualityPercent: 66.7,
+      scheduledEmployees: 2, presentEmployees: 2, absentEmployees: 1, lateEmployees: 1,
+      missingClockOuts: 1, missingClockOutEmployees: 1,
+    },
+    trends: {
+      daily: [
+        { period: '2026-12-08', from: '2026-12-08', to: '2026-12-08', expected: 2, checkedIn: 2, onTime: 2, late: 0, absent: 0, overdue: 0, notYet: 0, working: 0, incomplete: 0, checkedOut: 2, grossDurationSeconds: 28800, attendancePercent: 100, punctualityPercent: 100, absentPercent: 0, latePercent: 0, completedHours: 8, averageCompletedHours: 8 },
+        { period: '2026-12-09', from: '2026-12-09', to: '2026-12-09', expected: 2, checkedIn: 1, onTime: 0, late: 1, absent: 1, overdue: 0, notYet: 0, working: 0, incomplete: 1, checkedOut: 0, grossDurationSeconds: 28800, attendancePercent: 50, punctualityPercent: 0, absentPercent: 50, latePercent: 100, completedHours: 8, averageCompletedHours: 8 },
+      ],
+      weekly: [{ period: '2026-12-07', from: '2026-12-07', to: '2026-12-09', expected: 4, checkedIn: 3, onTime: 2, late: 1, absent: 1, overdue: 0, notYet: 0, working: 0, incomplete: 1, checkedOut: 2, grossDurationSeconds: 57600, attendancePercent: 75, punctualityPercent: 66.7, absentPercent: 25, latePercent: 33.3, completedHours: 16, averageCompletedHours: 8 }],
+      monthly: [{ period: '2026-12', from: '2026-12-03', to: '2026-12-09', expected: 4, checkedIn: 3, onTime: 2, late: 1, absent: 1, overdue: 0, notYet: 0, working: 0, incomplete: 1, checkedOut: 2, grossDurationSeconds: 57600, attendancePercent: 75, punctualityPercent: 66.7, absentPercent: 25, latePercent: 33.3, completedHours: 16, averageCompletedHours: 8 }],
+    },
+    workingHours: {
+      completedSessions: 2, incompleteSessions: 1, openSessions: 0,
+      totalCompletedSeconds: 57600, totalCompletedHours: 16, averageCompletedSeconds: 28800, averageCompletedHours: 8,
+      byWorkplace: [{ workplaceId: 'wp-1', workplaceName: 'Area 3 Shop', completedSessions: 2, incompleteSessions: 1, openSessions: 0, totalCompletedSeconds: 57600, totalCompletedHours: 16, averageCompletedSeconds: 28800, averageCompletedHours: 8 }],
+      byEmployee: [{ employeeId: 'emp-2', employeeCode: 'EMP-0002', fullName: 'Thandiwe Phiri', completedSessions: 2, incompleteSessions: 1, openSessions: 0, totalCompletedSeconds: 57600, totalCompletedHours: 16, averageCompletedSeconds: 28800, averageCompletedHours: 8 }],
+    },
+  }
+
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request()
+    const url = new URL(req.url())
+    const path = url.pathname.replace('/api/v1', '')
+    if (path === '/auth/me') {
+      return route.fulfill(json(200, {
+        user: { id: 'usr-own', fullName: 'Linda Chirwa', email: 'linda@test.mw', phone: null },
+        platformAdmin: false,
+        memberships: [{ organisationId: 'org-1', organisationSlug: 'chitsime', organisationName: 'Chitsime', role: 'owner' }],
+      }))
+    }
+    if (path === '/organisations/chitsime') {
+      return route.fulfill(json(200, {
+        id: 'org-1', slug: 'chitsime', name: 'Chitsime', contactEmail: 'hello@test.mw', timezone: 'Africa/Blantyre',
+        onboardingStep: 'done', settings: { pinLength: 5, allowPinEntry: true, minGpsAccuracyMeters: 50, notifyLateArrivals: true, notifyMissedCheckouts: true, notifyCorrectionRequests: true, dailySummaryEmail: false },
+        createdAt: '2026-11-01T08:00:00Z',
+      }))
+    }
+    if (path === '/organisations/chitsime/workplaces') {
+      return route.fulfill(json(200, [{ id: 'wp-1', name: 'Area 3 Shop', address: 'Area 3', latitude: -13.98, longitude: 33.77, radiusMeters: 100, geofenceEnabled: true, status: 'active', createdAt: '2026-11-01T08:00:00Z', credentials: null }]))
+    }
+    if (path === '/organisations/chitsime/employees') {
+      const rows = [
+        { id: 'emp-2', organisationId: 'org-1', employeeCode: 'EMP-0002', fullName: 'Thandiwe Phiri', email: 'thandi@test.mw', position: 'Cashier', role: 'employee', status: 'active', createdAt: '2026-11-01T08:00:00Z', workplaceId: 'wp-1', scheduleId: 'sch-1', supervisedWorkplaceIds: [] },
+      ]
+      return route.fulfill(json(200, employeeRemoved ? [] : rows))
+    }
+    if (path === '/organisations/chitsime/employees/emp-2' && req.method() === 'DELETE') {
+      if (failDeleteWithConflict) {
+        failDeleteWithConflict = false
+        return route.fulfill(json(409, {
+          success: false,
+          error: { code: 'EMPLOYEE_HAS_ACTIVE_DEPENDENCIES', message: 'Reassign open attendance or correction dependencies before removing this employee.' },
+        }))
+      }
+      employeeRemoved = true
+      return route.fulfill({ status: 204, headers: { 'cache-control': 'no-store' } })
+    }
+    if (path === '/organisations/chitsime/dashboard/analytics') {
+      analyticsQueries += 1
+      if (failAnalytics) {
+        failAnalytics = false
+        return route.fulfill(json(503, { success: false, error: { code: 'UNAVAILABLE', message: 'Analytics temporarily unavailable' } }))
+      }
+      return route.fulfill(json(200, analyticsPayload))
+    }
+    return route.fulfill(json(200, []))
+  })
+
+  await page.goto('/workspace/chitsime/dashboard')
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('region', { name: 'Workforce status' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Employees by workplace' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Attendance overview' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Attendance, punctuality and absenteeism trends' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Working hours by workplace' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Working hours by employee' })).toBeVisible()
+  await expect(page.getByText('16h 00m').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Weekly', exact: true }).click()
+  await page.getByLabel('Workplace', { exact: true }).selectOption('wp-1')
+  await expect.poll(() => analyticsQueries).toBeGreaterThanOrEqual(3)
+
+  await page.goto('/workspace/chitsime/employees/emp-2')
+  await page.getByRole('button', { name: 'Remove permanently' }).click()
+  const removeDialog = page.getByRole('dialog')
+  await expect(removeDialog.getByText(/Historical attendance and correction records linked to/)).toBeVisible()
+  await removeDialog.getByRole('checkbox').check()
+  await removeDialog.getByRole('button', { name: 'Permanently remove employee' }).click()
+  await expect(removeDialog.getByRole('alert')).toContainText(/active dependencies/i)
+  await removeDialog.getByRole('button', { name: 'Permanently remove employee' }).click()
+  await expect(page).toHaveURL(/\/workspace\/chitsime\/employees$/)
+})

@@ -15,14 +15,23 @@ permissions:
 
 env:
   BACKEND_REPOSITORY: techpact-team/NthawiBackend
-  # Phase 39A implementation supplying the roster and attendance readiness contract.
+  # Exact backend source revision for the checked-in API contract.
+  # Advance this pin and generated contract files together.
   # See docs/contracts/v1/source-release.txt for the matching contract hashes.
-  BACKEND_REF: '2fa9e322ec3d63e3d852bd9bfdff4048f306b432'
+  BACKEND_REF: 'a3d58779d75595fea69e153c110880f43a58bb91'
+  # Immutable image published by the verified backend workflow.
+  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:a6a296777438b3db819647efd2dfdb89b9ed65d82adfff9fb6f2f455eace0191'
 
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      api_image: ${{ steps.resolve_api.outputs.api_image }}
+      backend_sha: ${{ steps.resolve_api.outputs.backend_sha }}
 
     steps:
       - uses: actions/checkout@v4
@@ -220,7 +229,41 @@ jobs:
             test "$frontend_hash" = "$backend_hash"
           done
 
-      - name: Build verified backend image
+      # Release builds must test the exact published API image; ordinary PRs
+      # retain isolated source builds and never receive deployment credentials.
+      - name: Authenticate to backend package registry
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve and pull verified backend image
+        id: resolve_api
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BACKEND_REF" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git -C backend-src rev-parse HEAD)" = "$BACKEND_REF"
+          # Pull the exact published digest, not a mutable tag.
+          [[ "$BACKEND_IMAGE" =~ ^ghcr\.io/techpact-team/nthawibackend-api@sha256:[a-f0-9]{64}$ ]]
+          ref="$BACKEND_IMAGE"
+          docker pull --platform linux/amd64 "$ref"
+          mapfile -t digests < <(
+            docker image inspect "$ref" --format '{{range .RepoDigests}}{{println .}}{{end}}' |
+              grep -E '^ghcr\.io/techpact-team/nthawibackend-api@sha256:[a-f0-9]{64}$' | sort -u
+          )
+          [[ "${#digests[@]}" -eq 1 ]]
+          api_image="${digests[0]}"
+          test "$api_image" = "$BACKEND_IMAGE"
+          docker tag "$api_image" nthawi-api:verified
+          printf 'api_image=%s\nbackend_sha=%s\n' "$api_image" "$BACKEND_REF" >> "$GITHUB_OUTPUT"
+          printf 'Verified backend: `%s`\n' "$api_image" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build backend from pinned source for non-release tests
+        if: ${{ !(github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) }}
         run: docker build -f backend-src/backend/infrastructure/docker/api.Dockerfile -t nthawi-api:verified backend-src
 
       - name: Start backend API
@@ -342,11 +385,11 @@ jobs:
           curl -sI http://127.0.0.1:4100/api/v1/health/live | grep -qi 'cache-control: no-store'
 
       - name: Save verified release image
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         run: docker save -o verified-web-image.tar nthawi-web:verified
 
       - name: Retain verified image artifact
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: actions/upload-artifact@v4
         with:
           name: verified-web-image
@@ -371,7 +414,7 @@ jobs:
           fi
 
   publish:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: verify
     runs-on: ubuntu-latest
 
@@ -379,12 +422,17 @@ jobs:
       contents: read
       packages: write
 
+    outputs:
+      frontend_image: ${{ steps.publish_web.outputs.frontend_image }}
+      source_sha: ${{ steps.publish_web.outputs.source_sha }}
+
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: verified-web-image
 
       - name: Validate supported version tag
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           TAG: ${{ github.ref_name }}
         shell: bash
@@ -405,11 +453,163 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish verified frontend image
+        id: publish_web
         env:
           IMAGE: ghcr.io/techpact-team/nthawifrontend-web
-          TAG: ${{ github.ref_name }}
+          API_IMAGE: ${{ needs.verify.outputs.api_image }}
+          BACKEND_SHA: ${{ needs.verify.outputs.backend_sha }}
         shell: bash
         run: |
           set -euo pipefail
-          docker tag nthawi-web:verified "${IMAGE,,}:$TAG"
-          docker push "${IMAGE,,}:$TAG"
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$BACKEND_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$API_IMAGE" =~ ^ghcr\.io/techpact-team/nthawibackend-api@sha256:[a-f0-9]{64}$ ]]
+          if [[ "$GITHUB_REF" == 'refs/heads/main' ]]; then
+            tag="sha-$GITHUB_SHA"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            exit 1
+          fi
+          docker tag nthawi-web:verified "$IMAGE:$tag"
+          docker push "$IMAGE:$tag" 2>&1 | tee "$RUNNER_TEMP/web-publish.log"
+          mapfile -t digests < <(
+            sed -nE 's/.*digest: (sha256:[a-f0-9]{64})([[:space:]].*)?$/\1/p' "$RUNNER_TEMP/web-publish.log" | sort -u
+          )
+          [[ "${#digests[@]}" -eq 1 ]]
+          frontend_image="$IMAGE@${digests[0]}"
+          printf 'frontend_image=%s\nsource_sha=%s\n' "$frontend_image" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          printf '{"api_image":"%s","backend_sha":"%s","frontend_image":"%s","frontend_sha":"%s"}\n' \
+            "$API_IMAGE" "$BACKEND_SHA" "$frontend_image" "$GITHUB_SHA" > release-pair.json
+          {
+            echo '### Verified production image pair'
+            printf -- '- API: `%s` (%s)\n' "$API_IMAGE" "$BACKEND_SHA"
+            printf -- '- Frontend: `%s` (%s)\n' "$frontend_image" "$GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain verified release pair
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-release-pair
+          path: release-pair.json
+          if-no-files-found: error
+          retention-days: 14
+
+  # Own the production job in this repository so environment-scoped secrets
+  # are resolved from NthawiFrontend/production, not a reusable caller mapping.
+  deploy:
+    needs: [verify, publish]
+    if: github.repository == 'techpact-team/NthawiFrontend' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    environment:
+      name: production
+      url: https://nthawi.tech
+    concurrency:
+      group: nthawi-production
+      cancel-in-progress: false
+    steps:
+      - name: Check automatic deployment switch
+        id: gate
+        shell: bash
+        env:
+          CD_ENABLED: ${{ vars.NTHAWI_CD_ENABLED }}
+        run: |
+          set -euo pipefail
+          if [[ "$CD_ENABLED" == true ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+            echo 'Automatic deployment disabled; only the read-only SSH preflight will run.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Check current frontend main revision
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Prevent stale release deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA" || {
+            echo 'Refusing an older frontend release. Verify and publish the current main revision.' >&2
+            exit 1
+          }
+
+      - name: Validate release pair and run production SSH preflight
+        shell: bash
+        env:
+          API: ${{ needs.verify.outputs.api_image }}
+          BACKEND_SHA: ${{ needs.verify.outputs.backend_sha }}
+          FRONTEND: ${{ needs.publish.outputs.frontend_image }}
+          FRONTEND_SHA: ${{ needs.publish.outputs.source_sha }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          KEY: ${{ secrets.DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          CD_ENABLED: ${{ steps.gate.outputs.enabled }}
+        run: |
+          set -euo pipefail
+          : "${HOST:?Missing DEPLOY_HOST in production environment}"
+          : "${KEY:?Missing DEPLOY_KEY in production environment}"
+          : "${KNOWN_HOSTS:?Missing DEPLOY_KNOWN_HOSTS in production environment}"
+          [[ "$HOST" == 'nthawi-cd@srv2216576.hstgr.cloud' ]]
+          [[ "$BACKEND_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$FRONTEND_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$API" =~ ^ghcr\.io/techpact-team/nthawibackend-api@sha256:[a-f0-9]{64}$ ]]
+          [[ "$FRONTEND" =~ ^ghcr\.io/techpact-team/nthawifrontend-web@sha256:[a-f0-9]{64}$ ]]
+          test "$BACKEND_SHA" = "$BACKEND_REF"
+          test "$API" = "$BACKEND_IMAGE"
+          test "$FRONTEND_SHA" = "$GITHUB_SHA"
+
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "${KEY//$'\r'/}" > "$ssh_dir/deploy"
+          printf '%s\n' "${KNOWN_HOSTS//$'\r'/}" > "$ssh_dir/known_hosts"
+          ssh_opts=(
+            -T -o BatchMode=yes
+            -o StrictHostKeyChecking=yes
+            -o "UserKnownHostsFile=$ssh_dir/known_hosts"
+            -o GlobalKnownHostsFile=/dev/null
+            -o IdentitiesOnly=yes
+            -o ConnectTimeout=30
+            -o ServerAliveInterval=30
+            -o ServerAliveCountMax=20
+            -i "$ssh_dir/deploy"
+          )
+
+          # This is the restricted gateway's check-only command. It must pass
+          # even while NTHAWI_CD_ENABLED is false; it never deploys an image.
+          ssh "${ssh_opts[@]}" "$HOST" check </dev/null
+          echo 'Production SSH preflight passed.' >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$CD_ENABLED" != true ]]; then
+            echo 'Verified images published; production application unchanged.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Check again immediately before making any production changes.
+          remote_head=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          test "$remote_head" = "$GITHUB_SHA" || {
+            echo 'Main advanced during verification; refusing stale deployment.' >&2
+            exit 1
+          }
+          ssh "${ssh_opts[@]}" "$HOST" "deploy $API $FRONTEND" </dev/null
+
+      - name: Verify public production endpoints
+        if: steps.gate.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for url in \
+            https://api.nthawi.tech/api/v1/health/ready \
+            https://nthawi.tech/sign-in \
+            https://admin.nthawi.tech/admin/sign-in; do
+            curl -fsSL --retry 5 --retry-delay 5 --connect-timeout 5 --max-time 15 "$url" >/dev/null
+          done
+          echo 'Production endpoints healthy.' >> "$GITHUB_STEP_SUMMARY"

@@ -58,3 +58,26 @@ test('security and attendance errors stay concise and actionable', () => {
   expect(credentialError().message).toContain('could not be verified')
   expect(credentialError().message).not.toMatch(/InvalidStateError|NotAllowedError|challenge|Assertion/)
 })
+
+test('Phase 41 endpoints and schemas are represented in the OpenAPI contract', () => {
+  const paths = contract.paths
+  expect(paths['/api/v1/organisations/{org}/dashboard/analytics']).toHaveProperty('get')
+  expect(paths['/api/v1/organisations/{org}/employees/{id}']).toHaveProperty('delete')
+  expect(paths['/api/v1/organisations/{org}/employees/{id}/invitation']).toHaveProperty('get')
+  expect(paths['/api/v1/organisations/{org}/attendance/security/status']).toHaveProperty('get')
+  expect(paths['/api/v1/platform/auth/invitations/preview']).toHaveProperty('post')
+  expect(paths['/api/v1/platform/auth/invitations/enrol']).toHaveProperty('post')
+  expect(paths['/api/v1/platform/auth/invitations/activate']).toHaveProperty('post')
+  expect(paths['/api/v1/platform/auth/forgot-password']).toHaveProperty('post')
+  expect(paths['/api/v1/platform/auth/reset-password']).toHaveProperty('post')
+  expect(paths['/api/v1/platform/admins']).toHaveProperty('get')
+  expect(paths['/api/v1/platform/admins/invitations']).toHaveProperty('post')
+  expect(paths['/api/v1/platform/mail/status']).toHaveProperty('get')
+
+  expect(attendanceFailureMessage('device_registration_required')).toContain('device registration')
+  expect(attendanceFailureMessage('inactive_employee')).toContain('inactive')
+  expect(attendanceFailureMessage('missing_schedule_assignment')).toContain('No work schedule')
+  expect(attendanceFailureMessage('no_scheduled_shift')).toContain('no scheduled shift')
+  expect(attendanceFailureMessage('clock_in_window_not_open')).toContain('not open yet')
+  expect(attendanceFailureMessage('clock_in_window_closed')).toContain('has closed')
+})

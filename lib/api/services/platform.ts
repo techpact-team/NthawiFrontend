@@ -5,7 +5,12 @@ import type {
   ISODateTime,
   Payment,
   PlanId,
+  PlatformAdmin,
+  PlatformAdminInvitation,
+  PlatformAdminStatus,
+  PlatformAuthAudit,
   PlatformHealth,
+  PlatformMailStatus,
   Tenant,
   TenantStatus,
 } from '@/lib/domain/types'
@@ -76,5 +81,58 @@ export const platformService = {
   async getPlatformHealth(): Promise<PlatformHealth> {
     const health = await getApiClient().request('/platform/health', 'get', {})
     return mapPlatformHealth(health)
+  },
+
+  async listAdmins(): Promise<PlatformAdmin[]> {
+    return getApiClient().request('/platform/admins', 'get', {})
+  },
+
+  async updateAdminStatus(
+    id: ID,
+    status: Extract<PlatformAdminStatus, 'ACTIVE' | 'SUSPENDED' | 'REVOKED'>,
+  ): Promise<PlatformAdmin> {
+    return getApiClient().request('/platform/admins/{id}/status', 'patch', {
+      pathParams: { id },
+      body: { status },
+    })
+  },
+
+  async revokeAdminSessions(id: ID): Promise<void> {
+    await getApiClient().request('/platform/admins/{id}/revoke-sessions', 'post', {
+      pathParams: { id },
+    })
+  },
+
+  async listAdminInvitations(): Promise<PlatformAdminInvitation[]> {
+    return getApiClient().request('/platform/admins/invitations', 'get', {})
+  },
+
+  async inviteAdmin(input: { email: string; fullName: string }): Promise<PlatformAdminInvitation> {
+    return getApiClient().request('/platform/admins/invitations', 'post', {
+      body: {
+        email: input.email.trim().toLowerCase(),
+        fullName: input.fullName.trim(),
+      },
+    })
+  },
+
+  async resendAdminInvitation(id: ID): Promise<PlatformAdminInvitation> {
+    return getApiClient().request('/platform/admins/invitations/{id}/resend', 'post', {
+      pathParams: { id },
+    })
+  },
+
+  async revokeAdminInvitation(id: ID): Promise<void> {
+    await getApiClient().request('/platform/admins/invitations/{id}', 'delete', {
+      pathParams: { id },
+    })
+  },
+
+  async listAuditLogs(): Promise<PlatformAuthAudit[]> {
+    return getApiClient().request('/platform/audit-logs', 'get', {})
+  },
+
+  async getMailStatus(): Promise<PlatformMailStatus> {
+    return getApiClient().request('/platform/mail/status', 'get', {})
   },
 }

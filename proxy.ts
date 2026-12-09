@@ -11,7 +11,7 @@ export function proxy(request: NextRequest) {
     destination.pathname = '/admin/sign-in'
     return NextResponse.redirect(destination)
   }
-  if ((admin && path !== '/admin/sign-in' && !path.startsWith('/platform/')) ||
+  if ((admin && !path.startsWith('/admin/') && !path.startsWith('/platform/')) ||
       (!admin && (path.startsWith('/admin/') || (!preview && path.startsWith('/platform/'))))) {
     return new NextResponse('Not Found', {
       status: 404,

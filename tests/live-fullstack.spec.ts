@@ -121,7 +121,8 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await ownerPage.getByLabel('Email address').fill(ownerEmail)
   await ownerPage.getByLabel('New password').fill(password)
   await ownerPage.getByRole('button', { name: 'Create organisation' }).click()
-  await expect(ownerPage.getByText('Check your inbox')).toBeVisible()
+  await expect(ownerPage.getByText(/Registration request accepted/)).toBeVisible()
+  await expect(ownerPage.getByText(/does not confirm inbox delivery/i)).toBeVisible()
 
   // Confirm 202 registration did NOT establish a session
   const unauthMe = await ownerContext.request.get('/api/v1/auth/me')
@@ -209,14 +210,14 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await ownerPage.getByLabel('Grace period (minutes)').fill('60')
   await ownerPage.getByLabel('Unpaid break (minutes)').fill('30')
   await ownerPage.getByRole('button', { name: 'Save changes' }).click()
-  await expect(ownerPage.getByLabel('Employee ID')).toBeVisible()
+  await expect(ownerPage.getByLabel('Full name')).toBeVisible()
+  await expect(ownerPage.getByLabel('Employee ID')).toHaveCount(0)
 
   // Reload and verify server resumes at Employees setup
   await ownerPage.reload()
-  await expect(ownerPage.getByLabel('Employee ID')).toBeVisible()
+  await expect(ownerPage.getByLabel('Full name')).toBeVisible()
 
   await ownerPage.getByLabel('Full name').fill('Thandiwe Phiri')
-  await ownerPage.getByLabel('Employee ID').fill(`EMP-${suffix}`)
   await ownerPage.getByLabel('Email address').fill(employeeEmail)
   await ownerPage.getByLabel('Position').fill('Sales Assistant')
   await ownerPage.locator('select[name="workplaceId"]').selectOption({ label: 'Main Gate' })
@@ -421,7 +422,6 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await ownerPage.getByRole('button', { name: 'Add employee' }).click()
   const empDialog = ownerPage.getByRole('dialog')
   await empDialog.getByLabel('Full name').fill('Kondwani Nyirenda')
-  await empDialog.getByLabel('Employee ID').fill(`SUP-${suffix}`)
   await empDialog.getByLabel('Email address').fill(supervisorEmail)
   await empDialog.getByLabel('Position').fill('Floor Supervisor')
   await empDialog.locator('select[name="workplaceId"]').selectOption({ label: 'Main Gate' })
@@ -571,12 +571,12 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect((await pendingOptions.json()).error.code).toBe('CREDENTIAL_PENDING')
   await review('Approve registration')
   await empPage.goto('/employee/home')
-  await expect(empPage.getByText('Attendance device approved.')).toBeVisible()
+  await expect(empPage.getByText('Device registered.')).toBeVisible()
   await expect(empPage.getByRole('main')).not.toContainText(/Attendance ID|Device ID|NTW-/)
-  await expect(empPage.getByRole('link', { name: 'Register device' })).toHaveCount(0)
+  await expect(empPage.getByRole('link', { name: 'Open device setup' })).toHaveCount(0)
   await empContext.setGeolocation({ latitude: 0, longitude: 0, accuracy: 10 })
   await empPage.getByRole('link', { name: 'Clock in' }).click()
-  await expect(empPage.getByText(/Attendance Ready · Device ID/)).toBeVisible()
+  await expect(empPage.getByText('Device registered.')).toBeVisible()
   await expect(empPage.getByText('Location verified.')).toBeVisible()
   const verifiedActions: string[] = []
   empPage.on('request', req => {
@@ -678,7 +678,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await completeDeviceSetup(replacementCode, true)
   await review('Approve registration')
   await empPage.goto('/employee/clock')
-  await expect(empPage.getByText(/Attendance Ready · Device ID/)).toBeVisible()
+  await expect(empPage.getByText('Device registered.')).toBeVisible()
   expect(sql(`select count(*) from personal_credentials where employee_id='${employeeId}' and status='revoked'`)).toBe('1')
   await review('Revoke credential')
   await empPage.reload()

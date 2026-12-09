@@ -20,6 +20,7 @@ const TENANT_RESOURCES = new Set([
   'audit-logs',
   'employees',
   'employee',
+  'employee-invitation',
   'workplaces',
   'workplace',
   'schedules',
@@ -29,6 +30,7 @@ const TENANT_RESOURCES = new Set([
   'timesheets',
   'attempts',
   'dashboard-summary',
+  'dashboard-analytics',
   'reports',
   'corrections',
   'notifications',
@@ -38,6 +40,7 @@ const TENANT_RESOURCES = new Set([
   'my-attendance',
   'my-corrections',
   'my-credentials',
+  'device-status',
   'credential-directory',
   'security-indicators',
 ])
@@ -239,6 +242,12 @@ export const useAttendanceAttempts = (
     (api) => api.listAttendanceAttempts(slug!, range!),
   )
 
+export const useEmployeeInvitationStatus = (slug: string | null, employeeId: string | null, enabled = true) =>
+  useApiQuery(
+    enabled && slug && employeeId ? scoped('employee-invitation', slug, employeeId) : null,
+    (api) => api.getEmployeeInvitationStatus(slug!, employeeId!),
+  )
+
 export const useDashboardSummary = (
   slug: string | null,
   range: AttendanceFilterRange | null,
@@ -256,6 +265,26 @@ export const useDashboardSummary = (
         )
       : null,
     (api) => api.getDashboardSummary(slug!, range!),
+    live ? { refreshInterval: 60_000, revalidateOnFocus: true } : undefined,
+  )
+
+export const useDashboardAnalytics = (
+  slug: string | null,
+  range: AttendanceFilterRange | null,
+  live = false,
+) =>
+  useApiQuery(
+    range
+      ? scoped(
+          'dashboard-analytics',
+          slug,
+          range.from,
+          range.to,
+          range.workplaceId ?? '',
+          range.employeeId ?? '',
+        )
+      : null,
+    (api) => api.getDashboardAnalytics(slug!, range!),
     live ? { refreshInterval: 60_000, revalidateOnFocus: true } : undefined,
   )
 
@@ -315,6 +344,14 @@ export const useSupportAccess = (enabled = true) =>
   useApiQuery(enabled ? ['support-access'] : null, (api) => api.listSupportAccess())
 export const usePlatformHealth = () =>
   useApiQuery(['platform-health'], (api) => api.getPlatformHealth())
+export const usePlatformAdmins = (enabled = true) =>
+  useApiQuery(enabled ? ['platform-admins'] : null, (api) => api.listPlatformAdmins())
+export const usePlatformAdminInvitations = (enabled = true) =>
+  useApiQuery(enabled ? ['platform-admin-invitations'] : null, (api) => api.listPlatformAdminInvitations())
+export const usePlatformAuditLogs = (enabled = true) =>
+  useApiQuery(enabled ? ['platform-audit-logs'] : null, (api) => api.listPlatformAuditLogs())
+export const usePlatformMailStatus = (enabled = true) =>
+  useApiQuery(enabled ? ['platform-mail-status'] : null, (api) => api.getPlatformMailStatus())
 
 /* ── Clock ────────────────────────────────────────────────────────────── */
 

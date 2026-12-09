@@ -134,7 +134,7 @@ export function WorkplaceLocationPicker({
         <p>At the workplace, open this Nthawi site on your phone, sign in as an owner of the same organisation,
           and open First workplace or Edit workplace. Detect, confirm and save on that phone, then refresh this screen.</p>
       </details>
-      <LocationHelp />
+      <LocationHelp code={location.progress?.state === 'error' ? location.progress.code : null} />
       <Boundary
         point={{ latitude: saved?.latitude ?? null, longitude: saved?.longitude ?? null,
           radiusMeters: saved?.radiusMeters ?? radiusMeters, maxAccuracyMetres: saved?.maxAccuracyMetres }}
