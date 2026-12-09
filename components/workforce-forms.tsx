@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type {
   Employee,
   EmployeeInput,
@@ -11,10 +11,12 @@ import type {
 } from '@/lib/domain/types'
 import { DATA_SOURCE } from '@/lib/api/client'
 import { ApiHttpError } from '@/lib/api/errors'
+import { useOrganisation } from '@/lib/api/hooks'
 import { WEEKDAY_NAMES, WEEK_ORDER } from '@/lib/time'
 import { GEOFENCE } from '@/lib/config/map'
 import { isValidLatitude, isValidLongitude } from '@/lib/geo'
 import { Form, type FieldSpec } from './work-ui'
+import { EmployerDeviceSection } from './device-registration'
 import { useShell } from './shell'
 import { WorkplaceLocationPicker, pinIssue, type Candidate, type ConfirmedPin } from './workplace-pin'
 import { shiftLengthMinutes } from '@/lib/attendance/logic'
@@ -31,11 +33,30 @@ export function EmployeeForm({
   done: () => void
 }) {
   const { slug } = useShell()
+  const organisation = useOrganisation(slug)
+  const timezone = organisation.data?.timezone ?? 'Africa/Blantyre'
   const emailLocked = Boolean(e?.membershipId)
+  const createdEmployee = useRef<Employee | null>(null)
+  const [savedEmployee, setSavedEmployee] = useState<Employee | null>(null)
+  if (savedEmployee) return <div className="form">
+    <p role="status">
+      <strong>{savedEmployee.fullName} has been saved.</strong>{' '}
+      Employee ID: <code>{savedEmployee.employeeCode}</code>.{' '}
+      {DATA_SOURCE === 'api'
+        ? 'You can issue an attendance registration code now or finish this later from the employee record.'
+        : 'You can finish setup or manage assignments from the employee record.'}
+    </p>
+    {DATA_SOURCE === 'api' && (
+      <EmployerDeviceSection employeeId={savedEmployee.id} employeeName={savedEmployee.fullName} timezone={timezone}
+        replacementRequestedAt={savedEmployee.replacementRequestedAt} />
+    )}
+    <button type="button" className="btn outline" onClick={done}>Done</button>
+  </div>
   return (
+    <>
     <Form
-      done={done}
-      refresh={['employees', 'subscription', 'tenants', 'organisation', 'onboarding']}
+      done={() => { if (!createdEmployee.current) done() }}
+      refresh={['employees', 'subscription', 'tenants', 'organisation', 'onboarding', 'dashboard-summary', 'dashboard-analytics', 'reports', 'my-work', 'my-attendance']}
       button={e ? 'Save employee' : 'Create invitation'}
       fields={[
         {
@@ -45,13 +66,20 @@ export function EmployeeForm({
           value: e?.fullName,
           maxLength: 120,
         },
-        {
-          group: 'Identity and contact',
-          name: 'employeeCode',
-          label: 'Employee ID',
-          value: e?.employeeCode,
-          maxLength: 50,
-        },
+        ...(e
+          ? [
+              {
+                group: 'Identity and contact',
+                name: 'employeeCode',
+                label: 'Employee ID',
+                value: e.employeeCode,
+                maxLength: 50,
+                readOnly: true,
+                optional: true,
+                hint: 'Employee ID is generated automatically and preserved during editing.',
+              } satisfies FieldSpec,
+            ]
+          : []),
         {
           group: 'Identity and contact',
           name: 'email',
@@ -111,9 +139,6 @@ export function EmployeeForm({
         if (v.fullName.length < 2 || v.fullName.length > 120) {
           return 'Full name must be between 2 and 120 characters.'
         }
-        if (v.employeeCode.length < 1 || v.employeeCode.length > 50) {
-          return 'Employee ID must be between 1 and 50 characters.'
-        }
         if (v.position.length < 1 || v.position.length > 100) {
           return 'Position must be between 1 and 100 characters.'
         }
@@ -121,20 +146,29 @@ export function EmployeeForm({
           return 'Phone number must be 40 characters or fewer.'
         }
       }}
-      submit={(api, v) => {
+      submit={async (api, v) => {
         const input: EmployeeInput = {
           fullName: v.fullName,
           email: v.email,
-          employeeCode: v.employeeCode,
+          ...(e ? { employeeCode: e.employeeCode } : {}),
           phone: v.phone || undefined,
           position: v.position,
           workplaceId: v.workplaceId || null,
           scheduleId: v.scheduleId || null,
           role: v.role as EmployeeInput['role'],
         }
-        return e ? api.updateEmployee(slug, e.id, input) : api.createEmployee(slug, input)
+        if (e) return api.updateEmployee(slug, e.id, input)
+        const created = await api.createEmployee(slug, input)
+        createdEmployee.current = created
+        setSavedEmployee(created)
+        return created
       }}
     />
+    {e && DATA_SOURCE === 'api' && (
+      <EmployerDeviceSection employeeId={e.id} employeeName={e.fullName} timezone={timezone}
+        replacementRequestedAt={e.replacementRequestedAt} />
+    )}
+    </>
   )
 }
 export function WorkplaceForm({ workplace: w, done }: { workplace?: Workplace; done: () => void }) {
@@ -160,7 +194,7 @@ export function WorkplaceForm({ workplace: w, done }: { workplace?: Workplace; d
             />
           )
         }
-        refresh={['workplaces', 'my-work', 'organisation', 'onboarding']}
+        refresh={['workplaces', 'my-work', 'my-attendance', 'organisation', 'onboarding', 'dashboard-analytics', 'dashboard-summary']}
         button={w ? 'Save workplace' : 'Create workplace and codes'}
         fields={[
           {
@@ -271,6 +305,9 @@ export function WorkplaceForm({ workplace: w, done }: { workplace?: Workplace; d
 }
 export function ScheduleForm({ schedule: s, done }: { schedule?: Schedule; done: () => void }) {
   const { slug } = useShell()
+  const dayOverrides = s?.workingDays?.filter((day) =>
+    day.startTime !== s.startTime || day.endTime !== s.endTime || day.breakMinutes !== s.breakMinutes,
+  ) ?? []
   const fields: FieldSpec[] = [
     { name: 'name', label: 'Schedule name', value: s?.name, maxLength: 120 },
     ...WEEK_ORDER.map((day) => ({
@@ -325,11 +362,14 @@ export function ScheduleForm({ schedule: s, done }: { schedule?: Schedule; done:
         ]
       : []),
   ]
-  return (
+  return (<>
+    {dayOverrides.length > 0 && (
+      <p className="caption">Changing default hours keeps existing day-specific hours for selected working days.</p>
+    )}
     <Form
       fields={fields}
       done={done}
-      refresh={['schedules', 'my-work', 'organisation', 'onboarding']}
+      refresh={['schedules', 'my-work', 'my-attendance', 'organisation', 'onboarding', 'dashboard-analytics', 'dashboard-summary']}
       validate={(v) =>
         !WEEK_ORDER.some((d) => v[`day${d}`])
           ? 'Choose at least one working day.'
@@ -353,10 +393,12 @@ export function ScheduleForm({ schedule: s, done }: { schedule?: Schedule; done:
           endTime: v.endTime,
           graceMinutes: Number(v.graceMinutes),
           breakMinutes: Number(v.breakMinutes),
+          dayOverrides: dayOverrides.filter(({ dayOfWeek }) => v[`day${dayOfWeek}`])
+            .map(({ dayOfWeek, startTime, endTime, breakMinutes }) => ({ dayOfWeek, startTime, endTime, breakMinutes })),
           flexible: DATA_SOURCE === 'sample' ? v.flexible === 'on' : false,
         }
         return s ? api.updateSchedule(slug, s.id, input) : api.createSchedule(slug, input)
       }}
     />
-  )
+  </>)
 }

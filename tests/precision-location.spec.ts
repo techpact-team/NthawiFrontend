@@ -258,13 +258,15 @@ test('legacy workplace is labelled as not reconfirmed and can be reconfirmed', a
 
 test('employee navigation cancels acquisition before any attendance request', async ({ page }) => {
   await setPreviewRole(page, 'employee')
-  await page.goto('/employee/clock')
+  await page.goto('/employee/home')
   await fakeLocation(page)
+  await page.getByRole('link', { name: 'Clock in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Time clock' })).toBeVisible()
   await page.getByRole('button', { name: 'Enter PIN' }).click()
   await page.getByLabel('Workplace PIN').fill('48213')
   await page.getByRole('button', { name: 'Check in with PIN' }).click()
   await page.evaluate(() => window.locationTest.emit(212))
-  await expect(page.getByText(/Best uncertainty: ±212/)).toBeVisible()
+  await expect(page.getByText('Improving location accuracy…')).toBeVisible()
   await page.getByRole('link', { name: 'Back to home' }).click()
   await expectStopped(page)
   await expect(page.getByRole('link', { name: 'Clock in', exact: true })).toBeVisible()
@@ -392,9 +394,11 @@ test('acquisition window rejects stale cached fixes, corroborates jumps, and han
   await page.evaluate(() => window.locationTest.emit(9, -13.99001, 0, 33.72222))
   await expect(dialog.getByText(/Estimates disagree/)).toBeVisible()
   await page.clock.fastForward(1_000)
+  // Once corroborated, the next fresh 12 m fix qualifies immediately; no
+  // waiting for the 40 s deadline and no falling back to the older 9 m fix.
   await page.evaluate(() => window.locationTest.emit(12, -13.99002, 0, 33.72221))
-  await expect(dialog.getByText('Latitude: -13.99001 · Longitude: 33.72222')).toBeVisible()
-  await expect(dialog.getByText('Reported uncertainty: ±9 m · Excellent')).toBeVisible()
+  await expect(dialog.getByText('Latitude: -13.99002 · Longitude: 33.72221')).toBeVisible()
+  await expect(dialog.getByText('Reported uncertainty: ±12 m · Good')).toBeVisible()
   await expectStopped(page)
 
   // Permission revoked after an initial fix must abort immediately and clean up.
@@ -483,8 +487,10 @@ test('staged candidate can be discarded to keep saved pin and edit saves safely'
 
 test('employee attendance handles 18s deadline expiry, permission loss, delayed callback, and temporary deterioration', async ({ page }) => {
   await setPreviewRole(page, 'employee')
-  await page.goto('/employee/clock')
+  await page.goto('/employee/home')
   await fakeLocation(page)
+  await page.getByRole('link', { name: 'Clock in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Time clock' })).toBeVisible()
   await page.getByRole('button', { name: 'Enter PIN' }).click()
   await page.getByLabel('Workplace PIN').fill('48213')
 
@@ -492,14 +498,16 @@ test('employee attendance handles 18s deadline expiry, permission loss, delayed 
   await page.getByRole('button', { name: 'Check in with PIN' }).click()
   await page.evaluate(() => window.locationTest.emit(5, -13.98312, 60_000, 33.77418))
   await page.clock.fastForward(18_000)
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('Timed out without a fresh, reliable location')
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Unable to detect your location.')
   await expectStopped(page)
 
   // Permission revoked mid-acquisition on employee clock aborts cleanly.
+  // A 75m reading does not qualify, so the watcher is still open when the
+  // permission is revoked; a qualifying fix would already have been submitted.
   await page.getByRole('button', { name: 'Check in with PIN' }).click()
-  await page.evaluate(() => window.locationTest.emit(35, -13.98312, 0, 33.77418))
+  await page.evaluate(() => window.locationTest.emit(75, -13.98312, 0, 33.77418))
   await page.evaluate(() => window.locationTest.deny())
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('Location permission is required')
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Enable location permissions.')
   await expectStopped(page)
 
   // Delayed callback followed by temporary deterioration keeps the better reading and submits at 18s.

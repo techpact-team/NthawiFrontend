@@ -46,8 +46,10 @@ export const correctionsService = {
 
   async createCorrection(org: string, input: CorrectionInput): Promise<CorrectionRequest> {
     const supportingInfo = input.supportingInfo?.trim()
+    const clientRequestId = input.clientRequestId?.trim()
     const row = await getApiClient().request('/organisations/{org}/corrections', 'post', {
       pathParams: { org },
+      ...(clientRequestId ? { headers: { 'Idempotency-Key': clientRequestId } } : {}),
       body: {
         date: input.date,
         type: input.type,
@@ -55,6 +57,7 @@ export const correctionsService = {
         ...(supportingInfo ? { supportingInfo } : {}),
         ...(input.proposedCheckIn ? { proposedCheckIn: input.proposedCheckIn } : {}),
         ...(input.proposedCheckOut ? { proposedCheckOut: input.proposedCheckOut } : {}),
+        ...(clientRequestId ? { clientRequestId } : {}),
       },
     })
     return mapCorrection(row)

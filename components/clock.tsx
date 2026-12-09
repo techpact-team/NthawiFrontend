@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp'
 import { CheckCircle, QrCode } from 'lucide-react'
 import { DATA_SOURCE, getApi } from '@/lib/api/client'
@@ -17,14 +17,17 @@ import type {
   AttendanceAction,
   AttendanceMethod,
   AttendanceResult,
+  ClockInEligibility,
   MyWorkContext,
 } from '@/lib/domain/types'
-import { formatDate, formatDistance, formatDuration, formatTime, localTime, minutesBetween } from '@/lib/time'
+import type { components } from '@/docs/contracts/v1/api-types'
+import { formatDate, formatDateTime, formatDistance, formatDuration, formatTime, localTime, minutesBetween } from '@/lib/time'
 import { Loading } from './recovery'
 import {
   ATTENDANCE_ACQUISITION_MS,
   distanceMeters,
   isLocationTimestampWithinBackendWindow,
+  LocationAcquisitionError,
 } from '@/lib/geo'
 import { usePrecisionLocation } from '@/hooks/use-precision-location'
 import { LocationHelp } from './location-help'
@@ -32,17 +35,26 @@ import { Heading, Panel, Status } from './work-ui'
 import { useShell } from './shell'
 import { attendanceFailureMessage } from '@/lib/attendance/feedback'
 import { BREAK_APPLIES_AFTER_MINUTES } from '@/lib/attendance/logic'
-import { supportsVerification, verifyCredential } from '@/lib/attendance/security'
+import { supportsVerification, verifyCredential, type AssertionRequest } from '@/lib/attendance/security'
+import { buildAttemptCredential, buildAttemptLocation } from '@/lib/api/services/attendance'
 import { pendingDraftKey, readDraft, type AttendanceDraft } from '@/lib/attendance/drafts'
 
 const Camera = dynamic(() => import('./camera'), { ssr: false })
 const QR_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
 
+const mark = (name: string) => {
+  if (typeof performance !== 'undefined' && performance.mark) {
+    performance.mark(`nthawi:${name}`)
+  }
+}
+
 export function Pending({ work }: { work: MyWorkContext }) {
   const { session } = useShell(),
     key = pendingDraftKey(work.organisation.id, work.employee.id, session.user.id),
     [draft, setDraft] = useState(() => readDraft(key)),
-    { run, pending } = useApiAction()
+    { run, pending } = useApiAction(),
+    requestIdRef = useRef<string>(crypto.randomUUID()),
+    inFlight = useRef(false)
   if (!draft) return null
   return (
     <div className="notice">
@@ -53,26 +65,35 @@ export function Pending({ work }: { work: MyWorkContext }) {
       <button
         className="btn outline"
         disabled={pending}
+        aria-busy={pending}
         onClick={async () => {
-          const result = await run(
-            (api) =>
-              api.createCorrection(work.organisation.slug, {
-                date: draft.date,
-                type: 'connection_failed',
-                reason: `Offline ${draft.action === 'check_in' ? 'check-in' : 'check-out'} captured at ${draft.at} (device time). Please review.`,
-                ...(draft.action === 'check_in'
-                  ? { proposedCheckIn: draft.time }
-                  : { proposedCheckOut: draft.time }),
-              }),
-            { invalidate: ['my-corrections', 'corrections'], success: 'Sent for review' },
-          )
-          if (result.ok) {
-            localStorage.removeItem(key)
-            setDraft(null)
+          if (inFlight.current || pending) return
+          inFlight.current = true
+          try {
+            const result = await run(
+              (api) =>
+                api.createCorrection(work.organisation.slug, {
+                  date: draft.date,
+                  type: 'connection_failed',
+                  reason: `Offline ${draft.action === 'check_in' ? 'check-in' : 'check-out'} captured at ${draft.at} (device time). Please review.`,
+                  ...(draft.action === 'check_in'
+                    ? { proposedCheckIn: draft.time }
+                    : { proposedCheckOut: draft.time }),
+                  clientRequestId: requestIdRef.current,
+                }),
+              { invalidate: ['my-corrections', 'corrections', 'my-work', 'dashboard-analytics'], success: 'Sent for review' },
+            )
+            if (result.ok) {
+              localStorage.removeItem(key)
+              requestIdRef.current = crypto.randomUUID()
+              setDraft(null)
+            }
+          } finally {
+            inFlight.current = false
           }
         }}
       >
-        Send for review
+        {pending ? 'Sending…' : 'Send for review'}
       </button>{' '}
       <Link className="text-link" href="/employee/history">
         View requests
@@ -81,20 +102,100 @@ export function Pending({ work }: { work: MyWorkContext }) {
   )
 }
 
+function EligibilityNotice({
+  eligibility,
+  timezone,
+}: {
+  eligibility: ClockInEligibility
+  timezone: string
+}) {
+  switch (eligibility.code) {
+    case 'inactive_employee':
+    case 'employment_inactive':
+      return (
+        <div className="notice" role="status">
+          <strong>Employee profile inactive</strong>
+          <p>Your employee profile is not active in this organisation. Contact your employer for help.</p>
+        </div>
+      )
+    case 'workplace_not_assigned':
+      return (
+        <div className="notice" role="status">
+          <strong>No workplace assigned</strong>
+          <p>Ask your supervisor to assign an active workplace before recording attendance.</p>
+        </div>
+      )
+    case 'missing_schedule_assignment':
+      return (
+        <div className="notice" role="status">
+          <strong>No work schedule assigned</strong>
+          <p>Ask your supervisor to assign a working schedule before clocking in.</p>
+        </div>
+      )
+    case 'no_scheduled_shift':
+      return (
+        <div className="notice" role="status">
+          <strong>No scheduled shift available</strong>
+          <p>You have no scheduled shift available for this period.</p>
+        </div>
+      )
+    case 'clock_in_window_not_open':
+      return (
+        <div className="notice" role="status">
+          <strong>Clock-in window not open yet</strong>
+          <p>
+            {eligibility.windowOpensAt
+              ? `Clock-in opens at ${formatDateTime(eligibility.windowOpensAt, timezone)}.`
+              : 'Your clock-in window is not open yet.'}
+          </p>
+        </div>
+      )
+    case 'clock_in_window_closed':
+      return (
+        <div className="notice" role="status">
+          <strong>Clock-in window closed</strong>
+          <p>The clock-in window for this shift has closed.</p>
+          <Link className="text-link" href="/employee/history?action=correct-shift">
+            Request a correction →
+          </Link>
+        </div>
+      )
+    case 'duplicate_check_in':
+      return (
+        <div className="notice" role="status">
+          <strong>Attendance already recorded</strong>
+          <p>A check-in has already been recorded for this shift.</p>
+          <Link className="text-link" href="/employee/history">
+            View attendance history →
+          </Link>
+        </div>
+      )
+    default:
+      return (
+        <div className="notice" role="status">
+          <strong>Clocking unavailable</strong>
+          <p>{eligibility.message || 'You are not currently eligible to record attendance.'}</p>
+        </div>
+      )
+  }
+}
+
 export function Clock({
   work,
   action,
   complete,
   shiftDate,
   registrationNeeded,
-  securityPanel,
+  eligibility,
+  readiness,
 }: {
   work: MyWorkContext
   action: AttendanceAction
   complete: boolean
   shiftDate: string
   registrationNeeded: boolean
-  securityPanel: ReactNode
+  eligibility?: ClockInEligibility | null
+  readiness: ReactNode
 }) {
   const { session } = useShell()
   const receiptKey = `nthawi.receipt:${work.organisation.id}:${work.employee.id}:${session.user.id}`
@@ -112,12 +213,49 @@ export function Clock({
     [result, setResult] = useState<Extract<AttendanceResult, { ok: true }> | null>(null),
     [version, setVersion] = useState(0)
   const { run, pending } = useApiAction(),
-    tz = work.organisation.timezone,
+    tz = work.workplace?.timezone || work.organisation.timezone,
     name = action === 'check_in' ? 'Check in' : 'Check out',
     key = pendingDraftKey(work.organisation.id, work.employee.id, session.user.id)
   const location = usePrecisionLocation()
   const credentialController = useRef<AbortController | null>(null)
+  const lastCredential = useRef('')
   useEffect(() => () => credentialController.current?.abort(), [])
+
+  const site = work.workplace
+  const limit = site?.maxAccuracyMetres ?? 50
+  const siteLat = site?.latitude
+  const siteLng = site?.longitude
+  const siteRadius = site?.radiusMeters
+  const locationOptions = useMemo(() => ({
+    duration: ATTENDANCE_ACQUISITION_MS,
+    target: limit,
+    earlyExitAccuracy: limit,
+    feedback: 'concise' as const,
+    // Only an uncertainty circle straddling the boundary needs a better fix.
+    // A clear fix inside is submitted early; a clear fix outside is submitted
+    // so the backend can reject it with an accurate boundary message.
+    needsImprovement: (p: GeolocationPosition) =>
+      siteLat !== undefined && siteLng !== undefined && siteRadius !== undefined &&
+      Math.abs(distanceMeters(p.coords, { latitude: siteLat, longitude: siteLng }) - siteRadius) <= p.coords.accuracy,
+  }), [siteLat, siteLng, siteRadius, limit])
+
+  const { start: startLocation } = location
+  const deviceEligibilityCode =
+    eligibility?.code === 'device_registration_required' ||
+    eligibility?.code === 'credential_pending' ||
+    eligibility?.code === 'credential_revoked'
+  const eligibilityBlocked = Boolean(eligibility && !eligibility.eligible)
+  // Acquisition begins when the employee intentionally enters the eligible
+  // attendance workflow, so it runs alongside QR scanning or PIN entry.
+  const hasWorkplace = !!work.workplace
+  const canClock = !complete && !registrationNeeded && !eligibilityBlocked && hasWorkplace && Boolean(work.schedule || eligibility?.eligible)
+  useEffect(() => {
+    mark('attendance-entry')
+    if (!canClock) return
+    // The hook keeps a single managed session; StrictMode's effect replay
+    // reuses or restarts it rather than opening a second watcher.
+    startLocation(locationOptions)
+  }, [canClock, startLocation, locationOptions])
 
   function clearReceipt() {
     localStorage.removeItem(receiptKey)
@@ -151,7 +289,7 @@ export function Clock({
     try {
       const api = await getApi()
       const receipt = await api.getAttendanceReceiptByRequest(work.organisation.slug, requestId)
-      await invalidate('my-attendance', 'attendance', 'attempts', 'dashboard-summary')
+      await invalidate('my-work', 'my-attendance', 'attendance', 'attempts', 'dashboard-summary')
       applyOutcome(receipt)
     } catch (e) {
       if (isNotFoundError(e)) {
@@ -167,6 +305,8 @@ export function Clock({
   }
 
   async function submit(credential: string) {
+    const submittedCredential = credential.trim()
+    lastCredential.current = submittedCredential
     const earlier = localStorage.getItem(receiptKey)
     if (earlier) setPendingRequestId(earlier)
     if (phase || pending || earlier || pendingRequestId || registrationNeeded) return
@@ -176,15 +316,17 @@ export function Clock({
     setCredentialException(false)
     setExpired(false)
     setScanning(false)
+    mark('attendance-submit')
 
-    if (DATA_SOURCE === 'api' && method === 'qr' && !QR_TOKEN_PATTERN.test(credential.trim())) {
+    if (DATA_SOURCE === 'api' && method === 'qr' && !QR_TOKEN_PATTERN.test(submittedCredential)) {
       setError('This is not a valid workplace QR code. Scan the Nthawi poster again.')
       return
     }
 
-    setPhase('Preparing your attendance…')
+    setPhase('Detecting location…')
     const at = new Date().toISOString()
     if (!navigator.onLine) {
+      location.cancel()
       try {
         if (readDraft(key)) {
           setError(
@@ -215,62 +357,90 @@ export function Clock({
       return
     }
 
-    const clientRequestId = crypto.randomUUID()
-    let assertion: import('@/docs/contracts/v1/api-types').components['schemas']['AssertionInput'] | undefined
-    setPhase('Checking your location…')
-    let pos: GeolocationPosition
-    const site = work.workplace
-    const limit = site?.maxAccuracyMetres ?? 50
+    let credentialPayload: components['schemas']['AttemptInput']['credential']
     try {
-      pos = await location.capture({
-        duration: ATTENDANCE_ACQUISITION_MS,
-        target: limit,
-        needsImprovement: (p) => !!site &&
-          Math.abs(distanceMeters(p.coords, site) - site.radiusMeters) <= p.coords.accuracy,
-      })
+      credentialPayload = buildAttemptCredential({ method, credential: submittedCredential, workplaceId: work.workplace?.id })
+    } catch (buildError) {
+      setError(describeError(buildError).description)
+      setPhase('')
+      return
+    }
+
+    // One attempt binds a single fresh fix, challenge and request ID. If the
+    // evidence expires while the authenticator is prompt, begin a new attempt.
+    async function prepare(requestId: string) {
+      const pos = await location.capture(locationOptions)
+      if (!isLocationTimestampWithinBackendWindow(pos.timestamp)) {
+        throw new Error('The location reading expired. Retry with a fresh location.')
+      }
+      const capturedAt = new Date(pos.timestamp).toISOString()
+      const unsigned: AssertionRequest = {
+        action: action === 'check_out' ? 'CHECK_OUT' : 'CHECK_IN',
+        clientRequestId: requestId,
+        credential: credentialPayload,
+        location: buildAttemptLocation({
+          position: {
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracyMeters: pos.coords.accuracy,
+          },
+          deviceTime: capturedAt,
+        }),
+      }
+      let assertion: import('@/docs/contracts/v1/api-types').components['schemas']['AssertionInput'] | undefined
+      const securityPolicy = work.organisation.attendanceSecurity
+      if (DATA_SOURCE === 'api' && securityPolicy !== 'optional') {
+        if (!supportsVerification()) {
+          setCanRequestCorrection(true)
+          setCredentialException(true)
+          throw new Error('This authenticator is not supported. Use a supported passkey or security key, or ask your employer for an exception.')
+        }
+        const controller = new AbortController()
+        credentialController.current?.abort()
+        credentialController.current = controller
+        setPhase('Verify your attendance credential…')
+        mark('assertion-start')
+        try {
+          assertion = await verifyCredential(work.organisation.slug, unsigned, controller.signal)
+        } catch (error) {
+          if (controller.signal.aborted) throw error
+          setCanRequestCorrection(true)
+          setCredentialException(true)
+          throw new Error(describeError(error).description)
+        } finally {
+          if (credentialController.current === controller) credentialController.current = null
+          mark('assertion-end')
+        }
+      }
+      return { pos, capturedAt, assertion }
+    }
+
+    let clientRequestId = crypto.randomUUID()
+    let prepared: Awaited<ReturnType<typeof prepare>>
+    try {
+      prepared = await prepare(clientRequestId)
+      // A slow authenticator prompt must not turn an old fix into fresh evidence.
+      if (!isLocationTimestampWithinBackendWindow(prepared.pos.timestamp)) {
+        location.reset()
+        clientRequestId = crypto.randomUUID()
+        prepared = await prepare(clientRequestId)
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to obtain a reliable location.')
-      setPhase('')
-      return
-    }
-    const securityPolicy = work.organisation.attendanceSecurity
-    if (DATA_SOURCE === 'api' && securityPolicy !== 'optional') {
-      if (!supportsVerification()) {
-        setError('This authenticator is not supported. Use a supported passkey or security key, or ask your employer for an exception.')
-        setCanRequestCorrection(true)
-        setCredentialException(true)
-        setPhase('')
-        return
+      // Acquisition errors are shown once with Retry/Cancel by the status panel.
+      if (!(e instanceof LocationAcquisitionError)) {
+        setError(e instanceof Error ? e.message : 'Unable to detect your location.')
       }
-      const controller = new AbortController()
-      credentialController.current?.abort()
-      credentialController.current = controller
-      setPhase('Verify your attendance credential…')
-      try {
-        assertion = await verifyCredential(work.organisation.slug, {
-          action: action === 'check_out' ? 'CHECK_OUT' : 'CHECK_IN',
-          clientRequestId,
-        }, controller.signal)
-      } catch (error) {
-        if (controller.signal.aborted) return
-        setError(describeError(error).description)
-        setCanRequestCorrection(true)
-        setCredentialException(true)
-        setPhase('')
-        return
-      } finally {
-        if (credentialController.current === controller) credentialController.current = null
-      }
-    }
-
-    // A slow authenticator prompt must not turn an old fix into fresh evidence.
-    if (!isLocationTimestampWithinBackendWindow(pos.timestamp)) {
-      setError('The location reading is outside the API time window. Acquire a fresh location and try again.')
+      mark('location-failed')
       setPhase('')
       return
     }
 
-    const capturedAt = new Date(pos.timestamp).toISOString()
+    // Evidence is bound to this challenge and request ID; release the watcher
+    // before submission so no further location work can delay the response.
+    location.reset()
+    const { pos, capturedAt, assertion } = prepared
+    mark('attendance-submitting')
+
     if (DATA_SOURCE === 'api') {
       const earlier = localStorage.getItem(receiptKey)
       if (earlier) {
@@ -288,16 +458,14 @@ export function Clock({
       setPendingRequestId(clientRequestId)
       window.dispatchEvent(new Event('nthawi:receipt-change'))
     }
-    setPhase(pos.coords.accuracy > limit
-      ? 'Location accuracy is insufficient. Awaiting the server’s decision…'
-      : 'Location acquired. Awaiting the server’s decision…')
+    setPhase('Submitting attendance…')
 
     const outcome = await run(
       (api) =>
         api.submitAttendance(work.organisation.slug, {
           action,
           method,
-          credential: credential.trim(),
+          credential: submittedCredential,
           clientRequestId,
           ...(assertion ? { assertion } : {}),
           workplaceId: work.workplace?.id,
@@ -315,6 +483,7 @@ export function Clock({
     )
 
     if (outcome.ok) {
+      mark('attendance-result')
       applyOutcome(outcome.data)
       setPhase('')
       return
@@ -329,7 +498,7 @@ export function Clock({
           work.organisation.slug,
           clientRequestId,
         )
-        await invalidate('my-attendance', 'attendance', 'attempts', 'dashboard-summary')
+        await invalidate('my-work', 'my-attendance', 'attendance', 'attempts', 'dashboard-summary')
         applyOutcome(reconciled)
       } catch (reconcileError) {
         if (isNotFoundError(reconcileError)) {
@@ -351,6 +520,7 @@ export function Clock({
           : detail.description,
       )
     }
+    mark('attendance-result')
     setPhase('')
   }
 
@@ -372,7 +542,7 @@ export function Clock({
   return (
     <>
       <Heading title="Time clock" note={work.workplace?.name || 'No workplace assigned'} />
-      {registrationNeeded && securityPanel}
+      {readiness}
       <Pending key={version} work={work} />
       {result && record ? (
         <Panel title={result.action === 'check_in' ? 'Check-in recorded' : 'Check-out recorded'}>
@@ -397,13 +567,18 @@ export function Clock({
         </Panel>
       ) : (
         <Panel title={complete ? 'Shift completed' : name}>
-          <p>
-            {complete
-              ? 'Both attendance times are already recorded.'
-              : registrationNeeded ? 'An approved attendance credential is required to record this shift.'
-              : 'Scan your workplace code or use its PIN. Both methods need a fresh location reading.'}
-          </p>
-          {!registrationNeeded && !complete && work.workplace && work.schedule && (
+          {complete ? (
+            <p>Both attendance times are already recorded.</p>
+          ) : eligibilityBlocked && !deviceEligibilityCode && eligibility ? (
+            <EligibilityNotice eligibility={eligibility} timezone={tz} />
+          ) : registrationNeeded || deviceEligibilityCode ? (
+            <p>Complete attendance device verification before recording this shift.</p>
+          ) : !work.workplace || !work.schedule ? (
+            <p>Ask your supervisor to assign a workplace and schedule.</p>
+          ) : (
+            <p>Your location is checked while you scan the workplace QR code or enter its PIN.</p>
+          )}
+          {canClock && (
             <fieldset disabled={!!phase || pending || !!pendingRequestId}>
               <div className="row">
                 <button
@@ -471,14 +646,30 @@ export function Clock({
               )}
             </fieldset>
           )}
-          {(!work.workplace || !work.schedule) && (
-            <p>Ask your supervisor to assign a workplace and schedule.</p>
+          {location.progress?.state !== 'error' && (
+            <p role="status">{location.progress?.message ?? phase}</p>
           )}
-          <p role="status">{location.progress?.message ?? phase}
-            {location.progress?.best && ` Best uncertainty: ±${location.progress.best.coords.accuracy} m.`}
-          </p>
-          {location.progress && <button type="button" className="btn outline" onClick={location.cancel}>Cancel location</button>}
-          {!complete && <LocationHelp />}
+          {(location.progress?.state === 'detecting' || location.progress?.state === 'improving') && (
+            <button type="button" className="btn outline" onClick={location.cancel}>Cancel location</button>
+          )}
+          {location.progress?.state === 'error' && (
+            <div role="alert" className="error">
+              <p>{location.progress.message}</p>
+              <LocationHelp code={location.progress.code} />
+              <div className="row">
+                <button type="button" className="btn primary" onClick={() => {
+                  setError('')
+                  void location.retry().then(() => {
+                    if (lastCredential.current) void submit(lastCredential.current)
+                  }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Unable to detect your location.'))
+                }}>Retry location</button>
+                <button type="button" className="btn outline" onClick={() => {
+                  location.dismiss()
+                  setError('')
+                }}>Cancel</button>
+              </div>
+            </div>
+          )}
           {credentialException && (
             <div className="verification-recovery" role="status">
               <h3>Your attendance device could not be verified.</h3>
@@ -501,11 +692,11 @@ export function Clock({
                 >
                   Retry verification
                 </button>
-                <a className="text-link" href="#attendance-registration">Registration and replacement</a>
+                <Link className="text-link" href="/employee/device-setup">View device status or request a replacement</Link>
               </div>
             </div>
           )}
-          {phase && <Loading message="Verifying your attendance…" />}
+          {phase && <Loading message={phase} />}
           {(error || (pendingRequestId && !phase)) && (
             <div role="alert" className="error">
               {reviewRequired && <strong>Review required: </strong>}
@@ -543,7 +734,6 @@ export function Clock({
           History and corrections →
         </Link>
       </div>
-      {!registrationNeeded && securityPanel}
     </>
   )
 }

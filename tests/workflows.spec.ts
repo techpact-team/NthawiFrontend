@@ -6,6 +6,7 @@ import { createStore, SAMPLE_EMPLOYEE_ID } from '../lib/dev-fixtures/seed'
 import { toCsv } from '../lib/csv'
 import { attendanceFailureMessage } from '../lib/attendance/feedback'
 import { formatDuration } from '../lib/time'
+import { captureEvidence } from './release-evidence'
 
 async function role(page: Page, name: string) {
   await page.goto('/preview')
@@ -149,10 +150,12 @@ test('attendance rejection details map to actionable guidance', () => {
 
 test('public and account entry points at all target widths', async ({ page }) => {
   await page.goto('/')
-  for (const width of [360, 390, 768, 1024, 1440]) {
+  for (const width of [320, 360, 390, 414, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 850 })
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Know who')
+    await expect(page.getByText(/Start with Nthawi/i)).toHaveCount(0)
     await noOverflow(page)
+    if (width === 390) await captureEvidence(page, 'landing')
   }
   await page.getByRole('link', { name: 'Start your free trial' }).click()
   await expect(page.getByRole('heading', { name: 'Create your organisation' })).toBeVisible()
@@ -174,6 +177,16 @@ test('owner navigation, filters, tenant switch and resumable setup', async ({ pa
   page.on('pageerror', (e) => errors.push(e.message))
   await role(page, 'Organisation owner')
   await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible()
+  const period = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Attendance over the selected period' }) })
+  await expect(period.getByRole('table')).toBeVisible()
+  // Phase 41 moved the reporting-period controls to the dashboard header.
+  const dashboardFilters = page.getByRole('group', { name: 'Dashboard filters' })
+  await expect(dashboardFilters.getByRole('combobox', { name: 'Workplace', exact: true })).toBeVisible()
+  await expect(dashboardFilters.getByLabel('From', { exact: true })).toBeVisible()
+  await expect(dashboardFilters.getByLabel('Through', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Trend interval')).toBeVisible()
+  await expect(period.getByText(/Arrival mix:/)).toHaveCount(0)
+  await captureEvidence(page, 'attendance', period)
   for (const [group, url, label] of workspaceNav) {
     await openSectionLink(page, group, label)
     await expect(page).toHaveURL(new RegExp(`${base}/${url}$`))
@@ -284,17 +297,35 @@ test('owner creates an invited employee and exports attendance', async ({ page }
   await expect(dialog.getByRole('group', { name: 'Assignment and access' })).toBeVisible()
   await dialog.getByLabel('Full name').fill('Test Employee')
   await dialog.getByLabel('Email address').fill('employee@example.test')
-  await dialog.getByLabel('Employee ID').fill('QA-204')
+  await expect(dialog.getByLabel('Employee ID')).toHaveCount(0)
   await dialog.getByLabel('Position').fill('Shop assistant')
   await dialog.getByRole('button', { name: 'Create invitation' }).click()
+  const saved = dialog.getByRole('status').filter({ hasText: 'Test Employee has been saved.' })
+  await expect(saved).toBeVisible()
+  const generatedId = saved.locator('code')
+  await expect(generatedId).toHaveText(/^EMP-\d{4,}$/)
+  const employeeCode = (await generatedId.innerText()).trim()
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(dialog).not.toBeVisible()
+  // The sample directory starts with 13 employees, and Grid paginates 12
+  // records at a time. The newly appended employee belongs on page two.
+  const directory = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Employee directory', exact: true }) })
+  await expect(directory.locator('.grid-foot small')).toHaveText('1–12 of 14')
+  await directory.getByRole('button', { name: 'Next', exact: true }).click()
+  const newEmployee = directory.getByRole('row').filter({ has: page.getByRole('link', { name: 'Test Employee', exact: true }) })
+  await expect(newEmployee).toContainText(employeeCode)
+  await expect(newEmployee).toContainText('Invitation pending')
+  await directory.getByRole('button', { name: 'Previous', exact: true }).click()
   await page.getByRole('button', { name: 'Search and quick actions' }).click()
   const search = page.getByRole('combobox', { name: 'Search quick actions' })
-  await search.fill('QA-204')
+  await search.fill(employeeCode)
   await search.press('Enter')
-  await expect(page.getByRole('group', { name: 'Applied search' })).toContainText('QA-204')
-  await page.getByRole('link', { name: 'Test Employee' }).click()
+  await expect(page.getByRole('group', { name: 'Applied search' })).toContainText(employeeCode)
+  await expect(directory.locator('tbody tr')).toHaveCount(1)
+  await expect(newEmployee).toContainText(employeeCode)
+  await page.getByRole('link', { name: 'Test Employee', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Test Employee' })).toBeVisible()
+  await expect(page.locator('.page-heading')).toContainText(employeeCode)
   await page.goto(`${base}/attendance/records`)
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export CSV' }).click()
@@ -346,14 +377,18 @@ test('employee PIN checks distance before recording both shift events', async ({
   await context.setGeolocation({ latitude: -13.98312, longitude: 33.77418, accuracy: 10 })
   await page.getByRole('button', { name: 'Check out with PIN' }).click()
   await expect(page.getByRole('heading', { name: 'Check-out recorded' })).toBeVisible()
-  for (const name of ['History', 'Schedule', 'Profile']) {
-    await page
-      .getByRole('navigation', { name: 'Employee navigation' })
-      .getByRole('link', { name, exact: true })
-      .click()
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to home' }).click()
+  await expect(page.getByRole('link', { name: 'View completed shift' })).toBeVisible()
+
+  const navigation = page.getByRole('navigation', { name: 'Employee navigation' })
+  for (const [name, heading] of [['History', 'My attendance'], ['Schedule', 'My schedule']]) {
+    await navigation.getByRole('link', { name, exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible()
     await noOverflow(page)
   }
+  await navigation.getByRole('link', { name: 'Profile', exact: true }).click()
+  await expect(page.getByRole('main').getByRole('button', { name: 'Sign out' })).toBeVisible()
+  await noOverflow(page)
 })
 
 test('offline attempt stays pending; employee submits and owner reviews', async ({

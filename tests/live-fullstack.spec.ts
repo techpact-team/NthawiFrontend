@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { CLIENT_REVISION } from '../lib/api/revision'
 
 const MAILPIT_URL = process.env.NTHAWI_MAILPIT_URL || 'http://localhost:58025'
 const API_ORIGIN = process.env.NTHAWI_API_ORIGIN || 'http://localhost:3001'
@@ -67,6 +68,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   const orgName = `Lilongwe Depot ${suffix}`
   const password = 'VeryStrongNthawiPassphrase2026!'
   const newEmpPassword = 'EmployeeNewPassphrase2026!'
+  let employeeId = ''
 
   /* ── 1. Public pages, live plan catalogue, proxy security, and PWA checks ── */
   const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
@@ -86,7 +88,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect(swRes.status()).toBe(200)
   const serviceWorker = await swRes.text()
   expect(serviceWorker).toContain("url.pathname.startsWith('/api/v1/')")
-  expect(serviceWorker).toContain("const cacheName = 'nthawi-public-v5'")
+  expect(serviceWorker).toContain("const cacheName = 'nthawi-public-v6'")
   await expect.poll(() => ownerPage.evaluate(() => Boolean(navigator.serviceWorker?.controller))).toBe(true)
   const cachedPublicPaths = await ownerPage.evaluate(async () =>
     (await Promise.all((await caches.keys()).map(async (name) =>
@@ -119,7 +121,8 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await ownerPage.getByLabel('Email address').fill(ownerEmail)
   await ownerPage.getByLabel('New password').fill(password)
   await ownerPage.getByRole('button', { name: 'Create organisation' }).click()
-  await expect(ownerPage.getByText('Check your inbox')).toBeVisible()
+  await expect(ownerPage.getByText(/Registration request accepted/)).toBeVisible()
+  await expect(ownerPage.getByText(/does not confirm inbox delivery/i)).toBeVisible()
 
   // Confirm 202 registration did NOT establish a session
   const unauthMe = await ownerContext.request.get('/api/v1/auth/me')
@@ -135,7 +138,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await ownerPage.goto(activatePath)
   await ownerPage.getByLabel('New password').fill(password)
   await ownerPage.getByRole('button', { name: 'Continue' }).click()
-  await expect(ownerPage.getByRole('alert')).toBeVisible()
+  await expect(ownerPage.getByRole('main').getByRole('alert')).toBeVisible()
 
   await ownerPage.goto('/sign-in')
   await ownerPage.getByLabel('Email address').fill(ownerEmail)
@@ -207,21 +210,25 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await ownerPage.getByLabel('Grace period (minutes)').fill('60')
   await ownerPage.getByLabel('Unpaid break (minutes)').fill('30')
   await ownerPage.getByRole('button', { name: 'Save changes' }).click()
-  await expect(ownerPage.getByLabel('Employee ID')).toBeVisible()
+  await expect(ownerPage.getByLabel('Full name')).toBeVisible()
+  await expect(ownerPage.getByLabel('Employee ID')).toHaveCount(0)
 
   // Reload and verify server resumes at Employees setup
   await ownerPage.reload()
-  await expect(ownerPage.getByLabel('Employee ID')).toBeVisible()
+  await expect(ownerPage.getByLabel('Full name')).toBeVisible()
 
   await ownerPage.getByLabel('Full name').fill('Thandiwe Phiri')
-  await ownerPage.getByLabel('Employee ID').fill(`EMP-${suffix}`)
   await ownerPage.getByLabel('Email address').fill(employeeEmail)
   await ownerPage.getByLabel('Position').fill('Sales Assistant')
   await ownerPage.locator('select[name="workplaceId"]').selectOption({ label: 'Main Gate' })
   await ownerPage.locator('select[name="scheduleId"]').selectOption({ label: 'All-week Day Shift' })
+  const employeeCreated = ownerPage.waitForResponse(res => res.url().endsWith('/employees') && res.request().method() === 'POST')
   await ownerPage.getByRole('button', { name: 'Create invitation' }).click()
+  const createdEmployee = await employeeCreated
+  expect(createdEmployee.status()).toBe(201)
+  employeeId = (await createdEmployee.json()).id
 
-  // Step: QR poster + completion
+  // The saved first employee advances backend onboarding to the poster step.
   await expect(ownerPage.getByRole('img', { name: 'Workplace QR code for Main Gate' })).toBeVisible()
   const qrDataUrl = await ownerPage
     .getByRole('img', { name: 'Workplace QR code for Main Gate' })
@@ -230,6 +237,30 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
 
   await ownerPage.getByRole('button', { name: 'Complete setup' }).click()
   await expect(ownerPage.getByText('Your workforce workspace is ready.')).toBeVisible()
+
+  // Editing weekly defaults through the existing owner form must preserve a different weekday.
+  const editedSchedules = `/api/v1/organisations/${orgSlug}/schedules`
+  const fridayHours = { dayOfWeek: 5, startTime: '21:30', endTime: '05:15', breakMinutes: 15 }
+  const varied = await ownerContext.request.post(editedSchedules, {
+    headers: { origin: FRONTEND_URL, 'x-nthawi-request': '1', 'x-nthawi-client': CLIENT_REVISION },
+    data: { name: 'Varied hours', days: [1, 5], startTime: '08:00', endTime: '17:00', breakMinutes: 30,
+      graceMinutes: 5, dayOverrides: [fridayHours] },
+  })
+  expect(varied.status()).toBe(201)
+  const variedSchedule = await varied.json()
+  await ownerPage.goto(`/workspace/${orgSlug}/schedules`)
+  const variedRow = ownerPage.getByRole('row', { name: /Varied hours/ })
+  await expect(variedRow).toContainText('21:30–05:15 (+1 day)')
+  await variedRow.getByRole('button', { name: 'Edit' }).click()
+  const editSchedule = ownerPage.getByRole('dialog')
+  await editSchedule.getByLabel('Schedule name').fill('Updated varied hours')
+  const savedSchedule = ownerPage.waitForResponse(res =>
+    res.url().endsWith(`/schedules/${variedSchedule.id}`) && res.request().method() === 'PUT',
+  )
+  await editSchedule.getByRole('button', { name: 'Save changes' }).click()
+  const saved = await savedSchedule
+  expect(saved.status()).toBe(200)
+  expect((await saved.json()).workingDays).toContainEqual({ ...fridayHours, endsNextDay: true })
 
   // Create second workplace + supervisor assigned only to Main Gate
   await ownerPage.goto(`/workspace/${orgSlug}/workplaces`)
@@ -391,13 +422,14 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await ownerPage.getByRole('button', { name: 'Add employee' }).click()
   const empDialog = ownerPage.getByRole('dialog')
   await empDialog.getByLabel('Full name').fill('Kondwani Nyirenda')
-  await empDialog.getByLabel('Employee ID').fill(`SUP-${suffix}`)
   await empDialog.getByLabel('Email address').fill(supervisorEmail)
   await empDialog.getByLabel('Position').fill('Floor Supervisor')
   await empDialog.locator('select[name="workplaceId"]').selectOption({ label: 'Main Gate' })
   await empDialog.locator('select[name="scheduleId"]').selectOption({ label: 'All-week Day Shift' })
   await empDialog.locator('select[name="role"]').selectOption('supervisor')
   await empDialog.getByRole('button', { name: 'Create invitation' }).click()
+  await expect(empDialog.getByText('Kondwani Nyirenda has been saved.')).toBeVisible()
+  await empDialog.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(empDialog).not.toBeVisible()
 
   /* ── 4. Employee invitation -> GPS/PIN/QR clock-in & out -> offline -> correction ── */
@@ -411,6 +443,11 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
 
   await empPage.goto(empInvitePath)
   await expect(empPage.getByText(`Thandiwe Phiri, join ${orgName}`)).toBeVisible()
+  // Preview is read-only: opening the same link again must still show the form.
+  const secondPreview = await empContext.newPage()
+  await secondPreview.goto(empInvitePath)
+  await expect(secondPreview.getByText(`Thandiwe Phiri, join ${orgName}`)).toBeVisible()
+  await secondPreview.close()
   await empPage.getByLabel('New password').fill(password)
   await empPage.getByRole('button', { name: 'Continue' }).click()
   await expect(empPage.getByText('Your account is ready')).toBeVisible()
@@ -426,17 +463,6 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await empPage.goto(`/workspace/${orgSlug}/dashboard`)
   await expect(empPage.getByRole('heading', { name: 'Access is restricted' })).toBeVisible()
 
-  // Out-of-boundary PIN clock attempt -> backend returns 201 success:false outside_boundary
-  await empPage.goto('/employee/clock')
-  await empPage.getByRole('button', { name: 'Enter PIN' }).click()
-  await empPage.getByLabel('Workplace PIN').fill(workplacePin)
-  await empContext.setGeolocation({ latitude: 0, longitude: 0, accuracy: 10 })
-  await empPage.getByRole('button', { name: 'Check in with PIN' }).click()
-  await expect(empPage.getByRole('main').getByRole('alert')).toContainText(
-    'outside the permitted workplace boundary',
-  )
-
-  // Move inside geofence and scan the real QR poster via emulated camera
   const cdp = await empContext.newCDPSession(empPage)
   await cdp.send('WebAuthn.enable')
   const authenticatorOptions = {
@@ -458,108 +484,83 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
     await ownerPage.getByRole('dialog').getByRole('button', { name: decision }).click()
     await expect(ownerPage.getByRole('dialog')).not.toBeVisible()
   }
-  await setPolicy('required_non_backup')
-  await empPage.reload()
-  await expect(empPage.getByRole('button', { name: 'Open camera' })).toHaveCount(0)
-  await empPage.getByRole('button', { name: 'Register attendance credential' }).click()
-  await expect(empPage.getByText(/Registration awaiting employer approval/)).toBeVisible()
-  await expect(empPage.getByRole('button', { name: 'Enter PIN' })).toHaveCount(0)
-  const assertionOptionsPath = `/api/v1/organisations/${orgSlug}/attendance/security/assertion/options`
-  const requestOptions = () => empContext.request.post(assertionOptionsPath, {
-    headers: { origin: FRONTEND_URL, 'x-nthawi-request': '1', 'x-nthawi-client': '36.1' },
-    data: { action: 'CHECK_IN', clientRequestId: randomUUID() },
-  })
-  const pendingOptions = await requestOptions()
-  expect(pendingOptions.ok()).toBe(false)
-  expect((await pendingOptions.json()).error.code).toBe('CREDENTIAL_PENDING')
-  await review('Approve registration')
-  await empPage.reload()
-  await expect(empPage.getByText(/Your account has an approved attendance credential/)).toBeVisible()
-  const verifiedActions: string[] = []
-  empPage.on('request', req => {
-    if (req.url().endsWith('/attendance/attempts') && req.method() === 'POST') {
-      const body = req.postDataJSON()
-      if (body.assertion?.signature) verifiedActions.push(body.action)
+  async function issueRegistrationCode(action: string) {
+    await ownerPage.reload()
+    const employeeRow = ownerPage.locator('.review-table tbody tr').filter({ hasText: 'Thandiwe Phiri' })
+    await employeeRow.getByRole('button', { name: action }).click()
+    const dialog = ownerPage.getByRole('dialog').last()
+    await dialog.getByLabel(/I verified Thandiwe Phiri.s identity in person/).check()
+    const response = ownerPage.waitForResponse(res =>
+      res.url().endsWith(`/attendance/security/employees/${employeeId}/registration-code`) &&
+      res.request().method() === 'POST')
+    await dialog.getByRole('button', { name: 'Generate one-time code' }).click()
+    const issued = await response
+    expect(issued.status()).toBe(201)
+    return (await dialog.locator('output').textContent())!.trim()
+  }
+  async function completeDeviceSetup(registrationCode: string, replacement = false) {
+    await empPage.goto('/employee/home')
+    if (replacement) await empPage.getByRole('link', { name: 'Device', exact: true }).click()
+    else await empPage.getByRole('link', { name: 'Open device setup', exact: true }).click()
+    await expect(empPage).toHaveURL(/\/employee\/device-setup$/)
+    await expect(empPage.getByLabel('One-time registration code')).toBeVisible()
+    if (!replacement) {
+      await empPage.getByLabel('One-time registration code').fill('A'.repeat(22))
+      const invalid = empPage.waitForResponse(res =>
+        res.url().endsWith('/attendance/security/registration/options') && res.request().method() === 'POST',
+      )
+      await empPage.getByRole('button', { name: 'Verify attendance device' }).click()
+      const response = await invalid
+      expect(response.status()).toBe(403)
+      expect((await response.json()).error.code).toBe('INVALID_REGISTRATION_CODE')
+      await expect(empPage.getByRole('alert').filter({ hasText: /may have expired.*fresh code/ })).toBeVisible()
     }
-  })
-  await empContext.addInitScript(
-    ({ image }) => {
-      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
-        value: async () => {
-          const canvas = document.createElement('canvas')
-          canvas.width = canvas.height = 480
-          const frame = new Image()
-          frame.src = image
-          await frame.decode()
-          const stream = canvas.captureStream(5)
-          const paint = () => canvas.getContext('2d')!.drawImage(frame, 0, 0, 480, 480)
-          paint()
-          const timer = setInterval(() => {
-            if (stream.active) paint()
-            else clearInterval(timer)
-          }, 150)
-          return stream
-        },
+    await empPage.getByLabel('One-time registration code').fill(registrationCode)
+    const options = empPage.waitForResponse(res =>
+      res.url().endsWith('/attendance/security/registration/options') && res.request().method() === 'POST',
+    )
+    const registered = empPage.waitForResponse(res =>
+      res.url().endsWith('/attendance/security/registration') && res.request().method() === 'POST',
+    )
+    await empPage.getByRole('button', { name: 'Verify attendance device' }).click()
+    expect((await options).status()).toBe(201)
+    const verification = await registered
+    expect(verification.status()).toBe(201)
+    const credential = await verification.json()
+    expect(credential).toMatchObject({ status: 'pending', attendanceDeviceId: expect.stringMatching(/^NTW-/) })
+    await expect(empPage.getByRole('main')).not.toContainText(credential.attendanceDeviceId)
+    await expect(empPage.getByRole('main')).not.toContainText(credential.id)
+    if (replacement) {
+      await expect(empPage.getByText(/A replacement device is waiting for employer approval/)).toBeVisible()
+      await expect(empPage.getByRole('heading', { name: 'Device registered', exact: true })).toBeVisible()
+      const state = await empContext.request.get(`/api/v1/organisations/${orgSlug}/attendance/security/status`)
+      expect(state.ok()).toBe(true)
+      expect(await state.json()).toMatchObject({
+        detail: 'pending_approval',
+        canClockInWithDevice: true,
       })
-    },
-    { image: qrDataUrl! },
-  )
-  await empPage.reload()
-  await empPage.getByRole('button', { name: 'Open camera' }).click()
-  const checkInRecorded = empPage.getByRole('heading', { name: 'Check-in recorded' })
-  // Keep the emulated fix fresh while the camera imports and decodes the poster.
-  await expect.poll(async () => {
-    await empContext.setGeolocation({ latitude: -13.98312, longitude: 33.77418, accuracy: 8 })
-    return checkInRecorded.isVisible()
-  }, { timeout: 20_000, intervals: [250] }).toBe(true)
-
-  // Clock out with PIN inside boundary
-  await empPage.getByRole('link', { name: 'Back to home' }).click()
-  await empPage.getByRole('link', { name: 'Clock out', exact: true }).click()
-  await empPage.getByRole('button', { name: 'Enter PIN' }).click()
-  await empPage.getByLabel('Workplace PIN').fill(workplacePin)
-  await empContext.setGeolocation({ latitude: -13.98312, longitude: 33.77418, accuracy: 8 })
-  // Lose only the browser's checkout response after the real API commits the signed attempt.
-  let checkoutRequestId = ''
-  await empPage.route('**/attendance/attempts', async route => {
-    checkoutRequestId = route.request().postDataJSON().clientRequestId
-    const receipt = await route.fetch()
-    expect(receipt.status()).toBe(201)
-    expect((await receipt.json()).success).toBe(true)
-    await route.abort('failed')
-  }, { times: 1 })
-  await empPage.getByRole('button', { name: 'Check out with PIN' }).click()
-  await expect(empPage.getByRole('heading', { name: 'Check-out recorded' })).toBeVisible()
-  await expect(empPage.getByText('Gross elapsed hours:')).toBeVisible()
-  expect(verifiedActions).toEqual(['CHECK_IN', 'CHECK_OUT'])
-  expect(checkoutRequestId).toMatch(/^[a-f0-9-]{36}$/)
-  expect(sql(`select count(*) from attendance_attempts where client_request_id='${checkoutRequestId}'`)).toBe('1')
-  await cdp.send('WebAuthn.removeVirtualAuthenticator', firstDevice)
-  await cdp.send('WebAuthn.addVirtualAuthenticator', { options: authenticatorOptions })
-  await empPage.getByText('Lost or replaced your phone?').click()
-  await empPage.getByRole('button', { name: 'Register replacement credential' }).click()
-  await expect(empPage.getByText(/Registration awaiting employer approval/)).toBeVisible()
-  await review('Approve registration')
-  await empPage.reload()
-  const myCredentials = empPage.locator('#attendance-registration')
-  await expect(myCredentials.getByText('Revoked', { exact: true })).toHaveCount(1)
-  await expect(myCredentials.getByText('Approved', { exact: true })).toHaveCount(1)
-  await review('Revoke credential')
-  await empPage.reload()
-  await expect(myCredentials.getByText('Revoked', { exact: true })).toHaveCount(2)
-  const revokedOptions = await requestOptions()
-  expect(revokedOptions.ok()).toBe(false)
-  expect((await revokedOptions.json()).error.code).toBe('CREDENTIAL_REVOKED')
-  // The remaining receipt tests exercise the optional-policy contract on this disposable tenant.
+      expect(sql(`select count(*) from personal_credentials where employee_id='${employeeId}' and status='approved'`)).toBe('1')
+    } else {
+      await expect(empPage.getByRole('heading', { name: 'Registration pending', exact: true })).toBeVisible()
+    }
+    // Device references remain available to the employer, never in the employee PWA.
+    await ownerPage.reload()
+    const reviewRow = ownerPage.locator('.review-table tbody tr').filter({ hasText: credential.attendanceDeviceId })
+    await expect(reviewRow).toHaveCount(1)
+    await expect(reviewRow.getByText(credential.attendanceDeviceId, { exact: true })).toBeVisible()
+    await expect(reviewRow.getByRole('button', { name: 'Approve registration' })).toBeVisible()
+  }
+  // Phase 41 checks shift eligibility before GPS validation. Exercise the
+  // rejection/receipt cases against an eligible, not-yet-completed shift,
+  // then enable required WebAuthn for the real clock-in/out journey.
   await setPolicy('optional')
-
   // Exercise the current receipt contract directly: fresh single fix, exact
   // accuracy and device capture time, business rejections inside HTTP 201,
   // receipt lookup by request id, and idempotent retry of an identical payload.
   const attendanceHeaders = {
     origin: FRONTEND_URL,
     'x-nthawi-request': '1',
-    'x-nthawi-client': '36.1',
+    'x-nthawi-client': CLIENT_REVISION,
   }
   const freshLocation = (
     overrides: Partial<{
@@ -641,6 +642,197 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
     sql(`select count(*) from attendance_attempts where client_request_id='${staleId}'`),
   ).toBe('1')
 
+  // A legacy placeholder is not usable for attendance; the receipt is a review
+  // outcome with canRetry=false, and the UI must direct the employee to an admin.
+  sql(`update workplaces set latitude=0, longitude=0, location_source=null,
+    location_accuracy_metres=null, location_captured_at=null,
+    location_confirmed_at=null, location_confirmed_by=null
+    where id='${workplace.id}'`)
+  try {
+    const invalidConfiguration = await submitAttempt(attempt(freshLocation()))
+    expect(invalidConfiguration).toMatchObject({
+      success: false,
+      verificationStatus: 'REVIEW_REQUIRED',
+      error: {
+        code: 'invalid_workplace_configuration',
+        canRetry: false,
+        canRequestCorrection: true,
+      },
+    })
+  } finally {
+    // Restore the row so the remaining supervisor/report journey sees a valid site.
+    const quoted = (value: string | null | undefined) => (value == null ? 'null' : `'${value}'`)
+    sql(`update workplaces set latitude=${workplace.latitude}, longitude=${workplace.longitude},
+      radius_metres=${workplace.radiusMeters}, max_accuracy_metres=${workplace.maxAccuracyMetres ?? 50},
+      location_source=${quoted(workplace.locationSource)},
+      location_accuracy_metres=${workplace.locationAccuracyMetres ?? 'null'},
+      location_captured_at=${quoted(workplace.locationCapturedAt)},
+      location_confirmed_at=${quoted(workplace.locationConfirmedAt)},
+      location_confirmed_by=${quoted(workplace.locationConfirmedBy)}
+      where id='${workplace.id}'`)
+  }
+
+  await setPolicy('required_non_backup')
+  const myContext = await empContext.request.get(`/api/v1/organisations/${orgSlug}/attendance/me/today`)
+  expect(myContext.ok()).toBe(true)
+  expect(await myContext.json()).toMatchObject({
+    employee: { attendanceReady: false, attendanceRegistrationState: 'not_registered' },
+    scheduleDay: { isRestDay: false },
+  })
+  await empPage.goto('/employee/home')
+  await expect(empPage.getByRole('region', { name: 'Your shift' })).toContainText('12:00 AM – 11:59 PM')
+  await empPage.getByRole('link', { name: 'Open device setup', exact: true }).click()
+  await expect(empPage.getByText(/Ask your employer to verify your identity/)).toBeVisible()
+  await expect(empPage.getByLabel('One-time registration code')).toHaveCount(0)
+  await empPage.goto('/employee/clock')
+  await expect(empPage.getByRole('link', { name: 'Open device setup' })).toBeVisible()
+  await expect(empPage.getByRole('button', { name: 'Open camera' })).toHaveCount(0)
+  const firstRegistrationCode = await issueRegistrationCode('Register attendance device')
+  await completeDeviceSetup(firstRegistrationCode)
+  await empPage.goto('/employee/home')
+  await expect(empPage.getByText('Registration pending. Awaiting employer approval.')).toBeVisible()
+  await expect(empPage.getByRole('link', { name: 'Open device setup' })).toHaveCount(0)
+  await empPage.goto('/employee/clock')
+  await expect(empPage.locator('.readiness')).toContainText('Your registration is awaiting employer approval.')
+  await expect(empPage.getByRole('button', { name: 'Enter PIN' })).toHaveCount(0)
+  const assertionOptionsPath = `/api/v1/organisations/${orgSlug}/attendance/security/assertion/options`
+  const requestOptions = () => empContext.request.post(assertionOptionsPath, {
+    headers: { origin: FRONTEND_URL, 'x-nthawi-request': '1', 'x-nthawi-client': CLIENT_REVISION },
+    data: {
+      action: 'CHECK_IN', clientRequestId: randomUUID(),
+      credential: { method: 'PIN', workplaceId: workplace.id, pin: workplacePin },
+      location: { latitude: -13.98312, longitude: 33.77418, accuracyMetres: 8, capturedAt: new Date().toISOString() },
+    },
+  })
+  const pendingOptions = await requestOptions()
+  expect(pendingOptions.ok()).toBe(false)
+  expect((await pendingOptions.json()).error.code).toBe('CREDENTIAL_PENDING')
+  await review('Approve registration')
+  await empPage.goto('/employee/home')
+  await expect(empPage.getByText('Device registered.')).toBeVisible()
+  await expect(empPage.getByRole('main')).not.toContainText(/Attendance ID|Device ID|NTW-/)
+  await expect(empPage.getByRole('link', { name: 'Open device setup' })).toHaveCount(0)
+  await empContext.setGeolocation({ latitude: 0, longitude: 0, accuracy: 10 })
+  await empPage.getByRole('link', { name: 'Clock in' }).click()
+  await expect(empPage.getByText('Device registered.')).toBeVisible()
+  await expect(empPage.getByText('Location verified.')).toBeVisible()
+  const verifiedActions: string[] = []
+  empPage.on('request', req => {
+    if (req.url().endsWith('/attendance/attempts') && req.method() === 'POST') {
+      const body = req.postDataJSON()
+      if (body.assertion?.signature) verifiedActions.push(body.action)
+    }
+  })
+  // The same approved device signs the rejected PIN and both recorded shift events.
+  await empPage.getByRole('button', { name: 'Enter PIN' }).click()
+  await empPage.getByLabel('Workplace PIN').fill(workplacePin)
+  const outsidePinResponse = empPage.waitForResponse(res => res.url().endsWith('/attendance/attempts') && res.request().method() === 'POST')
+  await empPage.getByRole('button', { name: 'Check in with PIN' }).click()
+  const rejected = await outsidePinResponse
+  expect(rejected.status()).toBe(201)
+  expect(await rejected.json()).toMatchObject({ success: false, error: { code: 'outside_boundary' } })
+  await expect(empPage.getByRole('main').getByRole('alert')).toContainText('outside the permitted workplace boundary')
+
+  // Move inside the geofence before reloading /employee/clock so mount-time acquisition captures the site coordinates.
+  await empContext.setGeolocation({ latitude: -13.98312, longitude: 33.77418, accuracy: 8 })
+  await empContext.addInitScript(
+    ({ image }) => {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: async () => {
+          const canvas = document.createElement('canvas')
+          canvas.width = canvas.height = 480
+          const frame = new Image()
+          frame.src = image
+          await frame.decode()
+          const stream = canvas.captureStream(5)
+          const paint = () => canvas.getContext('2d')!.drawImage(frame, 0, 0, 480, 480)
+          paint()
+          const timer = setInterval(() => {
+            if (stream.active) paint()
+            else clearInterval(timer)
+          }, 150)
+          return stream
+        },
+      })
+    },
+    { image: qrDataUrl! },
+  )
+  await empPage.reload()
+  await expect(empPage.getByText('Location verified.')).toBeVisible()
+  const qrCheckInResponse = empPage.waitForResponse(
+    res => res.url().endsWith('/attendance/attempts') && res.request().method() === 'POST',
+  )
+  await empPage.getByRole('button', { name: 'Open camera' }).click()
+  const qrAttempt = await qrCheckInResponse
+  expect(qrAttempt.status()).toBe(201)
+  const qrReceipt = await qrAttempt.json()
+  expect(qrReceipt).toMatchObject({
+    success: true,
+    data: {
+      action: 'CHECK_IN',
+      method: 'QR',
+      verificationStatus: 'ACCEPTED',
+      workplace: { name: 'Main Gate' },
+      record: { workplaceId: workplace.id },
+    },
+  })
+  expect(qrReceipt.data.attemptId).toMatch(/^[a-f0-9-]{36}$/)
+  expect(qrReceipt.data.distanceMetres).toBeLessThan(150)
+  await expect(empPage.getByRole('heading', { name: 'Check-in recorded' })).toBeVisible()
+  expect(sql(`select verification_result from attendance_attempts where id='${qrReceipt.data.attemptId}'`)).toBe('ACCEPTED')
+
+  // Clock out with PIN inside boundary
+  await empPage.getByRole('link', { name: 'Back to home' }).click()
+  await empContext.setGeolocation({ latitude: -13.98312, longitude: 33.77418, accuracy: 8 })
+  await empPage.getByRole('link', { name: 'Clock out', exact: true }).click()
+  await expect(empPage.getByText('Location verified.')).toBeVisible()
+  await empPage.getByRole('button', { name: 'Enter PIN' }).click()
+  await empPage.getByLabel('Workplace PIN').fill(workplacePin)
+  // Lose only the browser's checkout response after the real API commits the signed attempt.
+  let checkoutRequestId = ''
+  await empPage.route('**/attendance/attempts', async route => {
+    checkoutRequestId = route.request().postDataJSON().clientRequestId
+    const receipt = await route.fetch()
+    expect(receipt.status()).toBe(201)
+    expect((await receipt.json()).success).toBe(true)
+    await route.abort('failed')
+  }, { times: 1 })
+  await empPage.getByRole('button', { name: 'Check out with PIN' }).click()
+  await expect(empPage.getByRole('heading', { name: 'Check-out recorded' })).toBeVisible()
+  await expect(empPage.getByText('Gross elapsed hours:')).toBeVisible()
+  expect(verifiedActions).toEqual(['CHECK_IN', 'CHECK_IN', 'CHECK_OUT'])
+  expect(checkoutRequestId).toMatch(/^[a-f0-9-]{36}$/)
+  expect(sql(`select count(*) from attendance_attempts where client_request_id='${checkoutRequestId}'`)).toBe('1')
+  await empPage.getByRole('link', { name: 'Back to home' }).click()
+  await expect(empPage.getByRole('link', { name: 'View completed shift' })).toBeVisible()
+  await cdp.send('WebAuthn.removeVirtualAuthenticator', firstDevice)
+  const replacementDevice = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: authenticatorOptions })
+  await empPage.goto('/employee/device-setup')
+  const replacementRequest = empPage.waitForResponse(res =>
+    res.url().endsWith('/attendance/security/replacement-requests') && res.request().method() === 'POST')
+  await empPage.getByRole('button', { name: 'Request a replacement' }).click()
+  expect((await replacementRequest).status()).toBe(204)
+  const replacementCode = await issueRegistrationCode('Authorise replacement device')
+  await completeDeviceSetup(replacementCode, true)
+  await review('Approve registration')
+  await empPage.goto('/employee/clock')
+  await expect(empPage.getByText('Device registered.')).toBeVisible()
+  expect(sql(`select count(*) from personal_credentials where employee_id='${employeeId}' and status='revoked'`)).toBe('1')
+  await review('Revoke credential')
+  await empPage.reload()
+  expect(sql(`select count(*) from personal_credentials where employee_id='${employeeId}' and status='revoked'`)).toBe('2')
+  const revokedOptions = await requestOptions()
+  expect(revokedOptions.ok()).toBe(false)
+  expect((await revokedOptions.json()).error.code).toBe('CREDENTIAL_REVOKED')
+  await cdp.send('WebAuthn.removeVirtualAuthenticator', replacementDevice)
+  // Continue the remaining correction/report journey under optional device policy.
+  await setPolicy('optional')
+
+  // A completed shift must not be checked in again, even after the
+  // organisation returns to its optional device policy.
+  const duplicate = await submitAttempt(attempt())
+  expect(duplicate).toMatchObject({ success: false, error: { code: 'duplicate_check_in' } })
+
   // Submit a correction request from history
   await empPage.getByRole('link', { name: 'History and corrections →' }).click()
   await noHorizontalOverflow(empPage)
@@ -682,33 +874,6 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect(draftCheck).not.toContain('-13.98')
   await empPage.evaluate(() => localStorage.removeItem('nthawi.pending:test-offline'))
   await empContext.setOffline(false)
-
-  // A legacy placeholder is not usable for attendance; the receipt is a review
-  // outcome with canRetry=false, and the UI must direct the employee to an admin.
-  sql(`update workplaces set latitude=0, longitude=0, location_source=null,
-    location_accuracy_metres=null, location_captured_at=null,
-    location_confirmed_at=null, location_confirmed_by=null
-    where id='${workplace.id}'`)
-  const invalidConfiguration = await submitAttempt(attempt(freshLocation()))
-  expect(invalidConfiguration).toMatchObject({
-    success: false,
-    verificationStatus: 'REVIEW_REQUIRED',
-    error: {
-      code: 'invalid_workplace_configuration',
-      canRetry: false,
-      canRequestCorrection: true,
-    },
-  })
-  // Restore the row so the remaining supervisor/report journey sees a valid site.
-  const quoted = (value: string | null | undefined) => (value == null ? 'null' : `'${value}'`)
-  sql(`update workplaces set latitude=${workplace.latitude}, longitude=${workplace.longitude},
-    radius_metres=${workplace.radiusMeters}, max_accuracy_metres=${workplace.maxAccuracyMetres ?? 50},
-    location_source=${quoted(workplace.locationSource)},
-    location_accuracy_metres=${workplace.locationAccuracyMetres ?? 'null'},
-    location_captured_at=${quoted(workplace.locationCapturedAt)},
-    location_confirmed_at=${quoted(workplace.locationConfirmedAt)},
-    location_confirmed_by=${quoted(workplace.locationConfirmedBy)}
-    where id='${workplace.id}'`)
 
   /* ── 5. Supervisor invitation -> workplace scoping -> correction review ── */
   const supInvitePath = await waitForEmailLink(request, supervisorEmail, '/invitation')

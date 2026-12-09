@@ -94,6 +94,7 @@ export interface WorkplaceSummary {
   radiusMeters: number
   maxAccuracyMetres?: number
   geofenceEnabled: boolean
+  timezone?: string
 }
 
 export interface Workplace extends WorkplaceSummary {
@@ -112,11 +113,14 @@ export interface Workplace extends WorkplaceSummary {
 /** 0 = Sunday … 6 = Saturday. */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6
 
+type ApiSchemas = import('@/docs/contracts/v1/api-types').components['schemas']
+
 export interface Schedule {
   id: ID
   organisationId: ID
   name: string
   days: Weekday[]
+  workingDays?: ApiSchemas['ScheduleWorkingDayResponse'][]
   startTime: TimeOfDay
   /** An end time at or before the start time means the shift ends the next day. */
   endTime: TimeOfDay
@@ -126,8 +130,49 @@ export interface Schedule {
   flexible: boolean
 }
 
-export type EmployeeStatus = 'active' | 'invited' | 'deactivated'
+export type EmployeeStatus = 'active' | 'invited' | 'deactivated' | 'removed'
 export type EmployeeRole = 'employee' | 'supervisor'
+
+export interface EmployeeInvitationStatus {
+  status: 'not_invited' | 'pending' | 'accepted' | 'revoked' | 'expired'
+  expiresAt: ISODateTime | null
+  validityHours: number
+  lastSendingAttemptAt: ISODateTime | null
+  deliveryStatus:
+    | 'not_sent'
+    | 'queued'
+    | 'sending'
+    | 'temporary_failure'
+    | 'permanent_failure'
+    | 'exhausted'
+    | 'accepted'
+  attempts: number
+  providerAccepted: boolean
+  confirmedDelivery: boolean
+  failureReason: string | null
+  resendPermitted: boolean
+}
+
+export type DeviceRegistrationStatus = 'registered' | 'pending' | 'required' | 'revoked'
+
+export interface DeviceRegistrationSummary {
+  status: DeviceRegistrationStatus
+  detail: NonNullable<ApiSchemas['EmployeeResponse']['attendanceRegistrationState']>
+  policy: 'optional' | 'required' | 'required_non_backup'
+  deviceRequired: boolean
+  canClockInWithDevice: boolean
+  approvedDeviceReference: string | null
+  revocationReason: string | null
+}
+
+export interface ClockInEligibility {
+  eligible: boolean
+  action: 'CHECK_IN' | 'CHECK_OUT' | null
+  code: string | null
+  message: string | null
+  windowOpensAt: ISODateTime | null
+  windowClosesAt: ISODateTime | null
+}
 
 export interface Employee {
   id: ID
@@ -146,6 +191,11 @@ export interface Employee {
   createdAt: ISODateTime
   invitedAt?: ISODateTime
   deactivatedAt?: ISODateTime
+  /** Backend time of the employee's outstanding lost-device replacement request. */
+  replacementRequestedAt?: ISODateTime | null
+  attendanceRegistrationState?: ApiSchemas['EmployeeResponse']['attendanceRegistrationState']
+  attendanceReady?: boolean
+  approvedAttendanceDeviceId?: string | null
 }
 
 /* ── Attendance ───────────────────────────────────────────────────────── */
@@ -261,6 +311,12 @@ export type AttendanceFailureCode =
   | 'attendance_verification_failed'
   | 'credential_revoked'
   | 'credential_pending'
+  | 'device_registration_required'
+  | 'inactive_employee'
+  | 'missing_schedule_assignment'
+  | 'no_scheduled_shift'
+  | 'clock_in_window_not_open'
+  | 'clock_in_window_closed'
   | AttemptFailure
   | 'invalid_workplace_configuration'
   | 'duplicate_check_in'
@@ -338,6 +394,7 @@ export interface CorrectionInput {
   proposedCheckOut?: TimeOfDay
   reason: string
   supportingInfo?: string
+  clientRequestId?: string
 }
 
 /* ── Notifications ────────────────────────────────────────────────────── */
@@ -420,6 +477,12 @@ export interface MyWorkContext {
   employee: Employee
   workplace: WorkplaceSummary | null
   schedule: Schedule | null
+  date?: ISODate
+  scheduleDay?: ApiSchemas['AttendanceScheduleDayResponse'] | null
+  records?: AttendanceRecord[]
+  openSession?: AttendanceRecord | null
+  deviceRegistration?: DeviceRegistrationSummary
+  clockInEligibility?: ClockInEligibility
 }
 
 /* ── Platform administration ──────────────────────────────────────────── */
@@ -470,13 +533,100 @@ export interface PlatformHealth {
   services: { id: string; name: string; state: ServiceState; note?: string }[]
 }
 
+export type PlatformAdminStatus = 'PENDING_ENROLMENT' | 'ACTIVE' | 'SUSPENDED' | 'REVOKED'
+
+export interface PlatformAdmin {
+  id: ID
+  userId: ID
+  email: string
+  fullName: string
+  userStatus: 'PENDING' | 'ACTIVE' | 'INACTIVE'
+  status: PlatformAdminStatus
+  mfaEnrolled: boolean
+  createdAt: ISODateTime
+  activatedAt: ISODateTime | null
+  revokedAt: ISODateTime | null
+  lastLoginAt: ISODateTime | null
+}
+
+export interface PlatformAdminInvitation {
+  id: ID
+  email: string
+  fullName: string
+  kind: 'bootstrap' | 'invite'
+  status: 'pending' | 'accepted' | 'revoked' | 'expired'
+  expiresAt: ISODateTime
+  acceptedAt: ISODateTime | null
+  revokedAt: ISODateTime | null
+  emailVerifiedAt: ISODateTime | null
+  createdAt: ISODateTime
+}
+
+export interface PlatformAdminInvitationPreview {
+  email: string
+  fullName: string
+  kind: 'bootstrap' | 'invite'
+  status: 'pending'
+  expiresAt: ISODateTime
+  emailVerified: boolean
+  hasExistingAccount: boolean
+  mfaEnrolmentStarted: boolean
+}
+
+export interface PlatformAdminEnrolment {
+  secret: string
+  otpauthUri: string
+  issuer: string
+  accountName: string
+  expiresAt: ISODateTime
+}
+
+export interface PlatformAdminActivated {
+  id: ID
+  userId: ID
+  email: string
+  fullName: string
+  status: 'ACTIVE'
+  activatedAt: ISODateTime | null
+}
+
+export interface PlatformAuthAudit {
+  id: ID
+  userId: ID | null
+  actorUserId: ID | null
+  targetUserId: ID | null
+  action: string
+  metadata: Record<string, unknown> | null
+  createdAt: ISODateTime
+}
+
+export interface PlatformMailStatus {
+  queued: number
+  sending: number
+  accepted: number
+  temporaryFailure: number
+  permanentFailure: number
+  exhausted: number
+  providerAcceptanceOnly: boolean
+  confirmedDeliverySupported: boolean
+  recentFailures: {
+    id: ID
+    kind: string
+    status: 'temporary_failure' | 'permanent_failure' | 'exhausted'
+    attempts: number
+    reason: string | null
+    lastAttemptAt: ISODateTime | null
+    nextRetryAt: ISODateTime | null
+  }[]
+}
+
 /* ── Inputs ───────────────────────────────────────────────────────────── */
 
 export interface EmployeeInput {
   fullName: string
   email: string
   phone?: string
-  employeeCode: string
+  employeeCode?: string
   position: string
   workplaceId: ID | null
   scheduleId: ID | null
@@ -501,7 +651,9 @@ export interface WorkplaceInput {
   status?: 'active' | 'inactive'
 }
 
-export type ScheduleInput = Omit<Schedule, 'id' | 'organisationId'>
+export type ScheduleInput = Omit<Schedule, 'id' | 'organisationId' | 'workingDays'> & {
+  dayOverrides?: ApiSchemas['ScheduleDayOverrideInput'][]
+}
 
 export type OrganisationPatch = Partial<
   Pick<Organisation, 'name' | 'industry' | 'contactEmail' | 'contactPhone' | 'timezone'>
@@ -536,9 +688,80 @@ export interface DashboardTrendRow extends DashboardSummary {
   workplaceId: ID
 }
 
+export interface DashboardTrendBucket extends DashboardSummary {
+  period: string
+  from: ISODate
+  to: ISODate
+  absentPercent: number | null
+  latePercent: number | null
+  completedHours: number | null
+  averageCompletedHours: number | null
+}
+
+export interface DashboardWorkforceWorkplace {
+  workplaceId: ID | null
+  workplaceName: string
+  total: number
+  active: number
+  invited: number
+  awaitingActivation: number
+  deactivated: number
+}
+
+export interface WorkingHoursBucket {
+  completedSessions: number
+  incompleteSessions: number
+  openSessions: number
+  totalCompletedSeconds: number | null
+  totalCompletedHours: number | null
+  averageCompletedSeconds: number | null
+  averageCompletedHours: number | null
+}
+
+export interface WorkingHoursEmployee extends WorkingHoursBucket {
+  employeeId: ID
+  employeeCode: string
+  fullName: string
+}
+
+export interface WorkingHoursWorkplace extends WorkingHoursBucket {
+  workplaceId: ID
+  workplaceName: string
+}
+
+export interface DashboardAnalytics {
+  range: { from: ISODate; to: ISODate; timezone: string }
+  workforce: {
+    total: number
+    active: number
+    invited: number
+    awaitingActivation: number
+    deactivated: number
+    byWorkplace: DashboardWorkforceWorkplace[]
+  }
+  attendance: DashboardSummary & {
+    scheduledEmployees: number
+    presentEmployees: number
+    absentEmployees: number
+    lateEmployees: number
+    missingClockOuts: number
+    missingClockOutEmployees: number
+  }
+  trends: {
+    daily: DashboardTrendBucket[]
+    weekly: DashboardTrendBucket[]
+    monthly: DashboardTrendBucket[]
+  }
+  workingHours: WorkingHoursBucket & {
+    byEmployee: WorkingHoursEmployee[]
+    byWorkplace: WorkingHoursWorkplace[]
+  }
+}
+
 export interface Invitation {
   organisationName: string
   email: string
   fullName: string
   role: OrgRole
+  attendanceSetupPending?: boolean
 }

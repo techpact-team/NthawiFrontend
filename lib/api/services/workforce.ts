@@ -4,6 +4,7 @@ import { rememberIssuedPin } from '@/lib/api/ephemeral-pins'
 import type {
   Employee,
   EmployeeInput,
+  EmployeeInvitationStatus,
   EmployeeStatus,
   ID,
   Schedule,
@@ -33,6 +34,10 @@ export function mapEmployee(employee: EmployeeResponse): Employee {
     supervisedWorkplaceIds: employee.supervisedWorkplaceIds,
     status: employee.status as EmployeeStatus,
     createdAt: employee.createdAt,
+    replacementRequestedAt: employee.replacementRequestedAt,
+    attendanceRegistrationState: employee.attendanceRegistrationState,
+    attendanceReady: employee.attendanceReady,
+    approvedAttendanceDeviceId: employee.approvedAttendanceDeviceId,
   }
 }
 
@@ -73,6 +78,7 @@ export function mapSchedule(schedule: ScheduleResponse): Schedule {
     organisationId: schedule.organisationId,
     name: schedule.name,
     days: schedule.days as Weekday[],
+    workingDays: schedule.workingDays,
     startTime: schedule.startTime,
     endTime: schedule.endTime,
     graceMinutes: schedule.graceMinutes,
@@ -83,11 +89,12 @@ export function mapSchedule(schedule: ScheduleResponse): Schedule {
 
 function buildEmployeeBody(input: EmployeeInput): components['schemas']['EmployeeInput'] {
   const phone = input.phone?.trim()
+  const employeeCode = input.employeeCode?.trim()
   return {
     fullName: input.fullName.trim(),
     email: input.email.trim().toLowerCase(),
     ...(phone ? { phone } : {}),
-    employeeCode: input.employeeCode.trim(),
+    ...(employeeCode ? { employeeCode } : {}),
     position: input.position.trim(),
     role: input.role,
     workplaceId: input.workplaceId || null,
@@ -130,6 +137,7 @@ function buildScheduleBody(input: ScheduleInput): components['schemas']['Schedul
     endTime: input.endTime,
     graceMinutes: Math.round(input.graceMinutes),
     breakMinutes: Math.round(input.breakMinutes),
+    ...(input.dayOverrides?.length ? { dayOverrides: input.dayOverrides } : {}),
     flexible: false,
   }
 }
@@ -175,6 +183,18 @@ export const workforceService = {
       },
     )
     return mapEmployee(row)
+  },
+
+  async removeEmployee(org: string, id: ID): Promise<void> {
+    await getApiClient().request('/organisations/{org}/employees/{id}', 'delete', {
+      pathParams: { org, id },
+    })
+  },
+
+  async getEmployeeInvitationStatus(org: string, id: ID): Promise<EmployeeInvitationStatus> {
+    return getApiClient().request('/organisations/{org}/employees/{id}/invitation', 'get', {
+      pathParams: { org, id },
+    })
   },
 
   async resendInvitation(org: string, id: ID): Promise<void> {

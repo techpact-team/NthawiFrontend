@@ -153,6 +153,10 @@ const httpErrors = [
   [403, 'ATTENDANCE_VERIFICATION_FAILED'],
   [403, 'CREDENTIAL_PENDING'],
   [403, 'CREDENTIAL_REVOKED'],
+  [410, 'INVITATION_EXPIRED'],
+  [400, 'INVITATION_INVALID'],
+  [410, 'INVITATION_REVOKED'],
+  [409, 'INVITATION_ALREADY_USED'],
 ] as const
 
 for (const [status, code] of httpErrors) {
@@ -395,4 +399,45 @@ test('ephemeral workplace PIN memory store clears cleanly on invalidate or rotat
   expect(getIssuedPin('wp-1', '2026-12-01T10:05:00Z')).toBeUndefined()
   clearIssuedPins()
   expect(getIssuedPin('wp-1')).toBeUndefined()
+})
+
+test('Phase 41 error codes and proxy routes/idempotency headers are wired consistently', async () => {
+  const prevOrigin = process.env.NTHAWI_API_ORIGIN
+  const prevFetch = globalThis.fetch
+  let capturedHeaders = new Headers()
+  try {
+    process.env.NTHAWI_API_ORIGIN = 'http://localhost:3001'
+    globalThis.fetch = (async (_input, init) => {
+      capturedHeaders = new Headers(init?.headers)
+      return new Response(JSON.stringify({ id: 'cor-1' }), {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch
+
+    const res = await proxyPost(
+      new Request('http://localhost:3000/api/v1/organisations/chitsime/corrections', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'x-nthawi-request': '1',
+          'x-nthawi-client': '36.1',
+          'idempotency-key': '11111111-1111-4111-8111-111111111111',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ date: '2026-12-04', type: 'missed_check_in', reason: 'Retry test' }),
+      }) as unknown as NextRequest,
+      { params: Promise.resolve({ path: ['organisations', 'chitsime', 'corrections'] }) },
+    )
+    expect(res.status).toBe(201)
+    expect(capturedHeaders.get('idempotency-key')).toBe('11111111-1111-4111-8111-111111111111')
+
+    expect(isConflictError(new ApiHttpError('CORRECTION_REQUEST_CONFLICT', 409, 'Changed'))).toBe(true)
+    expect(isConflictError(new ApiHttpError('EMPLOYEE_HAS_ACTIVE_DEPENDENCIES', 409, 'Deps'))).toBe(true)
+    expect(isConflictError(new ApiHttpError('LAST_ADMIN_PROTECTED', 409, 'Last admin'))).toBe(true)
+  } finally {
+    globalThis.fetch = prevFetch
+    if (prevOrigin === undefined) delete process.env.NTHAWI_API_ORIGIN
+    else process.env.NTHAWI_API_ORIGIN = prevOrigin
+  }
 })

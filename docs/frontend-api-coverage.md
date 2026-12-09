@@ -1,6 +1,6 @@
 # Nthawi Frontend API Coverage (Contract v1)
 
-This matrix maps all 68 REST endpoints declared in `docs/contracts/v1/api-contract.md` and `docs/contracts/v1/openapi.v1.json` (prefix `/api/v1`) to the frontend service layer (`lib/api/services/*`), UI modules, and proxy allowlist (`app/api/v1/[...path]/route.ts`).
+This matrix maps all 84 REST operations declared in `docs/contracts/v1/api-contract.md` and `docs/contracts/v1/openapi.v1.json` (prefix `/api/v1`) to the frontend service layer (`lib/api/services/*`), UI modules, and proxy allowlist (`app/api/v1/[...path]/route.ts`).
 
 ## 1. Health & Authentication (13 endpoints)
 
@@ -90,10 +90,31 @@ This matrix maps all 68 REST endpoints declared in `docs/contracts/v1/api-contra
 | `GET` | `/organisations/{org}/notifications` | `operationsService.listNotifications` | `Shell` unread badge, `Notifications` panel (max 200) |
 | `POST` | `/organisations/{org}/notifications/read` | `operationsService.markNotificationsRead` | `Notifications` mark single / mark all read (`204`) |
 
-## 6. Platform Administration (5 endpoints)
+## 6. Attendance Device Security (13 operations)
 
 | Method | Path | Service / Adapter Method | UI / Runtime Consumer |
 |---|---|---|---|
+| `GET` | `/organisations/{org}/attendance/security/policy` | Proxy allowlist; policy is also included in `organisationsService.getOrganisation` | Settings, employee clock policy |
+| `PUT` | `/organisations/{org}/attendance/security/policy` | `personalSecurity.policy` | Settings → Attendance Security |
+| `PUT` | `/organisations/{org}/attendance/security/managers/{id}` | `personalSecurity.manager` | Owner-authorised manager permission update |
+| `GET` | `/organisations/{org}/attendance/security/me` | `personalSecurity.mine` | Employee setup, dashboard readiness and clock gating |
+| `GET` | `/organisations/{org}/attendance/security/credentials` | `personalSecurity.directory` | Employees page, employee details, Add Employee follow-up and Settings → Attendance Security |
+| `GET` | `/organisations/{org}/attendance/security/indicators` | `personalSecurity.indicators` | Settings → Attendance Security review indicators |
+| `POST` | `/organisations/{org}/attendance/security/employees/{id}/registration-code` | `personalSecurity.registrationCode` | Employer one-time code/QR action with in-person identity confirmation |
+| `DELETE` | `/organisations/{org}/attendance/security/employees/{id}/registration-code` | `personalSecurity.cancelRegistrationCode` | Cancel an unused code or pending registration |
+| `POST` | `/organisations/{org}/attendance/security/replacement-requests` | `personalSecurity.requestReplacement` | Employee-assisted lost-phone replacement request |
+| `POST` | `/organisations/{org}/attendance/security/registration/options` | `registerCredential` | One-time employee device setup using the issued code and browser verification |
+| `POST` | `/organisations/{org}/attendance/security/registration` | `registerCredential` | Send verified device registration for employer approval |
+| `POST` | `/organisations/{org}/attendance/security/credentials/{id}/review` | `personalSecurity.review` | Approve, reject or revoke; approving a replacement revokes the previous credential |
+| `POST` | `/organisations/{org}/attendance/security/assertion/options` | `verifyCredential` | Verification bound to the exact QR/PIN, action, request ID and GPS reading |
+
+## 7. Platform Administration (8 endpoints)
+
+| Method | Path | Service / Adapter Method | UI / Runtime Consumer |
+|---|---|---|---|
+| `POST` | `/platform/auth/login` | `platformService.signIn` | Dedicated Super Admin origin and session |
+| `GET` | `/platform/auth/me` | `platformService.getSession` | Dedicated Super Admin session restoration |
+| `POST` | `/platform/auth/logout` | `platformService.signOut` | Dedicated Super Admin sign out |
 | `GET` | `/platform/organisations` | `platformService.listTenants` | `Platform` (`/platform/organisations`, `/platform/dashboard`) |
 | `PATCH` | `/platform/organisations/{id}` | `platformService.updateTenant` | `Platform` status & plan management |
 | `GET` | `/platform/payments` | `platformService.listAllPayments` | `Platform` (`/platform/payments`) |
@@ -102,6 +123,6 @@ This matrix maps all 68 REST endpoints declared in `docs/contracts/v1/api-contra
 
 ## Non-Contract UI Capabilities (Disabled in Live Mode)
 
-- **Support tickets (`listSupportTickets`, `updateSupportTicket`)**: Throws `not_available` via `notYetIntegrated`; disabled in `components/platform.tsx` when `DATA_SOURCE === 'api'` with clear messaging (`Unavailable in Backend v0.1.0`).
+- **Support tickets (`listSupportTickets`, `updateSupportTicket`)**: Throws `not_available` via `notYetIntegrated`; disabled in `components/platform.tsx` when `DATA_SOURCE === 'api'` with clear messaging (`Unavailable in Backend v0.2.0`).
 - **Support access grants (`listSupportAccess`, `requestSupportAccess`)**: Same treatment in `components/platform.tsx`.
 - **Offline clock replay queue**: Client stores minimal reminder metadata only (`nthawi.pending:*`) with no QR tokens, PINs, or GPS coordinates; employee converts missed events into `/corrections` requests upon reconnecting.

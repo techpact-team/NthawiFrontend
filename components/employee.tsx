@@ -6,12 +6,13 @@ import { useSearchParams } from 'next/navigation'
 import { MapPin, ScanLine } from 'lucide-react'
 import { DATA_SOURCE } from '@/lib/api/client'
 import { useMyAttendance, useMyCorrections, useMyWorkContext, useNow } from '@/lib/api/hooks'
-import type { AttendanceRecord, CorrectionType, Presence, VerificationStatus } from '@/lib/domain/types'
+import type { AttendanceRecord, Presence, Schedule, VerificationStatus, Weekday } from '@/lib/domain/types'
 import { isOvernight, resolveDay } from '@/lib/attendance/logic'
 import {
   addDays,
   formatDate,
   formatDuration,
+  formatScheduleTime,
   formatTime,
   localDate,
   WEEK_ORDER,
@@ -19,7 +20,7 @@ import {
   weekdayOf,
 } from '@/lib/time'
 import { Clock, Pending } from './clock'
-import { CorrectionList } from './corrections'
+import { CorrectionList, CorrectionRequestForm } from './corrections'
 import {
   Grid,
   Heading,
@@ -30,11 +31,28 @@ import {
   Status,
   Wait,
   waiting,
-  Form,
 } from './work-ui'
 import { SignOut, useShell } from './shell'
 import { Range } from './attendance-data'
-import { EmployeeSecurity, useEmployeeCredentials } from './attendance-security'
+import {
+  AttendanceReadiness,
+  canRecordAttendance,
+  EmployeeDeviceSetup,
+  HomeDeviceStatus,
+  useDeviceStatus,
+  useEmployeeCredentials,
+} from './device-registration'
+
+function workingHours(schedule: Schedule, day: Weekday) {
+  if (schedule.workingDays) return schedule.workingDays.find((entry) => entry.dayOfWeek === day)
+  if (!schedule.days.includes(day)) return
+  const { startTime, endTime, breakMinutes } = schedule
+  return { startTime, endTime, breakMinutes, endsNextDay: isOvernight(startTime, endTime) }
+}
+
+function shiftHours(start: string, end: string) {
+  return `${formatScheduleTime(start)} – ${formatScheduleTime(end)}`
+}
 
 function serverPresence(record: AttendanceRecord | null): Presence {
   if (!record?.checkIn) return 'none'
@@ -53,54 +71,66 @@ function serverVerification(record: AttendanceRecord | null): VerificationStatus
   return 'verified'
 }
 
-function isRealCalendarDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const parsed = new Date(`${value}T00:00:00Z`)
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
-}
-
 export function EmployeeApp({ page }: { page: string }) {
-  if (page === 'profile') return <SignOut />
+  if (page === 'profile') return <>
+    <Heading title="My profile" />
+    <SignOut />
+  </>
   return <EmployeeRecords page={page} />
 }
 
 function EmployeeRecords({ page }: { page: string }) {
   const searchParams = useSearchParams()
   const requestingCredentialException = searchParams.get('action') === 'credential-exception'
+  const liveMode = DATA_SOURCE === 'api'
+  const home = page === 'home'
+  const deviceSetup = page === 'device-setup'
   const { session, slug } = useShell(),
-    work = useMyWorkContext(slug),
+    work = useMyWorkContext(slug, liveMode ? (deviceSetup ? 15_000 : home || page === 'clock' ? 60_000 : 0) : 0),
     now = useNow(),
-    tz = work.data?.organisation.timezone
-  const today = now && tz ? localDate(now, tz) : '',
+    tz = work.data?.workplace?.timezone || work.data?.organisation.timezone
+  const roster = work.data?.scheduleDay !== undefined
+  const today = (home && roster && work.data?.date) || (now && tz ? localDate(now, tz) : ''),
     yesterday = today ? addDays(today, -1) : ''
   const [selected, setRange] = useState<{ from: string; to: string } | null>(null)
   const range = selected || {
     from: today ? addDays(today, page === 'history' ? -29 : -1) : '',
     to: today,
   }
-  const records = useMyAttendance(slug, today ? range : null),
+  const needsHistory = page === 'history' || page === 'clock' || (home && !roster)
+  const records = useMyAttendance(slug, today && needsHistory ? range : null),
     cor = useMyCorrections(page === 'history' ? slug : null)
-  const credentials = useEmployeeCredentials(slug, page === 'clock' && DATA_SOURCE === 'api')
-  const queries = page === 'history' ? [work, records, cor] : [work, records]
+  const credentials = useEmployeeCredentials(slug, liveMode &&
+    (page === 'clock' || deviceSetup || (home && !!work.data && !work.data.employee.attendanceRegistrationState)))
+  const deviceStatus = useDeviceStatus(slug, liveMode && deviceSetup)
+  if (home && (!work.data || work.error)) return <>
+    <Heading title={`Hello, ${session.user.fullName.split(' ')[0]}`} />
+    <section className="shift-card" aria-labelledby="employee-shift">
+      <h2 id="employee-shift">Your shift</h2>
+      {work.error ? <>
+        <p role="alert">Your shift could not be loaded.</p>
+        <button className="btn outline" type="button" disabled={work.isValidating}
+          onClick={() => void work.mutate()}>Try again</button>
+      </> : <p role="status">Loading your shift…</p>}
+    </section>
+  </>
+  const queries = page === 'history' ? [work, records, cor] : page === 'clock' ? [work, records] : [work]
   if (waiting(...queries) || !now || !tz) return <Wait queries={queries} message="Retrieving your attendance records…" />
   const ctx = work.data!,
     { employee: e, workplace, schedule: s } = ctx
-  const prior = records.data!.find(
-    (r) =>
-      r.date === yesterday &&
-      r.checkIn &&
-      !r.checkOut &&
-      isOvernight(r.scheduledStart, r.scheduledEnd),
+  const attendance = home && roster ? ctx.records ?? [] : records.data ?? []
+  const recordForToday = attendance.find((r) => r.date === today)
+  const open = home && roster ? ctx.openSession : attendance.find((r) =>
+    r.date === yesterday && r.checkIn && !r.checkOut && isOvernight(r.scheduledStart, r.scheduledEnd),
   )
-  const record = prior || records.data!.find((r) => r.date === today) || null
+  const prior = open?.date === yesterday ? open : null
+  const record = open || recordForToday || null
+  const policy = ctx.organisation.attendanceSecurity
 
-  const liveMode = DATA_SOURCE === 'api'
   const row = liveMode
     ? record
       ? {
-          scheduledStart: record.scheduledStart,
-          scheduledEnd: record.scheduledEnd,
-           status: record.serverAttendanceStatus,
+          status: record.serverAttendanceStatus,
           presence: serverPresence(record),
           workedMinutes:
             record.grossDurationSeconds !== null && record.grossDurationSeconds !== undefined
@@ -108,16 +138,7 @@ function EmployeeRecords({ page }: { page: string }) {
               : null,
           verification: serverVerification(record),
         }
-      : s && s.days.includes(weekdayOf(today))
-        ? {
-            scheduledStart: s.startTime,
-            scheduledEnd: s.endTime,
-             status: null,
-            presence: 'none' as const,
-            workedMinutes: null,
-            verification: null,
-          }
-        : null
+      : null
     : resolveDay({
         date: record?.date || today,
         now,
@@ -128,17 +149,32 @@ function EmployeeRecords({ page }: { page: string }) {
         workplace: null,
       })
 
-  const complete = Boolean(record?.checkOut),
-    action = record?.checkIn ? 'check_out' : 'check_in'
+  const eligibility = ctx.clockInEligibility
+  const complete = eligibility
+    ? Boolean(record?.checkOut || (!eligibility.eligible && eligibility.code === 'duplicate_check_in'))
+    : Boolean(record?.checkOut)
+  const action = eligibility?.action === 'CHECK_OUT'
+    ? 'check_out'
+    : eligibility?.action === 'CHECK_IN'
+      ? 'check_in'
+      : record?.checkIn
+        ? 'check_out'
+        : 'check_in'
 
+  if (deviceSetup)
+    return <>
+      <Heading title="Device setup" />
+      <EmployeeDeviceSetup policy={policy} timezone={tz} keys={credentials}
+        deviceStatus={deviceStatus} employee={e} refreshWork={work.mutate} />
+    </>
   if (page === 'clock')
     return (
       <>
         <Clock key={`${ctx.organisation.id}:${e.id}:${workplace?.id}`} work={ctx} complete={complete} action={action}
           shiftDate={record?.date || today}
-          registrationNeeded={liveMode && ctx.organisation.attendanceSecurity !== 'optional' &&
-            (!ctx.organisation.attendanceSecurity || !credentials.data?.some(key => key.status === 'approved'))}
-          securityPanel={liveMode && <EmployeeSecurity policy={ctx.organisation.attendanceSecurity} timezone={tz} keys={credentials} />} />
+          eligibility={eligibility}
+          registrationNeeded={liveMode && !canRecordAttendance(e, policy, credentials, ctx.deviceRegistration)}
+          readiness={<AttendanceReadiness policy={policy} credentials={credentials} deviceStatus={ctx.deviceRegistration} employee={e} />} />
       </>
     )
   if (page === 'schedule')
@@ -153,16 +189,17 @@ function EmployeeRecords({ page }: { page: string }) {
             <>
               <Grid
                 headers={['Day', 'Working hours']}
-                rows={WEEK_ORDER.map((d) => [
-                  WEEKDAY_NAMES[d],
-                  s.days.includes(d)
-                    ? `${s.startTime}–${s.endTime}${isOvernight(s.startTime, s.endTime) ? ' (+1 day)' : ''}`
-                    : 'Rest day',
-                ])}
+                rows={WEEK_ORDER.map((d) => {
+                  const hours = workingHours(s, d)
+                  return [
+                    WEEKDAY_NAMES[d],
+                    hours ? `${shiftHours(hours.startTime, hours.endTime)}${hours.endsNextDay ? ' (+1 day)' : ''}` : 'Rest day',
+                  ]
+                })}
               />
               <p>
-                {s.flexible ? 'Flexible start' : `${s.graceMinutes} min grace period`} ·{' '}
-                {s.breakMinutes} min break
+                {s.flexible ? 'Flexible start' : `${s.graceMinutes} min grace period`}
+                {!s.workingDays?.some((day) => day.breakMinutes !== s.breakMinutes) && ` · ${s.breakMinutes} min break`}
               </p>
             </>
           ) : (
@@ -238,90 +275,11 @@ function EmployeeRecords({ page }: { page: string }) {
             label={requestingCredentialException ? 'Request attendance exception' : 'Request correction'}
           >
             {(done) => (
-              <Form
-                fields={[
-                  {
-                    group: 'Shift to correct',
-                    name: 'date',
-                    label: 'Shift date',
-                    type: 'date',
-                    max: today,
-                    value: today,
-                  },
-                  {
-                    name: 'type',
-                    group: 'Shift to correct',
-                    label: 'Correction type',
-                    value: requestingCredentialException ? 'credential_exception' : undefined,
-                    options: (requestingCredentialException
-                      ? ['credential_exception']
-                      : [
-                          'missed_check_in',
-                          'missed_check_out',
-                          'connection_failed',
-                          'location_unverified',
-                          'incorrect_record',
-                        ]).map((v) => [v, human(v)]),
-                  },
-                  {
-                    name: 'proposedCheckIn',
-                    group: 'Proposed times',
-                    label: requestingCredentialException ? 'Attempted check-in time, if applicable' : 'Proposed check-in',
-                    type: 'time',
-                    optional: true,
-                  },
-                  {
-                    name: 'proposedCheckOut',
-                    group: 'Proposed times',
-                    label: requestingCredentialException ? 'Attempted check-out time, if applicable' : 'Proposed check-out',
-                    type: 'time',
-                    optional: true,
-                  },
-                  {
-                    group: 'Reason and evidence',
-                    name: 'reason',
-                    label: 'Reason',
-                    type: 'textarea',
-                    maxLength: 2000,
-                  },
-                  {
-                    name: 'supportingInfo',
-                    group: 'Reason and evidence',
-                    label: 'Supporting details',
-                    type: 'textarea',
-                    optional: true,
-                    maxLength: 2000,
-                  },
-                ]}
-                validate={(v) => {
-                  if (!isRealCalendarDate(v.date)) {
-                    return 'Enter a valid shift calendar date.'
-                  }
-                  if (!v.proposedCheckIn && !v.proposedCheckOut) {
-                    return requestingCredentialException
-                      ? 'Enter the actual check-in or check-out time you are asking the employer to review.'
-                      : 'Enter at least one proposed time.'
-                  }
-                  if (v.reason.length < 5 || v.reason.length > 2000) {
-                    return 'Reason must be between 5 and 2000 characters.'
-                  }
-                  if (v.supportingInfo && v.supportingInfo.length > 2000) {
-                    return 'Supporting details must be 2000 characters or fewer.'
-                  }
-                }}
-                submit={(api, v) =>
-                  api.createCorrection(slug, {
-                    date: v.date,
-                    type: v.type as CorrectionType,
-                    reason: v.reason,
-                    proposedCheckIn: v.proposedCheckIn || undefined,
-                    proposedCheckOut: v.proposedCheckOut || undefined,
-                    supportingInfo: v.supportingInfo || undefined,
-                  })
-                }
+              <CorrectionRequestForm
+                slug={slug}
+                today={today}
+                requestingCredentialException={requestingCredentialException}
                 done={done}
-                refresh={['my-work', 'my-attendance', 'my-corrections', 'corrections', 'notifications']}
-                button="Submit for review"
               />
             )}
           </TaskModal>
@@ -329,6 +287,11 @@ function EmployeeRecords({ page }: { page: string }) {
         </Panel>
       </>
     )
+  const day = roster ? ctx.scheduleDay : s && workingHours(s, weekdayOf(today))
+  const hours = prior
+    ? { startTime: prior.scheduledStart, endTime: prior.scheduledEnd, endsNextDay: isOvernight(prior.scheduledStart, prior.scheduledEnd) }
+    : day
+  const clockTimesKnown = roster || Boolean(records.data && !records.error)
   return (
     <>
       <Heading
@@ -336,30 +299,27 @@ function EmployeeRecords({ page }: { page: string }) {
         note={formatDate(today, 'long')}
       />
       <Pending work={ctx} />
-      <section className="shift-card">
-        <p className="eyebrow">Your shift</p>
-        <h2>{workplace?.name || 'No assigned workplace'}</h2>
+      {liveMode && <HomeDeviceStatus policy={policy} employee={e} credentials={credentials} deviceStatus={ctx.deviceRegistration} />}
+      <section className="shift-card" aria-labelledby="employee-shift">
+        <h2 id="employee-shift">Your shift</h2>
+        <strong>
+          {hours?.startTime && hours.endTime ? shiftHours(hours.startTime, hours.endTime)
+            : s ? 'Rest day' : 'No shift assigned.'}
+        </strong>
+        {hours?.endsNextDay && <p>{prior ? 'Overnight shift · started yesterday' : 'Overnight shift · ends next day'}</p>}
         <p>
-          <MapPin size={16} /> {workplace?.address || 'Contact your supervisor for an assignment.'}
+          <MapPin size={16} aria-hidden="true" /> {workplace ? `${workplace.name} · ${workplace.address}` : 'No assigned workplace'}
         </p>
         <hr />
-        <p>
-          {prior
-            ? 'Overnight shift'
-            : s?.days.includes(weekdayOf(today))
-              ? 'Scheduled today'
-              : 'No scheduled shift today'}
-        </p>
-        <strong>{row ? `${row.scheduledStart} – ${row.scheduledEnd}` : '—'}</strong>
-        <p>
-          <Status value={row?.presence === 'none' ? row.status : row?.presence} />
-        </p>
+        {row && <p>
+          <Status value={row.presence === 'none' ? row.status : row.presence} />
+        </p>}
         <Link className="btn primary" href={complete ? '/employee/history' : '/employee/clock'}>
           <ScanLine size={18} />
-          {complete ? 'View completed shift' : action === 'check_in' ? 'Clock in' : 'Clock out'}
+          {complete ? 'View completed shift' : !clockTimesKnown ? 'Open time clock' : action === 'check_in' ? 'Clock in' : 'Clock out'}
         </Link>
       </section>
-      <Metrics
+      {clockTimesKnown && <Metrics
         items={[
            ['Check-in', formatTime(record?.checkIn?.at, tz)],
            ['Check-out', formatTime(record?.checkOut?.at, tz)],
@@ -368,7 +328,7 @@ function EmployeeRecords({ page }: { page: string }) {
             formatDuration(row?.workedMinutes),
           ],
         ]}
-      />
+      />}
       <Link className="text-link" href="/employee/history">
         View history or request a correction →
       </Link>

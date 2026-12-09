@@ -1,16 +1,19 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useRef, useState } from 'react'
 import {
   useCorrections,
+  useEmployeeInvitationStatus,
   useEmployees,
   useSchedules,
   useWorkplaces,
 } from '@/lib/api/hooks'
 import { DATA_SOURCE } from '@/lib/api/client'
+import { ApiError, describeError } from '@/lib/api/errors'
 import { useApiAction } from '@/lib/api/hooks'
-import { WEEKDAY_LABELS, WEEK_ORDER, formatDuration } from '@/lib/time'
+import { WEEKDAY_LABELS, WEEK_ORDER, formatDateTime, formatDuration } from '@/lib/time'
 import { summarise } from '@/lib/attendance/logic'
 import { useShell } from './shell'
 import { DayTable, useDayBook } from './attendance-data'
@@ -21,6 +24,7 @@ import {
   Filter,
   Grid,
   Heading,
+  human,
   Metrics,
   Modal,
   Panel,
@@ -31,6 +35,7 @@ import {
   type Cell,
 } from './work-ui'
 import { EmployeeForm, ScheduleForm, WorkplaceForm } from './workforce-forms'
+import { currentCredential, EmployerDeviceSection, useCredentialDirectory } from './device-registration'
 import { Boundary, Poster } from './workplace-location'
 import { CorrectionList } from './corrections'
 
@@ -38,6 +43,8 @@ function ShareActivationLink({ slug, employeeId }: { slug: string; employeeId: s
   const { run, pending } = useApiAction()
   const [link, setLink] = useState('')
   const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState('')
+  const generating = useRef(false)
 
   return (
     <Modal label="Share activation link" title="Shareable employee activation link">
@@ -61,14 +68,17 @@ function ShareActivationLink({ slug, employeeId }: { slug: string; employeeId: s
                     try {
                       await navigator.clipboard.writeText(link)
                       setCopied(true)
+                      setCopyError('')
                     } catch {
                       setCopied(false)
+                      setCopyError('Could not copy automatically. Select the link and copy it manually.')
                     }
                   }}
                 >
                   {copied ? 'Copied' : 'Copy link'}
                 </button>
               </div>
+              {copyError && <p role="alert" className="error">{copyError}</p>}
               <small>
                 Existing Nthawi users can accept this link with their current password. New users
                 should use an email invitation.
@@ -80,14 +90,196 @@ function ShareActivationLink({ slug, employeeId }: { slug: string; employeeId: s
               className="btn primary"
               disabled={pending}
               onClick={async () => {
+                if (generating.current) return
+                generating.current = true
                 setCopied(false)
-                const result = await run((api) => api.createEmployeeActivationLink(slug, employeeId))
-                if (result.ok) setLink(result.data.activationLink)
+                setCopyError('')
+                try {
+                  const result = await run((api) => api.createEmployeeActivationLink(slug, employeeId))
+                  if (result.ok) setLink(result.data.activationLink)
+                } finally {
+                  generating.current = false
+                }
               }}
             >
               {pending ? 'Generating…' : 'Generate activation link'}
             </button>
           )}
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+function EmployeeInvitationSummary({
+  status,
+  error,
+  timezone,
+}: {
+  status?: import('@/lib/domain/types').EmployeeInvitationStatus
+  error?: unknown
+  timezone: string
+}) {
+  if (error || !status || typeof status !== 'object' || !('deliveryStatus' in status)) {
+    return (
+      <p className="caption">
+        An invitation was generated and the email queued. Acceptance of the email request does not
+        confirm inbox delivery.
+      </p>
+    )
+  }
+
+  const expiryText = status.expiresAt ? ` Expires ${formatDateTime(status.expiresAt, timezone)}.` : ''
+  if (
+    status.deliveryStatus === 'temporary_failure' ||
+    status.deliveryStatus === 'permanent_failure' ||
+    status.deliveryStatus === 'exhausted'
+  ) {
+    return (
+      <p className="caption" role="status">
+        Invitation email could not be delivered ({human(status.deliveryStatus)}
+        {status.failureReason ? ` · ${status.failureReason}` : ''}).{expiryText} Resend the
+        invitation or generate a shareable activation link.
+      </p>
+    )
+  }
+
+  if (status.status === 'expired') {
+    return (
+      <p className="caption" role="status">
+        The previous invitation expired.{expiryText} Issue a replacement invitation or shareable
+        activation link.
+      </p>
+    )
+  }
+
+  if (status.providerAccepted && !status.confirmedDelivery) {
+    return (
+      <p className="caption" role="status">
+        Invitation email was accepted by the mail provider; this is not confirmation of inbox
+        delivery.{expiryText}
+      </p>
+    )
+  }
+
+  return (
+    <p className="caption" role="status">
+      An invitation was generated and the email queued ({human(status.status)} ·{' '}
+      {human(status.deliveryStatus)}).{expiryText} Acceptance does not provide confirmed delivery.
+    </p>
+  )
+}
+
+function RemoveEmployeeAction({
+  slug,
+  employeeId,
+  fullName,
+  employeeCode,
+  onRemoved,
+}: {
+  slug: string
+  employeeId: string
+  fullName: string
+  employeeCode: string
+  onRemoved: () => void
+}) {
+  const { run, pending } = useApiAction()
+  const inFlight = useRef(false)
+  const [confirmed, setConfirmed] = useState(false)
+  const [error, setError] = useState('')
+
+  return (
+    <Modal
+      label="Remove employee"
+      title={`Permanently remove ${fullName}`}
+      triggerClassName="btn outline danger-btn"
+    >
+      {(close) => (
+        <div className="form">
+          <p>
+            Permanently remove <strong>{fullName}</strong> (<code>{employeeCode}</code>)? This action
+            cannot be undone.
+          </p>
+          <ul className="caption" style={{ paddingLeft: '1.2rem', margin: 0 }}>
+            <li>
+              Personal contact details (name, email, phone), organisation access, assignments,
+              pending invitations, and attendance device credentials will be removed or revoked,
+              freeing their email address for future reuse.
+            </li>
+            <li>
+              Historical attendance records, audit logs, and the <code>{employeeCode}</code>{' '}
+              identifier reservation are retained for reporting and compliance integrity.
+            </li>
+            <li>
+              Any open attendance sessions or pending correction requests must be resolved before
+              permanent removal.
+            </li>
+          </ul>
+          <label className="field confirmation-check">
+            <span>
+              <input
+                type="checkbox"
+                checked={confirmed}
+                disabled={pending}
+                onChange={(event) => {
+                  setConfirmed(event.target.checked)
+                  setError('')
+                }}
+              />{' '}
+              I understand this permanently removes personal access while retaining historical
+              attendance records.
+            </span>
+          </label>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="row">
+            <button
+              type="button"
+              className="btn outline danger-btn"
+              disabled={pending || !confirmed}
+              aria-busy={pending}
+              onClick={async () => {
+                if (inFlight.current || pending || !confirmed) return
+                inFlight.current = true
+                setError('')
+                try {
+                  const result = await run((api) => api.removeEmployee(slug, employeeId), {
+                    success: `${fullName} permanently removed`,
+                    invalidate: [
+                      'employees',
+                      'employee',
+                      'employee-invitation',
+                      'subscription',
+                      'dashboard-summary',
+                      'dashboard-analytics',
+                      'reports',
+                      'attendance',
+                      'attendance-live',
+                      'attendance-records',
+                      'timesheets',
+                      'credential-directory',
+                      'my-work',
+                      'device-status',
+                      'audit-logs',
+                      'tenants',
+                    ],
+                    onError: (err) => setError(describeError(err).description),
+                  })
+                  if (result.ok) {
+                    close()
+                    onRemoved()
+                  }
+                } finally {
+                  inFlight.current = false
+                }
+              }}
+            >
+              {pending ? 'Removing…' : 'Permanently remove employee'}
+            </button>
+          </div>
         </div>
       )}
     </Modal>
@@ -121,7 +313,7 @@ function WorkplacesList({
           rows={workplaces.map((w) => [
             link(`workplaces/${w.id}`, w.name),
             w.address,
-            employees.filter((e) => e.workplaceId === w.id && e.status !== 'deactivated').length,
+            employees.filter((e) => e.workplaceId === w.id && e.status !== 'deactivated' && e.status !== 'removed').length,
             w.geofenceEnabled ? `${w.radiusMeters} m` : 'Disabled',
             badge(w.status),
           ])}
@@ -160,8 +352,14 @@ function SchedulesList() {
           ]}
           rows={schedules.map((s) => [
             s.name,
-            ...WEEK_ORDER.map((d) => (s.days.includes(d) ? `${s.startTime}–${s.endTime}` : '—')),
-            `${s.flexible ? 'Flexible' : s.graceMinutes + ' min'} / ${s.breakMinutes} min`,
+            ...WEEK_ORDER.map((d) => {
+              const hours = s.workingDays?.find((day) => day.dayOfWeek === d)
+              if (hours) return `${hours.startTime}–${hours.endTime}${hours.endsNextDay ? ' (+1 day)' : ''}`
+              return !s.workingDays && s.days.includes(d) ? `${s.startTime}–${s.endTime}` : '—'
+            }),
+            `${s.flexible ? 'Flexible' : s.graceMinutes + ' min'} / ${
+              s.workingDays?.some((day) => day.breakMinutes !== s.breakMinutes) ? 'Varies' : `${s.breakMinutes} min`
+            }`,
             employees.filter((e) => e.scheduleId === s.id).length,
             {
               text: s.name,
@@ -173,7 +371,7 @@ function SchedulesList() {
                   <Action
                     label="Delete"
                     confirm={`Delete ${s.name}? Assigned schedules must be reassigned first.`}
-                    refresh={['schedules']}
+                    refresh={['schedules', 'my-work', 'my-attendance', 'dashboard-analytics', 'dashboard-summary']}
                     submit={(api) => api.deleteSchedule(slug, s.id)}
                   />
                 </div>
@@ -252,19 +450,49 @@ function WorkforceWithAttendance({
   setRole: (v: string) => void
   link: (href: string, text: string) => Cell
 }) {
+  const router = useRouter()
+  const { member } = useShell()
+  const resending = useRef<string | null>(null)
   const book = useDayBook(id ? 30 : 1, false, {
       ...(id && page === 'employees' ? { employeeId: id } : {}),
       ...(id && page === 'workplaces' ? { workplaceId: id } : {}),
     }),
-    cor = useCorrections(id && page === 'employees' ? slug : null)
+    cor = useCorrections(id && page === 'employees' ? slug : null),
+    devices = useCredentialDirectory(slug, page === 'employees' && DATA_SOURCE === 'api'),
+    invitationStatus = useEmployeeInvitationStatus(
+      slug,
+      id ?? null,
+      Boolean(id && page === 'employees' && owner && DATA_SOURCE === 'api'),
+    )
 
-  if (waiting(...book.queries) || (id && page === 'employees' && waiting(cor))) {
-    return <Wait queries={[...book.queries, cor]} />
+  if (waiting(...book.queries) || (id && page === 'employees' && waiting(cor)) ||
+      (page === 'employees' && DATA_SOURCE === 'api' && waiting(devices))) {
+    return <Wait queries={[...book.queries, cor, devices]} />
   }
   const employees = book.employees.data!,
     workplaces = book.workplaces.data!,
     schedules = book.schedules.data!
   const supply = { workplaces, schedules }
+  const devicesByEmployee = new Map<string, typeof devices.data>()
+  for (const key of devices.data ?? []) {
+    const rows = devicesByEmployee.get(key.employeeId) ?? []
+    rows.push(key)
+    devicesByEmployee.set(key.employeeId, rows)
+  }
+  const deviceCell = (employeeId: string): Cell => {
+    if (DATA_SOURCE !== 'api') return '—'
+    const rows = devicesByEmployee.get(employeeId) ?? []
+    const approved = rows.find((key) => key.status === 'approved')
+    const pending = rows.find((key) => key.status === 'pending')
+    if (approved && pending) return {
+      text: 'approved; replacement pending',
+      view: <span><Status value="approved" /> <small>Replacement pending</small></span>,
+    }
+    const key = currentCredential(rows)
+    return key
+      ? { text: human(key.status), view: <Status value={key.status} /> }
+      : badge('not_registered')
+  }
 
   if (id && page === 'employees') {
     const e = employees.find((item) => item.id === id)
@@ -296,31 +524,88 @@ function WorkforceWithAttendance({
             <dd>{schedules.find((sch) => sch.id === e.scheduleId)?.name || 'Unassigned'}</dd>
           </dl>
         </Panel>
+        {DATA_SOURCE === 'api' && (
+          <EmployerDeviceSection employeeId={e.id} employeeName={e.fullName} timezone={book.tz}
+            replacementRequestedAt={e.replacementRequestedAt} />
+        )}
         <Panel title="Account access">
           <p>
-            {e.role === 'supervisor' ? 'Supervisor' : 'Employee'} · <Status value={e.status} />
+            {e.role === 'supervisor' ? 'Supervisor' : 'Employee'} ·{' '}
+            <Status value={e.status === 'invited' ? 'invitation_pending'
+              : e.status === 'active' ? 'account_activated' : e.status} />
           </p>
-          {owner && (
+          {e.status === 'invited' && (
+            <EmployeeInvitationSummary
+              status={invitationStatus.data}
+              error={invitationStatus.error}
+              timezone={book.tz}
+            />
+          )}
+          {owner && member?.employeeId !== e.id ? (
             <div className="row">
               <Action
                 label={e.status === 'deactivated' ? 'Reactivate' : 'Deactivate'}
-                confirm="Change access for this employee? Attendance history will be retained."
-                refresh={['employees', 'subscription']}
+                confirm={
+                  e.status === 'deactivated'
+                    ? `Reactivate ${e.fullName}? Their organisation access will be restored (or an invitation issued if not yet activated) and future shifts will resume.`
+                    : `Deactivate ${e.fullName}? Their access, pending invitations, and approved attendance credentials will be revoked, and future shifts will be cleared. Historical attendance records are retained.`
+                }
+                success={e.status === 'deactivated' ? `${e.fullName} reactivated` : `${e.fullName} deactivated`}
+                refresh={[
+                  'employees',
+                  'employee',
+                  'employee-invitation',
+                  'subscription',
+                  'dashboard-summary',
+                  'dashboard-analytics',
+                  'reports',
+                  'attendance',
+                  'attendance-live',
+                  'attendance-records',
+                  'timesheets',
+                  'credential-directory',
+                  'my-work',
+                  'device-status',
+                  'audit-logs',
+                  'tenants',
+                ]}
                 submit={(api) => api.setEmployeeActive(slug, id, e.status === 'deactivated')}
               />
               {e.status === 'invited' && (
                 <>
                   <Action
-                    label="Renew invitation"
-                    confirm="Send a fresh email invitation? Any previous pending invitation link will stop working."
-                    refresh={['employees']}
-                    submit={(api) => api.resendInvitation(slug, id)}
+                    label="Resend invitation"
+                    confirm="Generate a fresh invitation? The previous pending link will stop working. Email delivery is not confirmed by this action."
+                    success="Invitation generated and queued for email delivery"
+                    refresh={['employees', 'employee-invitation']}
+                    submit={async (api) => {
+                      // Issuance is not idempotent; block a second request for
+                      // the same employee until the first one settles.
+                      if (resending.current === id) {
+                        throw new ApiError('conflict', 'An invitation is already being generated. Wait for it to finish.')
+                      }
+                      resending.current = id
+                      try {
+                        return await api.resendInvitation(slug, id)
+                      } finally {
+                        if (resending.current === id) resending.current = null
+                      }
+                    }}
                   />
                   <ShareActivationLink slug={slug} employeeId={id} />
                 </>
               )}
+              <RemoveEmployeeAction
+                slug={slug}
+                employeeId={e.id}
+                fullName={e.fullName}
+                employeeCode={e.employeeCode}
+                onRemoved={() => router.replace(`${base}/employees`)}
+              />
             </div>
-          )}
+          ) : owner ? (
+            <p className="caption">Your own owner-linked employee record cannot be deactivated or removed here.</p>
+          ) : null}
         </Panel>
         <Metrics
           items={[
@@ -444,6 +729,7 @@ function WorkforceWithAttendance({
             'Workplace',
             'Position',
             'Account',
+            'Attendance device',
             'Attendance today',
           ]}
           rows={employees
@@ -459,7 +745,9 @@ function WorkforceWithAttendance({
               e.employeeCode,
               workplaces.find((w) => w.id === e.workplaceId)?.name || 'Unassigned',
               e.position,
-              badge(e.status),
+              badge(e.status === 'invited' ? 'invitation_pending'
+                : e.status === 'active' ? 'account_activated' : e.status),
+              deviceCell(e.id),
               badge(book.rows.find((r) => r.employee.id === e.id)?.status || null),
             ])}
         />

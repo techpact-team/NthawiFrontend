@@ -21,7 +21,6 @@ import {
   weekdayOf,
 } from '@/lib/time'
 
-/** How long after the scheduled end an open shift still counts as "working". */
 export const CHECKOUT_WINDOW_MINUTES = 90
 /** The unpaid break is only deducted from shifts longer than this. */
 export const BREAK_APPLIES_AFTER_MINUTES = 300

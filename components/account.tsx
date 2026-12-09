@@ -2,9 +2,9 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import useSWR from 'swr'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, House } from 'lucide-react'
 import { Brand } from './brand'
 import { Form, Modal, Panel, Wait, type FieldSpec } from './work-ui'
 import { DATA_SOURCE, getApi } from '@/lib/api/client'
@@ -13,6 +13,7 @@ import { clearCache, LOCAL_SIGN_OUT } from '@/lib/api/hooks'
 import { useAuthSession } from '@/lib/api/session'
 import { pendingKeysForSignOut } from '@/lib/attendance/drafts'
 import { home } from '@/lib/navigation'
+import { invitationFailureMessage } from '@/lib/invitations'
 
 const titles: Record<string, string> = {
   'sign-in': 'Welcome back',
@@ -32,7 +33,10 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
   const auth = useAuthSession()
   const [message, setMessage] = useState('')
 
-  const trimmedToken = token.trim()
+  // Keep the token in component state so it can be removed from the address
+  // bar after a successful preview without losing it for the activation POST.
+  const [activeToken] = useState(() => token.trim())
+  const trimmedToken = activeToken
   const liveTokenError =
     DATA_SOURCE === 'api' && trimmedToken
       ? mode === 'invitation'
@@ -47,10 +51,17 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
       : ''
 
   const invite = useSWR(
-    mode === 'invitation' && trimmedToken && !liveTokenError ? ['invite', trimmedToken] : null,
+    mode === 'invitation' && trimmedToken && !liveTokenError ? 'invitation-preview' : null,
     async () => (await getApi()).getInvitation(trimmedToken),
     { shouldRetryOnError: false },
   )
+
+  useEffect(() => {
+    if (mode !== 'invitation' || !invite.data || !window.location.search.includes('token=')) return
+    // Token was already used for the read-only preview; do not leave it in
+    // history, logs or third-party Referer headers.
+    router.replace(window.location.pathname, { scroll: false })
+  }, [mode, invite.data, router])
 
   const fields: FieldSpec[] = []
   if (mode === 'register') {
@@ -113,7 +124,9 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
     <div className="account-page">
       <Brand account />
       <main id="content" className="account-card">
-        {!admin && <Link href="/" className="btn outline">← Back to home</Link>}
+        {!admin && <Link href="/" className="btn outline account-home-link" aria-label="Go to Nthawi home" title="Home">
+          <House size={18} aria-hidden="true" />
+        </Link>}
         <p className="eyebrow">{mode === 'preview' ? 'Development' : admin ? 'Administration' : 'Accounts'}</p>
         <h1>{admin ? 'Super Admin sign in' : titles[mode]}</h1>
         {localSignOut && <p className="notice">Signed out on this device. Server sign-out could not be confirmed. Reconnect before signing in again.</p>}
@@ -159,7 +172,7 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
         ) : message ? (
           <div role="status">
             <p>{message}</p>
-            <Link className="text-link" href="/sign-in">
+            <Link className="text-link" href={admin ? '/admin/sign-in' : '/sign-in'}>
               Go to sign in →
             </Link>
           </div>
@@ -171,7 +184,7 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
           isTransientNetworkError(invite.error) ? <Wait queries={[invite]} /> : invite.error ? (
             <div className="notice" role="alert">
               <strong>Invitation unavailable</strong>
-              <p>This invitation link is invalid, expired, or has already been used.</p>
+              <p>{invitationFailureMessage(invite.error)}</p>
               <Link className="text-link" href="/sign-in">
                 Go to sign in →
               </Link>
@@ -195,6 +208,9 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
               <p>
                 {invite.data.fullName}, join {invite.data.organisationName} as {invite.data.role}.
               </p>
+            )}
+            {invite.data?.attendanceSetupPending && (
+              <p className="caption">After accepting, sign in on your attendance phone to set up your device.</p>
             )}
             {mode === 'register' && (
               <p>Start your 30-day trial, then check your email to activate your account.</p>
@@ -276,13 +292,13 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
                     router.replace(`/workspace/${encodeURIComponent(res.organisationSlug)}/onboarding`)
                   } else {
                     setMessage(
-                      'Check your inbox. If this address is eligible, we sent an activation link to complete setup before you sign in.',
+                      'Registration request accepted. If this email address is eligible, activation instructions have been queued for delivery. Acceptance of this request does not confirm inbox delivery.',
                     )
                   }
                 } else if (mode === 'forgot-password') {
                   await api.requestPasswordReset({ email: v.email })
                   setMessage(
-                    'If that email matches an account, check your inbox for recovery instructions.',
+                    'Recovery request accepted. If that email matches an eligible account, recovery instructions have been queued for delivery. Acceptance of this request does not confirm inbox delivery.',
                   )
                 } else {
                   const input = { token: trimmedToken, password: v.password }
@@ -295,16 +311,22 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
             />
           </>
         )}
-        {!admin && <div className="account-links">
-          {mode === 'sign-in' ? (
-            <>
-              <Link href="/forgot-password">Forgot password?</Link>
-              <Link href="/register">Register an organisation</Link>
-            </>
-          ) : (
-            <Link href="/sign-in">← Back to sign in</Link>
-          )}
-        </div>}
+        {admin ? (
+          <div className="account-links">
+            <Link href="/admin/forgot-password">Forgot password?</Link>
+          </div>
+        ) : (
+          <div className="account-links">
+            {mode === 'sign-in' ? (
+              <>
+                <Link href="/forgot-password">Forgot password?</Link>
+                <Link href="/register">Register an organisation</Link>
+              </>
+            ) : (
+              <Link href="/sign-in">← Back to sign in</Link>
+            )}
+          </div>
+        )}
       </main>
     </div>
   )

@@ -1,10 +1,163 @@
 'use client'
 
-import type { CorrectionRequest, Employee } from '@/lib/domain/types'
+import { useRef } from 'react'
+import type { CorrectionRequest, CorrectionType, Employee } from '@/lib/domain/types'
 import { formatDate, formatDateTime, formatTime } from '@/lib/time'
 import { invalidate, useCorrections, useEmployees, useOrganisation } from '@/lib/api/hooks'
 import { Empty, Form, Heading, human, Modal, Panel, Status, Wait, waiting } from './work-ui'
 import { useShell } from './shell'
+
+function isRealCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00Z`)
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
+
+function uniqueReasonLines(reason: string, supportingInfo?: string) {
+  const seen = new Set<string>()
+  const lines: string[] = []
+  for (const raw of reason.split('\n')) {
+    const trimmed = raw.trim()
+    if (!trimmed || seen.has(trimmed)) continue
+    seen.add(trimmed)
+    lines.push(trimmed)
+  }
+  const support = supportingInfo?.trim()
+  if (support && !seen.has(support)) {
+    lines.push(support)
+  }
+  return lines
+}
+
+export function CorrectionRequestForm({
+  slug,
+  today,
+  requestingCredentialException,
+  done,
+}: {
+  slug: string
+  today: string
+  requestingCredentialException: boolean
+  done: () => void
+}) {
+  const requestIdRef = useRef<string>(crypto.randomUUID())
+  const lastSignatureRef = useRef<string>('')
+
+  return (
+    <Form
+      fields={[
+        {
+          group: 'Shift to correct',
+          name: 'date',
+          label: 'Shift date',
+          type: 'date',
+          max: today,
+          value: today,
+        },
+        {
+          name: 'type',
+          group: 'Shift to correct',
+          label: 'Correction type',
+          value: requestingCredentialException ? 'credential_exception' : undefined,
+          options: (requestingCredentialException
+            ? ['credential_exception']
+            : [
+                'missed_check_in',
+                'missed_check_out',
+                'connection_failed',
+                'location_unverified',
+                'incorrect_record',
+              ]
+          ).map((v) => [v, human(v)]),
+        },
+        {
+          name: 'proposedCheckIn',
+          group: 'Proposed times',
+          label: requestingCredentialException ? 'Attempted check-in time, if applicable' : 'Proposed check-in',
+          type: 'time',
+          optional: true,
+        },
+        {
+          name: 'proposedCheckOut',
+          group: 'Proposed times',
+          label: requestingCredentialException ? 'Attempted check-out time, if applicable' : 'Proposed check-out',
+          type: 'time',
+          optional: true,
+        },
+        {
+          group: 'Reason and evidence',
+          name: 'reason',
+          label: 'Reason',
+          type: 'textarea',
+          maxLength: 2000,
+        },
+        {
+          name: 'supportingInfo',
+          group: 'Reason and evidence',
+          label: 'Supporting details',
+          type: 'textarea',
+          optional: true,
+          maxLength: 2000,
+        },
+      ]}
+      validate={(v) => {
+        if (!isRealCalendarDate(v.date)) {
+          return 'Enter a valid shift calendar date.'
+        }
+        if (!v.proposedCheckIn && !v.proposedCheckOut) {
+          return requestingCredentialException
+            ? 'Enter the actual check-in or check-out time you are asking the employer to review.'
+            : 'Enter at least one proposed time.'
+        }
+        if (v.reason.length < 5 || v.reason.length > 2000) {
+          return 'Reason must be between 5 and 2000 characters.'
+        }
+        if (v.supportingInfo && v.supportingInfo.length > 2000) {
+          return 'Supporting details must be 2000 characters or fewer.'
+        }
+      }}
+      submit={async (api, v) => {
+        const signature = JSON.stringify([
+          v.date,
+          v.type,
+          v.reason,
+          v.supportingInfo || '',
+          v.proposedCheckIn || '',
+          v.proposedCheckOut || '',
+        ])
+        if (lastSignatureRef.current && lastSignatureRef.current !== signature) {
+          requestIdRef.current = crypto.randomUUID()
+        }
+        lastSignatureRef.current = signature
+
+        const created = await api.createCorrection(slug, {
+          date: v.date,
+          type: v.type as CorrectionType,
+          reason: v.reason,
+          proposedCheckIn: v.proposedCheckIn || undefined,
+          proposedCheckOut: v.proposedCheckOut || undefined,
+          supportingInfo: v.supportingInfo || undefined,
+          clientRequestId: requestIdRef.current,
+        })
+        requestIdRef.current = crypto.randomUUID()
+        lastSignatureRef.current = ''
+        return created
+      }}
+      done={done}
+      success="Correction request submitted for review."
+      refresh={[
+        'my-work',
+        'my-attendance',
+        'my-corrections',
+        'corrections',
+        'notifications',
+        'dashboard-summary',
+        'dashboard-analytics',
+      ]}
+      button="Submit for review"
+    />
+  )
+}
 
 export function CorrectionList({
   requests,
@@ -24,13 +177,15 @@ export function CorrectionList({
       {requests.map((r) => {
         const isSelf = Boolean(r.requestedBy && r.requestedBy === session.user.id)
         const requesterName = employees.find((e) => e.id === r.employeeId)?.fullName
+        const detailsLines = uniqueReasonLines(r.reason, r.supportingInfo)
         return (
           <details className="request" key={r.id}>
             <summary>
               {requesterName && `${requesterName} · `}<time dateTime={r.date}>{formatDate(r.date, 'numeric')}</time> · {human(r.type)} <Status value={r.status} />
             </summary>
-            <p>{r.reason}</p>
-            {r.supportingInfo && <p>{r.supportingInfo}</p>}
+            {detailsLines.map((line, index) => (
+              <p key={index}>{line}</p>
+            ))}
             <dl className="facts">
               <dt>Original in / out</dt>
               <dd>
@@ -99,6 +254,7 @@ export function CorrectionList({
                         }
                       }}
                       done={done}
+                      success="Correction decision recorded."
                       button="Record decision"
                       refresh={[
                         'corrections',
@@ -108,7 +264,9 @@ export function CorrectionList({
                         'timesheets',
                         'my-corrections',
                         'my-attendance',
+                        'my-work',
                         'dashboard-summary',
+                        'dashboard-analytics',
                         'reports',
                       ]}
                     />

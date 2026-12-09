@@ -10,8 +10,14 @@ interface Coordinates {
 
 export const WORKPLACE_ACQUISITION_MS = 40_000
 export const ATTENDANCE_ACQUISITION_MS = 18_000
-// Readings accepted during acquisition must be fresher than the 120s submission ceiling
-// so slow mobile processing, review, and network latency still leave margin before expiry.
+
+// Default precision for workplace location configuration. Attendance passes
+// the workplace's own maxAccuracyMetres so a qualifying fix is accepted as
+// soon as it meets the backend's configured threshold.
+export const DEFAULT_EARLY_EXIT_ACCURACY_METRES = 20
+
+// Readings accepted during acquisition must be fresher than the 120s
+// submission ceiling so slow processing and network latency leave margin.
 export const LOCATION_ACQUISITION_MAX_AGE_MS = 30_000
 // Keep in sync with the API v1 stale_location validation window.
 export const LOCATION_MAX_AGE_AT_SUBMISSION_MS = 120_000
@@ -37,32 +43,114 @@ export function locationQuality(metres: number) {
   return 'Unacceptable'
 }
 
+export type LocationFeedback = 'detailed' | 'concise'
+export type LocationState = 'detecting' | 'improving' | 'verified' | 'error' | 'cancelled'
+export type LocationErrorCode = 'permission' | 'accuracy' | 'unavailable' | 'cancelled'
+
 export type LocationUpdate = {
   best: GeolocationPosition | null
   current: GeolocationPosition | null
   message: string
+  state?: LocationState
+  code?: LocationErrorCode
 }
 
-/** A single user-initiated acquisition. Never average positions or rewrite their evidence. */
-export function acquirePosition({
-  duration, target, signal, onUpdate, needsImprovement,
-}: {
+export type LocationAcquisitionOptions = {
   duration: number
   target: number
   signal: AbortSignal
   onUpdate: (update: LocationUpdate) => void
   needsImprovement?: (position: GeolocationPosition) => boolean
-}): Promise<GeolocationPosition> {
+  earlyExitAccuracy?: number
+  feedback?: LocationFeedback
+}
+
+/** Short employee-facing copy; the owner pin picker keeps its detailed wording. */
+const messages: Record<LocationFeedback, Record<string, string>> = {
+  detailed: {
+    detecting: 'Waiting for a valid, fresh location reading…',
+    improving: 'Improving location accuracy…',
+    fluctuating: 'Estimates disagree. Keep still while the device checks again…',
+    provider: 'Waiting for location. Check device location services and move to an open area.',
+    permission: 'Location permission is required. Allow location for Nthawi, then retry.',
+    fluctuatingTimeout: 'Location estimates kept moving. Stand still in an open area and retry.',
+    timeout: 'Timed out without a fresh, reliable location. Check location services and retry outdoors.',
+    accuracy: 'Timed out without a fresh, reliable location. Check location services and retry outdoors.',
+    unsupported: 'This browser does not support device location.',
+    insecure: 'Open Nthawi using HTTPS to enable location.',
+    start: 'Acquiring your location…',
+  },
+  concise: {
+    detecting: 'Detecting location…',
+    improving: 'Improving location accuracy…',
+    fluctuating: 'Improving location accuracy…',
+    provider: 'Detecting location…',
+    permission: 'Enable location permissions.',
+    fluctuatingTimeout: 'Unable to detect your location.',
+    timeout: 'Unable to detect your location.',
+    accuracy: 'Location accuracy is too low. Try again.',
+    unsupported: 'Unable to detect your location.',
+    insecure: 'Unable to detect your location.',
+    start: 'Detecting location…',
+  },
+}
+
+export class LocationAcquisitionError extends Error {
+  constructor(message: string, readonly code: LocationErrorCode) {
+    super(message)
+  }
+}
+
+/**
+ * A reading qualifies as soon as it satisfies the same freshness,
+ * uncertainty and boundary rules the backend applies. The submitted fix
+ * is never averaged and keeps its original device timestamp.
+ */
+export function isQualifyingPosition(
+  position: GeolocationPosition,
+  completionAccuracy: number,
+  needsImprovement?: (position: GeolocationPosition) => boolean,
+) {
+  const { latitude, longitude, accuracy } = position.coords
+  return isValidLatitude(latitude) && isValidLongitude(longitude) &&
+    Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= completionAccuracy &&
+    isLocationTimestampWithinAcquisitionWindow(position.timestamp) &&
+    isLocationTimestampWithinBackendWindow(position.timestamp) &&
+    !needsImprovement?.(position)
+}
+
+/**
+ * A single user-initiated acquisition. Never average positions or rewrite
+ * their evidence. One capture owns exactly one watcher and one deadline.
+ */
+export function acquirePosition({
+  duration,
+  target,
+  signal,
+  onUpdate,
+  needsImprovement,
+  earlyExitAccuracy = DEFAULT_EARLY_EXIT_ACCURACY_METRES,
+  feedback = 'detailed',
+}: LocationAcquisitionOptions): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
-    if (!window.isSecureContext) throw new Error('Open Nthawi using HTTPS to enable location.')
-    if (!navigator.geolocation) throw new Error('This browser does not support device location.')
+    const text = messages[feedback]
+    if (!window.isSecureContext) {
+      throw new LocationAcquisitionError(text.insecure, 'unavailable')
+    }
+    if (!navigator.geolocation) {
+      throw new LocationAcquisitionError(text.unsupported, 'unavailable')
+    }
     signal.throwIfAborted()
+
     const started = Date.now()
+    // Never exceed the configured workplace accuracy threshold.
+    const completionAccuracy = Math.min(earlyExitAccuracy, target)
     let best: GeolocationPosition | null = null
     let current: GeolocationPosition | null = null
     let fluctuating = false
     let closed = false
     let watcher: number | undefined
+
     function finish(result: GeolocationPosition | Error) {
       if (closed) return
       closed = true
@@ -73,17 +161,31 @@ export function acquirePosition({
       if (result instanceof Error) reject(result)
       else resolve(result)
     }
+
     function abort() {
-      finish(new DOMException('Location acquisition cancelled.', 'AbortError'))
+      finish(new LocationAcquisitionError('Location acquisition cancelled.', 'cancelled'))
     }
+
     function expire() {
-      if (fluctuating) finish(new Error('Location estimates kept moving. Stand still in an open area and retry.'))
-      else if (best && isLocationTimestampWithinBackendWindow(best.timestamp)) finish(best)
-      else finish(new Error('Timed out without a fresh, reliable location. Check location services and retry outdoors.'))
+      if (fluctuating) {
+        finish(new LocationAcquisitionError(text.fluctuatingTimeout, 'unavailable'))
+      } else if (feedback === 'concise' && best &&
+          !isQualifyingPosition(best, completionAccuracy, needsImprovement)) {
+        // Attendance must not submit evidence the backend would reject for
+        // accuracy; the owner pin picker keeps its review-and-confirm fallback.
+        finish(new LocationAcquisitionError(text.accuracy, 'accuracy'))
+      } else if (best && isLocationTimestampWithinBackendWindow(best.timestamp)) {
+        // Preserve the existing deadline fallback; the backend remains authoritative.
+        finish(best)
+      } else {
+        finish(new LocationAcquisitionError(text.timeout, 'unavailable'))
+      }
     }
+
     const timer = setTimeout(expire, duration)
     signal.addEventListener('abort', abort, { once: true })
     window.addEventListener('pagehide', abort, { once: true })
+
     try {
       watcher = navigator.geolocation.watchPosition((position) => {
         if (closed) return
@@ -94,34 +196,54 @@ export function acquirePosition({
           !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 10_000 ||
           !isLocationTimestampWithinAcquisitionWindow(position.timestamp, now) ||
           (current && position.timestamp <= current.timestamp)) {
-          onUpdate({ current, best, message: 'Waiting for a valid, fresh location reading…' })
+          onUpdate({
+            current,
+            best,
+            message: feedback === 'concise' ? text.improving : text.detecting,
+            state: 'improving',
+          })
           return
         }
         if (best && !isLocationTimestampWithinBackendWindow(best.timestamp, now)) {
           best = null
         }
-        // After a jump outside the reported uncertainty circles, require corroboration
-        // at the new location. A precise but isolated outlier must not win at timeout.
+        // Require corroboration after a jump outside the reported uncertainty circles.
         fluctuating = !!current &&
           distanceMeters(current.coords, position.coords) > current.coords.accuracy + accuracy
         if (fluctuating || !best || accuracy <= best.coords.accuracy ||
-          distanceMeters(best.coords, position.coords) > best.coords.accuracy + accuracy) best = position
-        current = position
-        onUpdate({ current, best, message: fluctuating
-          ? 'Estimates disagree. Keep still while the device checks again…'
-          : 'Improving location accuracy…' })
-        if (!fluctuating && best.coords.accuracy <= Math.min(20, target) &&
-          isLocationTimestampWithinBackendWindow(best.timestamp, now) && !needsImprovement?.(best)) {
-          finish(best)
+          distanceMeters(best.coords, position.coords) > best.coords.accuracy + accuracy) {
+          best = position
         }
+        current = position
+
+        // Stop immediately once the configured accuracy, freshness and
+        // consistency requirements are met; no waiting for the deadline.
+        if (!fluctuating && isQualifyingPosition(position, completionAccuracy, needsImprovement)) {
+          if (feedback === 'concise') {
+            onUpdate({ current, best: position, message: 'Location verified.', state: 'verified' })
+          }
+          finish(position)
+          return
+        }
+        onUpdate({
+          current,
+          best,
+          message: fluctuating ? text.fluctuating : text.improving,
+          state: 'improving',
+        })
       }, (error) => {
         if (closed) return
-        if (error.code === 1) finish(new Error('Location permission is required. Allow location for Nthawi, then retry.'))
-        else onUpdate({ best, current, message: 'Waiting for location. Check device location services and move to an open area.' })
+        if (error.code === 1) {
+          finish(new LocationAcquisitionError(text.permission, 'permission'))
+        } else {
+          onUpdate({ best, current, message: text.provider, state: 'improving' })
+        }
       }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30_000 })
       if (closed) navigator.geolocation.clearWatch(watcher)
     } catch (error) {
-      finish(error instanceof Error ? error : new Error('Unable to start device location.'))
+      finish(error instanceof Error
+        ? error
+        : new LocationAcquisitionError(text.unavailable, 'unavailable'))
     }
   })
 }
@@ -140,9 +262,8 @@ export type ProximityResult =
   | { ok: false; reason: 'low_accuracy' | 'outside_boundary'; distanceMeters: number }
 
 /**
- * The rule the server applies to a location reading. A reading that is too
- * imprecise is rejected before distance is considered, so a vague fix can
- * never pass as presence.
+ * The frontend mirror of the server's geofence rule for preview data.
+ * The backend remains authoritative for live attendance acceptance.
  */
 export function checkProximity(
   position: DevicePosition,

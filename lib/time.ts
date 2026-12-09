@@ -121,6 +121,13 @@ export function formatTime(instant: Instant | null | undefined, timezone: string
   return instant ? localTime(instant, timezone) : '—'
 }
 
+/** Format a scheduled wall-clock time without converting it to the browser's timezone. */
+export function formatScheduleTime(time: TimeOfDay): string {
+  const [hour, minute] = time.split(':')
+  const hours = Number(hour)
+  return `${hours % 12 || 12}:${minute} ${hours < 12 ? 'AM' : 'PM'}`
+}
+
 const dateStyles = {
   short: { day: 'numeric', month: 'short' },
   medium: { weekday: 'short', day: 'numeric', month: 'short' },

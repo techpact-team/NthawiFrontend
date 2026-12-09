@@ -27,6 +27,11 @@ test('login and sign-up centre one unified Nthawi brand at every target width', 
     await expect(brand).toBeVisible()
     await expect(brand.locator('.brand-wordmark')).toHaveText('Nthawi')
     await expect.poll(() => page.locator('.account-page').getByText('Nthawi', { exact: true }).count()).toBe(1)
+    const home = page.getByRole('link', { name: 'Go to Nthawi home' })
+    await expect(home).toHaveAttribute('href', '/')
+    await expect(home).toHaveAttribute('title', 'Home')
+    await expect(home).toHaveText('')
+    await expect(page.getByText('Previous', { exact: true })).toHaveCount(0)
 
     for (const width of widths) {
       await page.setViewportSize({ width, height: 850 })
@@ -42,9 +47,18 @@ test('login and sign-up centre one unified Nthawi brand at every target width', 
         Math.abs(image!.y + image!.height / 2 - (wordmark!.y + wordmark!.height / 2)),
         `${route} wordmark alignment at ${width}px`,
       ).toBeLessThanOrEqual(3)
+      const target = await home.boundingBox()
+      expect(target, `home touch target at ${width}px`).not.toBeNull()
+      expect(target!.width).toBeGreaterThanOrEqual(44)
+      expect(target!.height).toBeGreaterThanOrEqual(44)
       await noPageOverflow(page)
       if (width === 390 || width === 1440) await captureEvidence(page, route.slice(1))
     }
+    await home.focus()
+    await expect(home).toBeFocused()
+    await expect.poll(() => home.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe('none')
+    await home.click()
+    await expect(page).toHaveURL('/')
   }
 })
 

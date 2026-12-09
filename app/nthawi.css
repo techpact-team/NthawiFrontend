@@ -626,6 +626,15 @@ details > p,
   padding: clamp(20px, 3vw, 36px);
   margin-top: 34px;
 }
+.account-home-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
 .account-card > .eyebrow:first-of-type {
   margin-top: 22px;
 }
@@ -1065,13 +1074,110 @@ details > p,
   font-size: 16px;
   margin-bottom: 6px;
 }
-.registration-steps {
-  margin: 12px 0;
-  padding-left: 20px;
-  list-style: decimal;
+.device-setup > h2 {
+  font-size: 20px;
+  font-weight: 650;
+  margin-bottom: 8px;
 }
-.registration-steps li {
-  margin: 6px 0;
+.device-setup > .caption {
+  color: var(--subtle);
+}
+.device-setup .form {
+  max-width: 28rem;
+}
+.device-setup .row {
+  flex-wrap: wrap;
+}
+.device-section {
+  min-width: 0;
+}
+.device-facts {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 12px 0;
+}
+.device-facts dt {
+  font-weight: 600;
+  color: var(--subtle);
+}
+.device-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.device-facts code,
+.device-setup code,
+.readiness code,
+.device-id {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.registration-code {
+  display: block;
+  max-width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--secondary);
+  font: 600 clamp(16px, 4vw, 22px) ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.registration-qr {
+  display: block;
+  width: min(100%, 220px);
+  height: auto;
+  margin: 12px auto;
+}
+.confirmation-check span {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.confirmation-check input {
+  flex: none;
+  width: 18px;
+  min-height: 18px;
+  margin-top: 2px;
+}
+.readiness {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--warning);
+  border-radius: 6px;
+  background: var(--secondary);
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.readiness.ready {
+  border-left-color: var(--success);
+}
+.readiness svg {
+  flex: none;
+}
+.readiness-stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.readiness-stack > strong,
+.readiness-stack > p {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.readiness-action {
+  min-height: 44px;
+  white-space: normal;
+  text-align: center;
+}
+.home-device {
+  align-items: flex-start;
 }
 .detail-list {
   display: grid;
@@ -1369,7 +1475,8 @@ td:first-child {
   margin: 0 auto;
   min-height: 100dvh;
   border-inline: 1px solid var(--border);
-  padding-bottom: 85px;
+  padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  overflow-x: clip;
 }
 .employee-shell .btn,
 .employee-shell .field input,
@@ -1377,7 +1484,16 @@ td:first-child {
   min-height: 44px;
 }
 .employee-shell .workspace-content {
-  padding: 20px 16px;
+  padding: 16px;
+  min-width: 0;
+}
+.employee-shell .topbar {
+  padding: 0 12px;
+  gap: 8px;
+}
+.employee-shell .topbar .brand {
+  font-size: 20px;
+  min-width: 0;
 }
 .bottom-nav {
   position: fixed;
@@ -1388,13 +1504,18 @@ td:first-child {
   width: 100%;
   max-width: 620px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  background: white;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  background: var(--card);
   border: 1px solid var(--border);
   padding: 6px 4px max(6px, env(safe-area-inset-bottom));
 }
 .bottom-nav a {
   flex-direction: column;
+  min-height: 44px;
+  padding-inline: 2px;
+  text-align: center;
+  white-space: nowrap;
   gap: 2px;
   justify-content: center;
   font-size: 12px;
@@ -1417,7 +1538,8 @@ td:first-child {
 }
 .shift-card > strong {
   display: block;
-  font-size: 30px;
+  margin-bottom: 10px;
+  font-size: clamp(22px, 6vw, 30px);
   letter-spacing: -0.04em;
 }
 .shift-card .btn {
@@ -1611,6 +1733,13 @@ td:first-child {
   }
 }
 @media (max-width: 420px) {
+  .device-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px 8px;
+  }
+  .device-facts dd:not(:last-child) {
+    margin-bottom: 6px;
+  }
   .facts {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1656,4 +1785,102 @@ td:first-child {
     height: 0;
     overflow: hidden;
   }
+}
+
+/* Recharts 3.8 sizes its chart using a measured outer container and a
+   deliberately zero-width, overflow-visible inner element. Constrain only
+   the measured container: max-width: 100% on the internal .recharts-wrapper
+   resolves against that zero-width parent and collapses the actual SVG. */
+.recharts-responsive-container {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.recharts-wrapper {
+  min-width: 0;
+}
+
+.recharts-wrapper .recharts-legend-wrapper,
+.recharts-legend-wrapper .recharts-default-legend {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.recharts-default-legend {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Phase 41: Mobile readiness button and dashboard analytics grids */
+@media (max-width: 480px) {
+  .readiness-action {
+    width: 100%;
+  }
+  .employee-shell .row {
+    gap: 8px;
+  }
+  .employee-shell .row > .btn {
+    max-width: 100%;
+  }
+}
+
+.analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.analytics-card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 16px;
+}
+.analytics-card h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.analytics-card-wide {
+  grid-column: 1 / -1;
+}
+.analytics-chart {
+  width: 100%;
+  min-width: 0;
+  height: 260px;
+  margin-top: 12px;
+}
+.analytics-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--subtle);
+}
+.analytics-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.analytics-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: none;
+}
+@media (max-width: 900px) {
+  .analytics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.danger-btn {
+  color: #b42318;
+  border-color: #f0b4ae;
+  background: #fff5f5;
+}
+.danger-btn:hover {
+  background: #fee4e2;
 }

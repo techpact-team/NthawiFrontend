@@ -28,12 +28,14 @@ export const platformNav = [
   ['Overview', 'dashboard', 'Dashboard'],
   ['Accounts', 'organisations', 'Organisations'],
   ['Accounts', 'subscriptions', 'Subscriptions'],
+  ['Operations', 'administrators', 'Administrators'],
   ['Operations', 'support', 'Support desk'],
   ['Operations', 'settings', 'Platform settings'],
 ] as const
 
 export const employeeNav = [
   ['', 'home', 'Home'],
+  ['', 'device-setup', 'Device'],
   ['', 'history', 'History'],
   ['', 'schedule', 'Schedule'],
   ['', 'profile', 'Profile'],

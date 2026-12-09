@@ -42,6 +42,9 @@ export const metadata: Metadata = {
     statusBarStyle: 'default',
   },
   formatDetection: { telephone: false },
+  // Invitation and activation tokens arrive in URLs; never send them as a
+  // Referer to third-party resources.
+  referrer: 'no-referrer',
 }
 
 export const viewport: Viewport = {
