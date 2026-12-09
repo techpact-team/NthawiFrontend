@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation'
 import { AdminActivate } from '@/components/admin-auth'
 
+export const dynamic = 'force-dynamic'
+
 export default async function AdminActivatePage({
   searchParams,
 }: {
