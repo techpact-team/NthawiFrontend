@@ -271,8 +271,12 @@ test('command shortcuts respect role, support keyboard selection, and open the a
   const widget = page.getByRole('button', { name: 'Search and quick actions' })
   const search = page.getByRole('combobox', { name: 'Search quick actions' })
   await expect(widget).toContainText('⌘ K')
-  await page.keyboard.press('Meta+k')
-  await expect(search).toBeFocused()
+  // The ⌘ K label is server-rendered, but the shortcut listener attaches after
+  // hydration. Press again only while the search is still closed (the shortcut toggles).
+  await expect(async () => {
+    if (!(await search.isVisible())) await page.keyboard.press('Meta+k')
+    await expect(search).toBeFocused({ timeout: 2_000 })
+  }).toPass()
   await search.fill('invite')
   await expect(page.getByText('No matching actions.', { exact: false })).toBeVisible()
   await search.press('Escape')
