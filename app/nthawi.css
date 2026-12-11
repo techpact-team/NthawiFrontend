@@ -1794,6 +1794,11 @@ td:first-child {
 .recharts-responsive-container {
   min-width: 0;
   max-width: 100%;
+  /* Between a layout change and Recharts' next ResizeObserver measurement the
+     inner wrapper briefly keeps its previous pixel width. Contain that frame
+     to the chart card (horizontal only; tooltips may still extend vertically)
+     so it can never widen the page. */
+  overflow-x: clip;
 }
 
 .recharts-wrapper {
@@ -1902,10 +1907,13 @@ td:first-child {
   .mobile-records td:last-child { border-bottom: 0; }
   .mobile-records td :is(.text-link, time, .status) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .mobile-records td .status { flex-wrap: wrap; }
-  .work-modal[data-slot="dialog-content"] { top: auto; bottom: 0; left: 0; transform: none; translate: none; width: 100%; max-width: 100%; max-height: 96dvh; border-radius: 16px 16px 0 0; padding: 18px 16px max(16px, env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+  /* Dialogs keep their established centred, internally scrolling frame. A sticky
+     submit bar was removed: it covered fields and links inside long forms. */
+  .work-modal[data-slot="dialog-content"] { overscroll-behavior: contain; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   .work-modal .form { max-width: 100%; }
   .work-modal .group-fields { grid-template-columns: minmax(0, 1fr); }
-  .work-modal .form > .btn.primary:last-child { position: sticky; bottom: 0; z-index: 1; min-height: 44px; box-shadow: 0 -5px 12px var(--background); }
+  .work-modal .form > .btn.primary:last-child { min-height: 44px; }
+  /* 16px prevents iOS Safari from zooming the page when a field is focused. */
   .work-modal input:not([type="checkbox"]), .work-modal select, .work-modal textarea { font-size: 16px; min-width: 0; max-width: 100%; }
 }
 

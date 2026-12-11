@@ -229,7 +229,7 @@ function EmployeeRecords({ page }: { page: string }) {
             </p>
           )}
           <Grid
-            className="attendance-table mobile-records"
+            className="attendance-table"
             headers={[
               'Date',
               'Check-in',
