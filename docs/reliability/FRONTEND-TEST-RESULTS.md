@@ -23,14 +23,14 @@ Executed locally on 2026-12-12 (Windows 11, Node 22.23.5, pnpm 10.28.2, Playwrig
 | Suite | Result |
 |---|---|
 | `pnpm test` (demo-mode regression) | **93/93 pass** |
-| `pnpm test:live` (real backend) | **41 pass, 1 skipped, 0 fail**. The skip is pre-existing and intentional: an obsolete main-origin platform sign-in flow, covered by `test:admin`. |
+| `pnpm test:live` (real backend) | **42 pass, 1 skipped, 0 fail**. The skip is pre-existing and intentional: an obsolete main-origin platform sign-in flow, covered by `test:admin`. |
 | `pnpm test:admin` | **2/2 pass** |
 
 New live tests in this phase:
 - `phase44-employee-creation.spec.ts`: pass
 - `phase44-offline-sync.spec.ts`, two tests:
   - restart, sync, lost response and rejection: the final version passed twice, once alone and once in the full live suite;
-  - account isolation on a shared device: added after the full live run and passed alone.
+  - account isolation on a shared device: passed alone and in the final full live run.
 
 ### Regressions found and fixed during verification
 

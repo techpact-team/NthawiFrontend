@@ -21,7 +21,7 @@ Statuses: NOT STARTED · IN PROGRESS · IMPLEMENTED · VERIFIED · FAILED · BLO
 | FE-11 Accessibility | P1 | Removal button had no touch sizing | Missing class | 44px target; statuses in text (not colour only); `role=alert`/`status` on outcomes | existing a11y-oriented tests | IMPLEMENTED | a42e71f | No formal WCAG audit performed |
 | FE-12 Auth and app state | P1 | none new | n/a | Permit and creation request cleared on session changes | live-fullstack auth and isolation steps | VERIFIED | e38d999 | none |
 | FE-13 Contract sync | P0 | Contract behind backend candidate | n/a | Byte-identical copy from `e990ea3`; manifest with SHA-256 | typecheck; hash comparison | VERIFIED | b8ebc92 | Backend commit unpublished |
-| FE-14 Playwright | P0 | n/a | n/a | Two new live specs; config registration | 93 demo / 41+1 skip live / 2 admin | VERIFIED (Chromium) | 9578026 | Firefox/WebKit geolocation journeys blocked by emulation |
+| FE-14 Playwright | P0 | n/a | n/a | Two new live specs; config registration | 93 demo / 42+1 skip live / 2 admin | VERIFIED (Chromium) | 9578026 | Firefox/WebKit geolocation journeys blocked by emulation |
 | FE-15 Business journeys | P0 | n/a | n/a | Journeys 1–5, 8 (partial), 9 via live-fullstack; 6, 7 via phase44-offline-sync; 10 via test:admin | live | VERIFIED (Chromium) | none | J11 cross-tenant offline and J12 slow-network not separately automated |
 | FE-16 Security review | P0 | n/a | n/a | See readiness § Security | pnpm audit clean | IMPLEMENTED | none | Recommendation: add a CSP |
 | FE-17 Performance | P2 | none measured | n/a | none | none | NOT STARTED | none | No bundle or performance measurement done |
