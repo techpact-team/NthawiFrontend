@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import vm from 'node:vm'
-import { preparePermit, readPermit, clearPermit, scopeKey, appendCapture, readyToSync, correctionBody } from '../../public/offline-store.mjs'
+import { preparePermit, readPermit, clearPermit, scopeKey, appendCapture, readyToSync, correctionBody, classifyFailure, withFailure } from '../../public/offline-store.mjs'
 const now = Date.parse('2026-12-10T05:00:00Z')
 const id = '4c6b3347-d721-4c55-adcf-190cbf3d2b18'
 function setup() {
@@ -45,10 +45,42 @@ test('online arrival permits offline departure; expired preparation rejects capt
   assert.equal(correctionBody(b).proposedCheckOut,'17:00')
   assert.throws(()=>appendCapture(p,undefined,'check_in',p.expiresAt+1,id),/No prepared shift/)
 })
+test('failures are classified so only proven rejections stop retries', () => {
+  assert.equal(classifyFailure({ status: null, code: 'NETWORK_ERROR' }), 'transient')
+  assert.equal(classifyFailure({ status: 503, code: 'UNAVAILABLE' }), 'transient')
+  assert.equal(classifyFailure({ status: 429, code: 'RATE_LIMITED' }), 'transient')
+  assert.equal(classifyFailure({ status: 408, code: 'REQUEST_TIMEOUT' }), 'transient')
+  assert.equal(classifyFailure({ status: 409, code: 'CONCURRENT_UPDATE' }), 'transient')
+  assert.equal(classifyFailure({ status: 401, code: 'SESSION_EXPIRED' }), 'auth')
+  assert.equal(classifyFailure({ status: 409, code: 'CORRECTION_ALREADY_PENDING' }), 'permanent')
+  assert.equal(classifyFailure({ status: 404, code: 'NO_SHIFT_FOR_CORRECTION' }), 'permanent')
+  assert.equal(classifyFailure({ status: 400, code: 'INVALID_INPUT' }), 'permanent')
+  assert.equal(classifyFailure({}), 'transient')
+})
+test('retry state keeps captured times, backs off, and never retries a rejection', () => {
+  const { p } = setup()
+  const sealed = { ...appendCapture(p, undefined, 'check_in', now, id), sealed: true }
+  const t1 = withFailure(sealed, { status: null, code: 'NETWORK_ERROR' }, now)
+  assert.equal(t1.checkIn.time, '07:00'); assert.equal(t1.attempts, 1); assert.equal(t1.rejected, false)
+  assert.equal(readyToSync(t1, now + 1000), false, 'automatic retry waits for backoff')
+  assert.equal(readyToSync(t1, now + 1000, true), true, 'manual retry may run early')
+  assert.equal(readyToSync(t1, t1.nextAttemptAt), true)
+  const t2 = withFailure(t1, { status: null, code: 'TIMEOUT' }, now)
+  assert.ok(t2.nextAttemptAt - now > t1.nextAttemptAt - now, 'backoff grows')
+  let many = t2; for (let i = 0; i < 20; i++) many = withFailure(many, { status: 503 }, now)
+  assert.ok(many.nextAttemptAt - now <= 30 * 60_000, 'backoff is bounded')
+  const auth = withFailure(t1, { status: 401, code: 'UNAUTHENTICATED' }, now)
+  assert.equal(auth.attempts, 1, 'auth pause does not consume a retry'); assert.equal(auth.lastFailure.kind, 'auth')
+  const rejected = withFailure(t1, { status: 409, code: 'CORRECTION_ALREADY_PENDING' }, now)
+  assert.equal(rejected.rejected, true); assert.equal(rejected.checkIn.time, '07:00')
+  assert.equal(readyToSync(rejected, now + 86_400_000), false); assert.equal(readyToSync(rejected, now, true), false)
+  assert.deepEqual(correctionBody(rejected), correctionBody(sealed), 'failure metadata never alters the sealed body')
+})
 test('worker caches public shell only and routes offline employee navigation to it',async()=>{
   const handlers = {}; let assets
-  const caches = { open: async()=>({ addAll: async paths=>{assets=paths} }), match:async path=>String(path) }
-  vm.runInNewContext(readFileSync(new URL('../../public/sw.js',import.meta.url),'utf8'), {self:{location:{origin:'https://nthawi.test'},addEventListener:(event,handler)=>{handlers[event]=handler}},caches,URL,Response,fetch:async()=>{throw Error('offline')}})
+  const caches = { open: async()=>({ addAll: async requests=>{assets=requests.map(r=>{ assert.equal(r.cache,'reload'); return r.url })} }), match:async path=>String(path) }
+  class Request { constructor(url, init) { this.url = url; this.cache = init?.cache } }
+  vm.runInNewContext(readFileSync(new URL('../../public/sw.js',import.meta.url),'utf8'), {self:{location:{origin:'https://nthawi.test'},addEventListener:(event,handler)=>{handlers[event]=handler}},caches,URL,Request,Response,fetch:async()=>{throw Error('offline')}})
   let installation; handlers.install({waitUntil:p=>{installation=p}}); await installation
   for(const path of assets) assert.ok(existsSync(new URL('../../public'+path,import.meta.url)),path)
   assert.ok(assets.every(path=>!path.startsWith('/api/')&&!path.startsWith('/employee/')))

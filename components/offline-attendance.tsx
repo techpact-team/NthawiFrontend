@@ -8,12 +8,20 @@ import { pendingDraftKey, readDraft } from '@/lib/attendance/drafts'
 import type { MyWorkContext } from '@/lib/domain/types'
 import { formatDate, formatTime } from '@/lib/time'
 import {
-  acknowledgeBatch, clearPermit, correctionBody, listBatches, preparePermit, readPermit,
-  readyToSync, scopeKey, sealBatch, type OfflineBatch, type OfflinePermit,
+  acknowledgeBatch, classifyFailure, clearPermit, correctionBody, discardBatch, listBatches, preparePermit, readPermit,
+  readyToSync, recordFailure, scopeKey, sealBatch, type OfflineBatch, type OfflinePermit,
 } from '@/public/offline-store.mjs'
 import { useShell } from './shell'
 
 const shellAssets = ['/offline-attendance.html', '/offline-attendance.css', '/offline-attendance.mjs', '/offline-store.mjs']
+
+function batchState(b: OfflineBatch): string {
+  if (b.rejected) return `not accepted (${b.lastFailure?.code ?? 'rejected'}); not retried automatically`
+  if (b.lastFailure?.kind === 'auth') return 'waiting for you to sign in again'
+  if (b.lastFailure?.kind === 'transient') return `waiting to retry (attempt ${b.attempts ?? 1} failed)`
+  if (b.sealed) return 'sending for employer review'
+  return 'saved on this device, awaiting submission'
+}
 
 /** This panel never treats an offline time as verified attendance. */
 export function OfflineAttendance({ work }: { work: MyWorkContext }) {
@@ -40,14 +48,9 @@ export function OfflineAttendance({ work }: { work: MyWorkContext }) {
     } catch { setError('Offline storage is unavailable. Reconnect and use the normal attendance or correction form.') }
   }, [scope])
 
-  const sync = useCallback(async (manual = false) => {
-    if (inFlight.current || !navigator.onLine || localStorage.getItem(LOCAL_SIGN_OUT)) return
-    inFlight.current = true
-    setBusy(true)
-    setError('')
-    try {
+  const submit = useCallback(async (manual: boolean) => {
       const rows = await listBatches(scope)
-      if (!rows.some(b => manual || readyToSync(b))) return
+      if (!rows.some(b => readyToSync(b, Date.now(), manual))) return
       // Do not submit a correction while the receipt of an online attendance
       // attempt is unknown, or while an older local draft is unresolved.
       const receipt = `nthawi.receipt:${organisationId}:${employeeId}:${userId}`
@@ -63,14 +66,31 @@ export function OfflineAttendance({ work }: { work: MyWorkContext }) {
         return
       }
       let sent = 0
+      const problems: string[] = []
       for (const row of rows) {
-        if (!manual && !readyToSync(row)) continue
+        if (!readyToSync(row, Date.now(), manual)) continue
         if (localStorage.getItem(LOCAL_SIGN_OUT) || scopeKey(latestScope.current) !== scopeKey(scope)) break
         // Atomically seal the stored payload before the first network attempt.
         // A refresh, timeout or competing tab retries exactly the same UUID/body.
         const batch = await sealBatch(scope, row.id)
         if (!batch) continue
-        await api.createCorrection(slug, correctionBody(batch))
+        try {
+          await api.createCorrection(slug, correctionBody(batch))
+        } catch (e) {
+          const failure = e instanceof ApiHttpError ? { status: e.status, code: e.code } : { status: null, code: 'NETWORK_ERROR' }
+          const kind = classifyFailure(failure)
+          await recordFailure(scope, batch.id, failure)
+          if (kind === 'auth') {
+            problems.push('Sign in again to the same employee account to send your saved times. They remain on this device.')
+            break
+          }
+          if (kind === 'permanent') {
+            problems.push(`${formatDate(batch.date, 'numeric')}: ${describeError(e).description} This saved time was not accepted and will not be retried automatically.`)
+            continue
+          }
+          problems.push('The connection failed before Nthawi confirmed your saved times. They remain on this device and will be retried automatically.')
+          break
+        }
         await acknowledgeBatch(scope, batch.id)
         sent++
       }
@@ -78,29 +98,49 @@ export function OfflineAttendance({ work }: { work: MyWorkContext }) {
         setNotice(`${sent} offline ${sent === 1 ? 'request' : 'requests'} submitted for employer review. No verified attendance has been recorded by offline mode.`)
         await invalidate('my-corrections', 'corrections', 'my-work', 'my-attendance', 'dashboard-summary', 'dashboard-analytics')
       }
-    } catch (e) {
-      setError(e instanceof ApiHttpError ? `${describeError(e).description} Saved times remain on this device.` :
-        'Could not synchronize offline times. Saved times remain on this device; reconnect and retry.')
+      if (problems.length) setError(problems.join(' '))
+  }, [scope, slug, userId, organisationId, employeeId])
+
+  const sync = useCallback(async (manual = false) => {
+    if (inFlight.current || !navigator.onLine || localStorage.getItem(LOCAL_SIGN_OUT)) return
+    inFlight.current = true
+    setBusy(true)
+    setError('')
+    try {
+      // One tab synchronizes at a time. Server idempotency (the sealed request
+      // UUID) remains the final duplicate protection where Web Locks are absent.
+      if (navigator.locks) {
+        await navigator.locks.request(`nthawi-offline-sync:${scopeKey(scope)}`, { ifAvailable: true },
+          async (lock) => { if (lock) await submit(manual) })
+      } else await submit(manual)
+    } catch {
+      setError('Could not synchronize offline times. Saved times remain on this device; reconnect and retry.')
     } finally {
       inFlight.current = false
       setBusy(false)
       await refresh()
     }
-  }, [scope, slug, userId, organisationId, employeeId, refresh])
+  }, [scope, submit, refresh])
 
   useEffect(() => {
     const reload = () => { void refresh() }
     const reconnect = () => { void sync() }
+    const resume = () => { if (document.visibilityState === 'visible') { reload(); reconnect() } }
     // Let the first authenticated render finish before querying local storage.
     const initial = window.setTimeout(() => { reload(); reconnect() }, 0)
+    // Bounded backoff: re-check eligible retries once a minute while open.
+    const timer = window.setInterval(reconnect, 60_000)
     window.addEventListener('online', reconnect)
     window.addEventListener('focus', reload)
+    document.addEventListener('visibilitychange', resume)
     window.addEventListener('nthawi:offline-change', reload)
     window.addEventListener('storage', reload)
     return () => {
       window.clearTimeout(initial)
+      window.clearInterval(timer)
       window.removeEventListener('online', reconnect)
       window.removeEventListener('focus', reload)
+      document.removeEventListener('visibilitychange', resume)
       window.removeEventListener('nthawi:offline-change', reload)
       window.removeEventListener('storage', reload)
     }
@@ -157,19 +197,27 @@ export function OfflineAttendance({ work }: { work: MyWorkContext }) {
       <button type="button" className="btn outline" disabled={busy} onClick={() => void prepare()}>{permit ? 'Refresh offline preparation' : 'Prepare offline attendance'}</button>
       {permit && <>
         {/* A full document navigation uses the public shell, not an authenticated RSC request. */}
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a className="btn outline" href="/offline-attendance.html">Open offline clock</a>
         <button type="button" className="btn outline" disabled={busy} onClick={() => { clearPermit(); setPermit(null) }}>Disable offline capture</button>
       </>}
     </div>
     {batches.length > 0 && <>
-      <p><strong>{batches.length} saved {batches.length === 1 ? 'shift' : 'shifts'} awaiting review submission</strong></p>
-      <ul>{batches.map(b => <li key={b.id}>{formatDate(b.date, 'numeric')}: {[b.checkIn && `arrival ${b.checkIn.time}`, b.checkOut && `departure ${b.checkOut.time}`].filter(Boolean).join(' · ')}</li>)}</ul>
+      <p><strong>{batches.length} saved {batches.length === 1 ? 'shift' : 'shifts'} on this device — not verified attendance</strong></p>
+      <ul>{batches.map(b => <li key={b.id}>
+        {formatDate(b.date, 'numeric')}: {[b.checkIn && `arrival ${b.checkIn.time}`, b.checkOut && `departure ${b.checkOut.time}`].filter(Boolean).join(' · ')}
+        {' — '}<span className="offline-batch-state">{batchState(b)}</span>
+        {b.rejected && <button type="button" className="btn outline compact" disabled={busy} onClick={async () => {
+          if (!window.confirm('Remove this rejected saved time from this device? It has not been accepted by your employer. Use “Request correction” if you still need this shift reviewed.')) return
+          await discardBatch(scope, b.id)
+          await refresh()
+        }}>Remove from this device</button>}
+      </li>)}</ul>
       <p className="caption">Completed drafts synchronize after reconnection. An arrival-only draft waits until the end of its shift unless you submit it early.</p>
-      <button type="button" className="btn outline" disabled={busy} onClick={() => {
-        if (batches.some(b => !readyToSync(b)) && !window.confirm('Send an arrival-only correction now? A later departure may require a separate employer review.')) return
+      {batches.some(b => !b.rejected) && <button type="button" className="btn outline" disabled={busy} onClick={() => {
+        if (batches.some(b => !b.rejected && !b.sealed && !b.checkOut && !readyToSync(b)) &&
+          !window.confirm('Send an arrival-only correction now? A later departure may require a separate employer review.')) return
         void sync(true)
-      }}>{busy ? 'Synchronizing…' : 'Send saved times for review'}</button>
+      }}>{busy ? 'Synchronizing…' : 'Send saved times for review'}</button>}
     </>}
     {notice && <p role="status">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}

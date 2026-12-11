@@ -113,7 +113,6 @@ export function Connectivity() {
       You’re offline. New attendance cannot be verified until you reconnect.
       {path?.startsWith('/employee/') && <>
         {' '}
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a className="text-link" href="/offline-attendance.html">Open offline clock</a>
       </>}
     </div>

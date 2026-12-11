@@ -7,7 +7,10 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting()
 })
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(assets)))
+  // Bypass the HTTP cache so a new worker never precaches an older shell script.
+  // addAll is atomic: an interrupted install leaves the previous worker active.
+  event.waitUntil(caches.open(cacheName).then((cache) =>
+    cache.addAll(assets.map((path) => new Request(path, { cache: 'reload' })))))
 })
 self.addEventListener('activate', (event) => {
   event.waitUntil(

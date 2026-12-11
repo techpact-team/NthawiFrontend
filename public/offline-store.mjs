@@ -88,10 +88,52 @@ export function appendCapture(p, prior, action, now, id) {
   return batch
 }
 
-export function readyToSync(batch, now = Date.now()) {
+export function readyToSync(batch, now = Date.now(), manual = false) {
+  // A permanently rejected request is never retried automatically or manually;
+  // the employee must resolve it through the correction workflow.
+  if (batch.rejected) return false
+  // Automatic retries respect bounded backoff. A manual request may retry early.
+  if (!manual && Number.isFinite(batch.nextAttemptAt) && now < batch.nextAttemptAt) return false
   // A mid-shift arrival alone remains editable until departure or shift end.
   // Once sealed, every retry uses exactly the same body and request UUID.
-  return Boolean(batch.sealed || batch.checkOut || (batch.checkIn && now >= batch.end))
+  return Boolean(manual ? (batch.sealed || batch.checkOut || batch.checkIn) :
+    (batch.sealed || batch.checkOut || (batch.checkIn && now >= batch.end)))
+}
+
+const PERMANENT_CODES = new Set(['INVALID_INPUT', 'FORBIDDEN', 'NOT_FOUND', 'NO_SHIFT_FOR_CORRECTION',
+  'CORRECTION_ALREADY_PENDING', 'CORRECTION_REQUEST_CONFLICT', 'INACTIVE_EMPLOYEE', 'TOO_LARGE', 'CONFLICT'])
+const AUTH_CODES = new Set(['UNAUTHENTICATED', 'SESSION_EXPIRED', 'RECENT_LOGIN_REQUIRED'])
+
+/**
+ * Classify a failed submission. Anything not positively identified as a
+ * permanent business rejection stays retryable, so a draft is never dropped
+ * because of an ambiguous or unknown failure.
+ * @param {{ status?: number | null, code?: string }} failure
+ * @returns {'auth' | 'permanent' | 'transient'}
+ */
+export function classifyFailure(failure) {
+  const code = failure?.code ?? ''
+  const status = failure?.status ?? null
+  if (status === 401 || AUTH_CODES.has(code)) return 'auth'
+  if (PERMANENT_CODES.has(code)) return 'permanent'
+  if (status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429 && code !== 'CONCURRENT_UPDATE') return 'permanent'
+  return 'transient'
+}
+
+const RETRY_BASE = 30_000
+const RETRY_MAX = 30 * 60_000
+
+/** Pure transition recording one failed attempt. Never removes captured times. */
+export function withFailure(batch, failure, now = Date.now()) {
+  const kind = classifyFailure(failure)
+  const attempts = (Number.isFinite(batch.attempts) ? batch.attempts : 0) + (kind === 'auth' ? 0 : 1)
+  return {
+    ...batch,
+    attempts,
+    rejected: kind === 'permanent',
+    nextAttemptAt: kind === 'transient' ? now + Math.min(RETRY_MAX, RETRY_BASE * 2 ** Math.min(attempts - 1, 10)) : undefined,
+    lastFailure: { kind, code: String(failure?.code ?? 'UNKNOWN').slice(0, 64), at: now },
+  }
 }
 
 export function correctionBody(batch) {
@@ -180,6 +222,32 @@ export async function sealBatch(scope, id) {
     }
   })
   return result
+}
+
+export async function recordFailure(scope, id, failure, now = Date.now()) {
+  const result = await transaction('readwrite', (store, done) => {
+    const r = store.get(id)
+    r.onsuccess = () => {
+      if (!r.result || r.result.scope !== scopeKey(scope)) return done(null)
+      const next = withFailure(r.result, failure, now)
+      store.put(next)
+      done(next)
+    }
+  })
+  changed()
+  return result
+}
+
+/** Explicit, employee-confirmed removal of one local draft (never automatic). */
+export async function discardBatch(scope, id) {
+  await transaction('readwrite', (store, done) => {
+    const r = store.get(id)
+    r.onsuccess = () => {
+      if (r.result?.scope === scopeKey(scope)) store.delete(id)
+      done(undefined)
+    }
+  })
+  changed()
 }
 
 export async function acknowledgeBatch(scope, id) {
