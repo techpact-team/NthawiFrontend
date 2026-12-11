@@ -15602,7 +15602,9 @@
               "WORKPLACE_UNAVAILABLE",
               "SCHEDULE_UNAVAILABLE",
               "EMPLOYEE_REQUEST_CONFLICT",
-              "CONCURRENT_UPDATE"
+              "CONCURRENT_UPDATE",
+              "EMPLOYEE_NOT_INVITABLE",
+              "ATTENDANCE_REQUEST_CONFLICT"
             ]
           },
           "message": {

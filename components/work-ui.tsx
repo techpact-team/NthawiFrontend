@@ -13,7 +13,7 @@ import {
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Check, CircleAlert, CircleDashed, FileSearch } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { ApiError, describeError, isTransientNetworkError } from '@/lib/api/errors'
+import { ApiError, ApiHttpError, describeError, isTransientNetworkError } from '@/lib/api/errors'
 import { formatDate } from '@/lib/time'
 import { Loading, Recovery } from './recovery'
 import { useApiAction } from '@/lib/api/hooks'
@@ -219,6 +219,12 @@ export function TaskModal({ action, ...props }: ModalProps & { action: string })
   }
   return <ModalFrame {...props} open={params.get('action') === action} setOpen={setOpen} />
 }
+/** Generic or server-side failures carry the request ID so support can trace them. */
+function withReference(error: unknown, message: string) {
+  if (!(error instanceof ApiHttpError) || !error.requestId) return message
+  const generic = error.code === 'CONFLICT' || error.code === 'SERVER_ERROR' || error.code === 'INVALID_RESPONSE' || (error.status ?? 0) >= 500
+  return generic ? `${message} Reference: ${error.requestId.slice(0, 64)}` : message
+}
 export type FieldSpec = {
   name: string
   label: string
@@ -358,7 +364,7 @@ export function Form({
                 setError(
                   err instanceof ApiError && err.fields
                     ? Object.values(err.fields).join(' ')
-                    : describeError(err).description,
+                    : withReference(err, describeError(err).description),
                 ),
             })
             if (result.ok) done?.()

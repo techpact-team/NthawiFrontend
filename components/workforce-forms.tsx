@@ -10,7 +10,7 @@ import type {
   WorkplaceInput,
 } from '@/lib/domain/types'
 import { DATA_SOURCE } from '@/lib/api/client'
-import { ApiHttpError } from '@/lib/api/errors'
+import { ApiError, ApiHttpError, isTransientNetworkError } from '@/lib/api/errors'
 import { creationRequest, creationStorageKey, forgetCreationRequest, type CreationRequest } from '@/lib/api/employee-request'
 import { useOrganisation } from '@/lib/api/hooks'
 import { WEEKDAY_NAMES, WEEK_ORDER } from '@/lib/time'
@@ -180,6 +180,10 @@ export function EmployeeForm({
             forgetCreationRequest(requestKey)
             requestRef.current = null
           }
+          // The outcome is unknown: the server may have created the employee.
+          // The same request ID is kept, so submitting again cannot duplicate it.
+          if (DATA_SOURCE === 'api' && isTransientNetworkError(error))
+            throw new ApiError('network', 'Nthawi did not confirm whether this employee was created. Your entries are kept — select Create invitation again. The same request is reused, so no duplicate employee will be created.')
           throw error
         }
       }}

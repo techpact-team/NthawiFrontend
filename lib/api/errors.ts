@@ -96,6 +96,8 @@ const contractCodes = [
   'SCHEDULE_UNAVAILABLE',
   'EMPLOYEE_REQUEST_CONFLICT',
   'CONCURRENT_UPDATE',
+  'EMPLOYEE_NOT_INVITABLE',
+  'ATTENDANCE_REQUEST_CONFLICT',
 ] as const satisfies readonly ContractApiErrorCode[]
 
 const contractCodeSet = new Set<string>(contractCodes)
@@ -258,12 +260,22 @@ export const httpErrorCopy: Record<ApiHttpErrorCode, ErrorCopy> & {
     },
     CONCURRENT_UPDATE: {
       code: 'CONCURRENT_UPDATE',
-      title: 'Concurrent update',
-      description: 'Another transaction updated this record. Retry the same request.',
+      title: 'Someone else saved a change at the same time',
+      description: 'Nothing was lost. Try again; your request will be applied once.',
+    },
+    EMPLOYEE_NOT_INVITABLE: {
+      code: 'EMPLOYEE_NOT_INVITABLE',
+      title: 'Invitation not needed',
+      description: 'Only an invited employee who has not activated their account can receive an invitation. Check their status in the employee list.',
+    },
+    ATTENDANCE_REQUEST_CONFLICT: {
+      code: 'ATTENDANCE_REQUEST_CONFLICT',
+      title: 'Attendance attempt changed',
+      description: 'This attempt was already used with different details. Start a new check-in or check-out.',
     },
     CONFLICT: {
       code: 'CONFLICT',
-      title: 'That has already been done',
+      title: 'This change could not be saved',
       description: 'Check whether the record already exists, your plan allowance, and any selected assignments before retrying.',
     },
     TOO_LARGE: {
@@ -438,7 +450,7 @@ const COPY: Record<ApiErrorCode, { title: string; description: string }> = {
     description: 'Check the highlighted fields and try again.',
   },
   conflict: {
-    title: 'That has already been done',
+    title: 'This change could not be saved',
     description: 'Check whether the record already exists, your plan allowance, and any selected assignments before retrying.',
   },
   rate_limited: {
