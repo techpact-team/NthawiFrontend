@@ -6,6 +6,8 @@ import { useRef, useState } from 'react'
 import {
   useCorrections,
   useEmployeeInvitationStatus,
+  usePlans,
+  useSubscription,
   useEmployees,
   useSchedules,
   useWorkplaces,
@@ -284,6 +286,28 @@ function RemoveEmployeeAction({
       )}
     </Modal>
   )
+}
+
+function EmployeeAllowance({ slug, base }: { slug: string; base: string }) {
+  const subscription = useSubscription(slug)
+  const plans = usePlans()
+  const data = subscription.data
+  const plan = plans.data?.find(p => p.id === data?.planId)
+  if (!data || !plan) return <p className="caption" role="status">{subscription.error || plans.error
+    ? 'Employee allowance could not be loaded. The server will check it when you save.'
+    : 'Checking employee allowance…'}</p>
+  const limit = plan.maxEmployees
+  const full = limit !== null && data.activeEmployees >= limit
+  return <section className="employee-allowance" aria-label="Employee allowance">
+    <div className="row allowance-summary">
+      <strong>{plan.name} plan</strong>
+      <span>{data.activeEmployees} / {limit ?? 'Unlimited'} employees</span>
+    </div>
+    {limit !== null && limit > 0 && <progress aria-label="Employee allowance used" value={Math.min(data.activeEmployees, limit)} max={limit} />}
+    <p className="caption">{full ? 'Your employee allowance is full. Active employees and pending invitations count toward it.'
+      : 'Active employees and pending invitations count toward your allowance.'}</p>
+    <Link className="text-link" href={`${base}/subscription`}>Manage subscription</Link>
+  </section>
 }
 
 function WorkplacesList({
@@ -691,6 +715,7 @@ function WorkforceWithAttendance({
         )}
       </Heading>
       <Panel title="Employee directory">
+        {owner && <EmployeeAllowance slug={slug} base={base} />}
         <div className="filters">
           <Filter
             label="Workplace"
@@ -722,7 +747,7 @@ function WorkforceWithAttendance({
           />
         </div>
         <Grid
-          className="attendance-table"
+          className="attendance-table mobile-records"
           headers={[
             'Employee',
             'Employee ID',

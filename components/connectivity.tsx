@@ -1,8 +1,10 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import { useAuthSession } from '@/lib/api/session'
 export function Connectivity() {
   const auth = useAuthSession()
+  const path = usePathname()
   const userId = auth.session?.user.id
   const [offline, setOffline] = useState(false)
   const [updateReady, setUpdateReady] = useState(false)
@@ -109,6 +111,11 @@ export function Connectivity() {
   return offline ? (
     <div role="status" className="offline">
       You’re offline. New attendance cannot be verified until you reconnect.
+      {path?.startsWith('/employee/') && <>
+        {' '}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a className="text-link" href="/offline-attendance.html">Open offline clock</a>
+      </>}
     </div>
   ) : updateReady ? (
     <div role="status" className="notice update-notice" aria-live="polite">

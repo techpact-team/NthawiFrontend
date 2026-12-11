@@ -87,6 +87,15 @@ const contractCodes = [
   'PLATFORM_INVITATION_ALREADY_USED',
   'PLATFORM_ADMIN_EXISTS',
   'LAST_ADMIN_PROTECTED',
+  'EMPLOYEE_LIMIT_REACHED',
+  'WORKPLACE_LIMIT_REACHED',
+  'EMPLOYEE_EMAIL_EXISTS',
+  'EMPLOYEE_ID_CONFLICT',
+  'EMPLOYEE_EMAIL_LOCKED',
+  'WORKPLACE_UNAVAILABLE',
+  'SCHEDULE_UNAVAILABLE',
+  'EMPLOYEE_REQUEST_CONFLICT',
+  'CONCURRENT_UPDATE',
 ] as const satisfies readonly ContractApiErrorCode[]
 
 const contractCodeSet = new Set<string>(contractCodes)
@@ -207,10 +216,55 @@ export const httpErrorCopy: Record<ApiHttpErrorCode, ErrorCopy> & {
       title: 'We could not find that',
       description: 'It may have been removed, or the link may be incorrect.',
     },
+    EMPLOYEE_LIMIT_REACHED: {
+      code: 'EMPLOYEE_LIMIT_REACHED',
+      title: 'Employee allowance reached',
+      description: 'Your employee allowance has been reached. Review your subscription before adding more employees.',
+    },
+    WORKPLACE_LIMIT_REACHED: {
+      code: 'WORKPLACE_LIMIT_REACHED',
+      title: 'Workplace allowance reached',
+      description: 'Your workplace allowance has been reached. Review your subscription before adding a workplace.',
+    },
+    EMPLOYEE_EMAIL_EXISTS: {
+      code: 'EMPLOYEE_EMAIL_EXISTS',
+      title: 'Employee already exists',
+      description: 'An employee with this email already exists in this organisation. Open their record or resend their invitation.',
+    },
+    EMPLOYEE_ID_CONFLICT: {
+      code: 'EMPLOYEE_ID_CONFLICT',
+      title: 'Employee ID already reserved',
+      description: 'This employee identifier is already reserved. Use automatic numbering or a different identifier.',
+    },
+    EMPLOYEE_EMAIL_LOCKED: {
+      code: 'EMPLOYEE_EMAIL_LOCKED',
+      title: 'Employee email cannot be changed',
+      description: 'The email of an employee with an accepted invitation cannot be changed here.',
+    },
+    WORKPLACE_UNAVAILABLE: {
+      code: 'WORKPLACE_UNAVAILABLE',
+      title: 'Workplace unavailable',
+      description: 'Select an active workplace available in this organisation.',
+    },
+    SCHEDULE_UNAVAILABLE: {
+      code: 'SCHEDULE_UNAVAILABLE',
+      title: 'Schedule unavailable',
+      description: 'Select an active schedule available in this organisation.',
+    },
+    EMPLOYEE_REQUEST_CONFLICT: {
+      code: 'EMPLOYEE_REQUEST_CONFLICT',
+      title: 'Creation request already used',
+      description: 'This creation request was already used for a different or removed employee. Start a new request.',
+    },
+    CONCURRENT_UPDATE: {
+      code: 'CONCURRENT_UPDATE',
+      title: 'Concurrent update',
+      description: 'Another transaction updated this record. Retry the same request.',
+    },
     CONFLICT: {
       code: 'CONFLICT',
       title: 'That has already been done',
-      description: 'Refresh the page to see the latest information.',
+      description: 'Check whether the record already exists, your plan allowance, and any selected assignments before retrying.',
     },
     TOO_LARGE: {
       code: 'TOO_LARGE',
@@ -385,7 +439,7 @@ const COPY: Record<ApiErrorCode, { title: string; description: string }> = {
   },
   conflict: {
     title: 'That has already been done',
-    description: 'Refresh the page to see the latest information.',
+    description: 'Check whether the record already exists, your plan allowance, and any selected assignments before retrying.',
   },
   rate_limited: {
     title: 'Too many attempts',

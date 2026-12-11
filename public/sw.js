@@ -1,7 +1,8 @@
 // Only explicitly public assets enter the cache. Never store an account page,
 // Next.js flight response, payment, location or API response.
-const cacheName = 'nthawi-public-v6'
-const assets = ['/offline.html', '/nthawi.svg', '/nthawi-192.png', '/nthawi-512.png']
+const cacheName = 'nthawi-public-v7'
+const assets = ['/offline.html', '/nthawi.svg', '/nthawi-192.png', '/nthawi-512.png',
+  '/offline-attendance.html', '/offline-attendance.css', '/offline-attendance.mjs', '/offline-store.mjs']
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting()
 })
@@ -30,9 +31,13 @@ self.addEventListener('fetch', (event) => {
   // Always let the browser and API handle them directly; never persist them here.
   if (url.pathname === '/api/v1' || url.pathname.startsWith('/api/v1/')) return
   if (event.request.mode === 'navigate') {
+    // Only the public, credential-free employee shell is available offline.
+    // Never cache authenticated HTML, RSC responses or API data.
+    const employee = ['/employee/home', '/employee/clock', '/offline-attendance.html'].includes(url.pathname)
+    const fallback = employee ? '/offline-attendance.html' : '/offline.html'
     event.respondWith(fetch(event.request).then(response =>
-      response.status >= 500 ? caches.match('/offline.html').then(fallback => fallback || response) : response
-    ).catch(() => caches.match('/offline.html')))
+      response.status >= 500 ? caches.match(fallback).then(hit => hit || response) : response
+    ).catch(async () => (await caches.match(fallback)) || Response.error()))
   } else if (!url.search && assets.includes(url.pathname)) {
     event.respondWith(caches.match(event.request).then((hit) => hit || fetch(event.request)))
   }

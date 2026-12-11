@@ -20,6 +20,7 @@ import {
   weekdayOf,
 } from '@/lib/time'
 import { Clock, Pending } from './clock'
+import { OfflineAttendance } from './offline-attendance'
 import { CorrectionList, CorrectionRequestForm } from './corrections'
 import {
   Grid,
@@ -175,6 +176,7 @@ function EmployeeRecords({ page }: { page: string }) {
           eligibility={eligibility}
           registrationNeeded={liveMode && !canRecordAttendance(e, policy, credentials, ctx.deviceRegistration)}
           readiness={<AttendanceReadiness policy={policy} credentials={credentials} deviceStatus={ctx.deviceRegistration} employee={e} />} />
+        {liveMode && <OfflineAttendance work={ctx} />}
       </>
     )
   if (page === 'schedule')
@@ -227,7 +229,7 @@ function EmployeeRecords({ page }: { page: string }) {
             </p>
           )}
           <Grid
-            className="attendance-table"
+            className="attendance-table mobile-records"
             headers={[
               'Date',
               'Check-in',
@@ -299,6 +301,7 @@ function EmployeeRecords({ page }: { page: string }) {
         note={formatDate(today, 'long')}
       />
       <Pending work={ctx} />
+      {liveMode && <OfflineAttendance work={ctx} />}
       {liveMode && <HomeDeviceStatus policy={policy} employee={e} credentials={credentials} deviceStatus={ctx.deviceRegistration} />}
       <section className="shift-card" aria-labelledby="employee-shift">
         <h2 id="employee-shift">Your shift</h2>

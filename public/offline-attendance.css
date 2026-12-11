@@ -1,0 +1,17 @@
+:root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; background: #f5f3ed; color: #20211f; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)); }
+main { max-width: 34rem; margin: 0 auto; overflow-wrap: anywhere; }
+header { display: flex; align-items: center; gap: 12px; font-size: 22px; }
+h1 { font-size: clamp(25px, 6vw, 34px); line-height: 1.2; }
+h2 { font-size: 20px; margin: 0 0 8px; }
+section { background: white; border: 1px solid #d5d5cb; border-radius: 14px; padding: 16px; }
+[hidden] { display: none !important; }
+.notice { background: #fff3d6; border: 1px solid #d6aa5e; border-radius: 10px; padding: 12px; }
+.actions { display: grid; gap: 10px; }
+button, .return { display: block; min-height: 48px; width: 100%; border: 1px solid #0f6b47; border-radius: 8px; padding: 11px 12px; font: inherit; font-weight: 600; background: #0f6b47; color: white; text-align: center; cursor: pointer; }
+button:disabled { color: #535750; background: #e5e8e3; border-color: #c6cbc4; cursor: default; }
+.return { margin-top: 20px; color: #0f6b47; background: white; text-decoration: none; }
+button:focus-visible, a:focus-visible { outline: 3px solid #b78521; outline-offset: 3px; }
+#problem { color: #962c2c; }
+.small { font-size: 13px; color: #565951; }

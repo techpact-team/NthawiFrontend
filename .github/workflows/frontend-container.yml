@@ -79,6 +79,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Offline storage and service worker unit tests
+        run: node --test scripts/tests/offline-store.test.mjs
+
       - name: Typecheck
         run: pnpm typecheck
 

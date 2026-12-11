@@ -1,6 +1,6 @@
 import type { AttendanceAction, Session } from '@/lib/domain/types'
 
-export type AttendanceDraft = { at: string; action: AttendanceAction; date: string; time: string }
+export type AttendanceDraft = { at: string; action: AttendanceAction; date: string; time: string; clientRequestId?: string }
 
 export function readDraft(key: string): AttendanceDraft | null {
   try {

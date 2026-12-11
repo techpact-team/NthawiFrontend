@@ -275,7 +275,7 @@ export function DayTable({
           'Verification',
           liveMode ? 'Gross elapsed hours' : 'Hours',
         ]}
-        className="attendance-table"
+        className="attendance-table mobile-records"
         rows={rows.map((r) => [
           {
             text: r.employee.fullName,
@@ -351,7 +351,7 @@ function SummaryTable({ rows, mode }: { rows: DayRow[]; mode: string }) {
   })
   return (
     <Grid
-      className="attendance-table"
+      className="attendance-table mobile-records"
       headers={[
         human(mode),
         'Employee-days',
@@ -1028,7 +1028,7 @@ function SampleAttendanceView({ page }: { page: string }) {
           <SummaryTable rows={filtered} mode={mode} />
         ) : timesheets && mode === 'weekly' ? (
           <Grid
-            className="attendance-table"
+            className="attendance-table mobile-records"
             headers={['Employee', 'Week starting', 'Completed hours', 'Missing check-outs']}
             rows={Array.from(
               groupBy(filtered, (r) => `${r.employee.id}:${startOfWeek(r.date)}`),
@@ -1100,7 +1100,7 @@ function FollowUp({
         </Link>
       </p>
       <Grid
-        className="attendance-table"
+        className="attendance-table mobile-records"
         headers={['Employee', 'Follow-up', 'Time']}
         rows={[
           ...items.map((r) => [

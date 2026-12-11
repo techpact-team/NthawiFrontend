@@ -12,6 +12,7 @@ import { ApiError, isUnauthenticatedError, isTransientNetworkError } from '@/lib
 import { clearCache, LOCAL_SIGN_OUT } from '@/lib/api/hooks'
 import { useAuthSession } from '@/lib/api/session'
 import { pendingKeysForSignOut } from '@/lib/attendance/drafts'
+import { purgeOfflineDrafts } from '@/public/offline-store.mjs'
 import { home } from '@/lib/navigation'
 import { invitationFailureMessage } from '@/lib/invitations'
 
@@ -400,6 +401,9 @@ export function AccountSecurityPanel() {
                 for (const key of pendingKeysForSignOut(session)) {
                   localStorage.removeItem(key)
                 }
+                await purgeOfflineDrafts(session.user.id).catch(() => {
+                  window.alert('Could not clear all offline storage. Clear Nthawi site data before sharing this device.')
+                })
                 await auth.clearAuthenticated()
                 close()
                 // eslint-disable-next-line @next/next/no-location-assign-relative-destination

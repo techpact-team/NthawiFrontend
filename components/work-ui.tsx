@@ -193,7 +193,7 @@ function ModalFrame({
       >
         {triggerContent ?? label}
       </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="work-modal max-h-[85dvh] overflow-y-auto sm:max-w-lg">
         <DialogTitle>{title}</DialogTitle>
         {open && children(() => setOpen(false))}
       </DialogContent>
@@ -516,13 +516,31 @@ export function Grid({
   if (!rows.length) return <Empty>{empty}</Empty>
   return (
     <>
+      {className?.includes('mobile-records') && <div className="mobile-record-sort">
+        <label className="field">Sort records
+          <select value={order.index < 0 ? '' : `${order.index}:${order.dir}`} onChange={event => {
+            const [index, dir] = event.target.value.split(':').map(Number)
+            setPage(0)
+            setOrder(event.target.value ? { index, dir } : { index: -1, dir: 1 })
+          }}>
+            <option value="">Default order</option>
+            {headers.flatMap((header, i) => [
+              <option key={`${i}:1`} value={`${i}:1`}>{header} (ascending)</option>,
+              <option key={`${i}:-1`} value={`${i}:-1`}>{header} (descending)</option>,
+            ])}
+          </select>
+        </label>
+      </div>}
       <div className="table-scroll" tabIndex={0} aria-label="Scrollable records">
-        <table className={className}>
-          <thead>
-            <tr>
+        <table className={className} role="table">
+          <thead role="rowgroup">
+            <tr role="row">
               {headers.map((h, i) => (
                 <th
                   key={h}
+                  role="columnheader"
+                  scope="col"
+                  aria-label={h}
                   aria-sort={
                     order.index !== i ? 'none' : order.dir === 1 ? 'ascending' : 'descending'
                   }
@@ -539,11 +557,11 @@ export function Grid({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {sorted.slice(current * pageSize, (current + 1) * pageSize).map((r, i) => (
-              <tr key={i}>
+              <tr key={i} role="row">
                 {r.map((c, j) => (
-                  <td key={j}>{typeof c === 'object' ? c.view :
+                  <td key={j} role="cell" data-column={headers[j]}>{typeof c === 'object' ? c.view :
                     typeof c === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c)
                       ? <time dateTime={c}>{formatDate(c, 'numeric')}</time> : c}</td>
                 ))}

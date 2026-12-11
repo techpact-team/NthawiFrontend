@@ -481,3 +481,29 @@ test('printed workplace QR decodes through the camera interface', async ({ page,
   await page.getByRole('button', { name: 'Open camera' }).click()
   await expect(page.getByRole('heading', { name: 'Check-in recorded' })).toBeVisible()
 })
+
+
+test('employee records and creation form stay usable on small phones', async ({ page }) => {
+  await role(page, 'Organisation owner')
+  await page.goto(`${base}/employees`)
+  const records = page.locator('table.mobile-records')
+  await expect(records).toBeVisible()
+  for (const width of [320, 360, 390, 414, 768, 1440]) {
+    await page.setViewportSize({ width, height: 780 })
+    await noOverflow(page)
+    const add = page.getByRole('button', { name: 'Add employee', exact: true })
+    await expect(add).toBeVisible()
+    if (width < 640) {
+      expect(await records.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+      await expect(page.getByLabel('Sort records')).toBeVisible()
+    }
+    await add.click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByLabel('Full name')).toBeVisible()
+    const submit = dialog.getByRole('button', { name: 'Create invitation' })
+    await submit.scrollIntoViewIfNeeded()
+    await expect(submit).toBeInViewport()
+    await page.keyboard.press('Escape')
+    await expect(dialog).not.toBeVisible()
+  }
+})
