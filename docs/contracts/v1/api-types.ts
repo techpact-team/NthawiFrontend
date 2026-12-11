@@ -629,6 +629,7 @@ export interface components {
     "createdAt": string;
     "date": string;
     "submittedAt": string;
+    "clientRequestId": string | null;
     "proposedCheckIn"?: string;
     "proposedCheckOut"?: string;
     "history": Array<components['schemas']["CorrectionHistoryItemResponse"]>;

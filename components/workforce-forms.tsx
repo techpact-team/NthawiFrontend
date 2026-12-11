@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import Link from 'next/link'
 import type {
   Employee,
   EmployeeInput,
@@ -16,7 +17,7 @@ import { useOrganisation } from '@/lib/api/hooks'
 import { WEEKDAY_NAMES, WEEK_ORDER } from '@/lib/time'
 import { GEOFENCE } from '@/lib/config/map'
 import { isValidLatitude, isValidLongitude } from '@/lib/geo'
-import { Form, type FieldSpec } from './work-ui'
+import { Form, type ErrorDetail, type FieldSpec } from './work-ui'
 import { EmployerDeviceSection } from './device-registration'
 import { useShell } from './shell'
 import { WorkplaceLocationPicker, pinIssue, type Candidate, type ConfirmedPin } from './workplace-pin'
@@ -33,7 +34,7 @@ export function EmployeeForm({
   schedules: Schedule[]
   done: () => void
 }) {
-  const { slug, session } = useShell()
+  const { slug, session, base } = useShell()
   const requestRef = useRef<CreationRequest | null>(null)
   const requestKey = creationStorageKey(session.user.id, slug)
   const activeWorkplaces = workplaces.filter(w => w.status === 'active')
@@ -141,6 +142,13 @@ export function EmployeeForm({
           ],
         },
       ]}
+      errorDetail={(error): ErrorDetail => {
+        if (!(error instanceof ApiHttpError)) return
+        if (error.code === 'EMPLOYEE_LIMIT_REACHED')
+          return { action: <Link className="text-link" href={`${base}/subscription`}>Review subscription</Link> }
+        const field = ({ WORKPLACE_UNAVAILABLE: 'workplaceId', SCHEDULE_UNAVAILABLE: 'scheduleId', EMPLOYEE_EMAIL_EXISTS: 'email' } as Partial<Record<string, string>>)[error.code]
+        return field ? { field } : undefined
+      }}
       validate={(v) => {
         if (v.fullName.length < 2 || v.fullName.length > 120) {
           return 'Full name must be between 2 and 120 characters.'

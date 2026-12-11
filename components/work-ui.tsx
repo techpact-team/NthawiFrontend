@@ -246,6 +246,8 @@ export type FieldSpec = {
 export type Values = Record<string, string>
 export type FormControls = UseFormReturn<Record<string, string | boolean>>
 type Submit = (api: NthawiApi, values: Values) => Promise<unknown>
+/** Optional extras for a server error: the field to focus, and a follow-up action shown in the alert. */
+export type ErrorDetail = { field?: string; action?: ReactNode } | undefined
 export function Form({
   fields,
   submit,
@@ -255,6 +257,7 @@ export function Form({
   success,
   validate,
   groupIntro,
+  errorDetail,
 }: {
   fields: FieldSpec[]
   submit: Submit
@@ -264,10 +267,12 @@ export function Form({
   success?: string
   validate?: (values: Values) => string | undefined
   groupIntro?: (group: string, form: FormControls) => ReactNode
+  errorDetail?: (error: unknown) => ErrorDetail
 }) {
   const { run, pending } = useApiAction()
   const inFlight = useRef(false)
   const [error, setError] = useState('')
+  const [errorAction, setErrorAction] = useState<ReactNode>(null)
   const form = useForm<Record<string, string | boolean>>()
   const { register, handleSubmit } = form
   const groups = new Map<string, FieldSpec[]>()
@@ -354,18 +359,23 @@ export function Form({
               ? `Check ${email.label.toLowerCase()}.`
               : validate?.(values)
           setError(message || '')
+          setErrorAction(null)
           if (message) return
           inFlight.current = true
           try {
             const result = await run((api) => submit(api, values), {
               invalidate: refresh,
               success,
-              onError: (err) =>
+              onError: (err) => {
                 setError(
                   err instanceof ApiError && err.fields
                     ? Object.values(err.fields).join(' ')
                     : withReference(err, describeError(err).description),
-                ),
+                )
+                const detail = errorDetail?.(err)
+                setErrorAction(detail?.action ?? null)
+                if (detail?.field && fields.some((f) => f.name === detail.field)) form.setFocus(detail.field)
+              },
             })
             if (result.ok) done?.()
           } finally {
@@ -388,6 +398,7 @@ export function Form({
       {error && (
         <p className="error" role="alert">
           {error}
+          {errorAction && <> {errorAction}</>}
         </p>
       )}
       <button disabled={pending} aria-busy={pending} className="btn primary">

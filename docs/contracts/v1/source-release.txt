@@ -1,8 +1,8 @@
 Contract: Nthawi API v1 - Phase 44 candidate
 Backend repository: https://github.com/techpact-team/NthawiBackend
-Backend release: candidate (unpublished; no image digest exists yet)
+Backend release: candidate (commit pushed; no sha-<commit> image published yet)
 Backend branch: release/phase43-backend-reliability
-Backend commit: e990ea3d63414c776717beda560e9aa671fd719c
+Backend commit: 4d389f90b1488b520215da20ea2f8730302d9126 (contract last changed in 69eb5bdabc04c957bf16e814403bdcafb0206752)
 Snapshot synchronized: 2026-12-12
-OpenAPI SHA-256: 43cd06cca37a7f199bbccfb38b9203828733724d891ffb27ea543b2c4b5e1be1
-Generated types SHA-256: 8699039653b21e0f34c859e1e6d9f4b2b3837eeb547ef5933f7a7e956ff2ed23
+OpenAPI SHA-256: 8bac6690b314c80d67cfaae1b91f1d20ab3561f4bdd29bc0d81e0b98619f4d14
+Generated types SHA-256: 2cb6eda6cad0296a9875e1d7131adbbab8716f8691774951f1b861c5baa14b95

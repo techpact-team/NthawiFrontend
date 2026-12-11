@@ -85,6 +85,10 @@ test('employee creation reports duplicate, lost-response and allowance outcomes 
   await dialog.getByRole('button', { name: 'Create invitation' }).click()
   await expect(dialog.getByRole('alert')).toContainText('Your employee allowance has been reached')
   await expect(dialog.getByRole('alert')).not.toContainText('Refresh the page')
+  await expect(dialog.getByRole('alert').getByRole('link', { name: 'Review subscription' })).toHaveAttribute(
+    'href',
+    `/workspace/${slug}/subscription`,
+  )
   await expect(dialog.getByLabel('Email address')).toHaveValue(fourth)
   expect(employees(fourth)).toBe(0)
   expect(employees()).toBe(3)

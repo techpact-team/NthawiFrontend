@@ -18,12 +18,14 @@ env:
   # Exact backend source revision for the checked-in API contract.
   # Advance this pin and generated contract files together.
   # See docs/contracts/v1/source-release.txt for the matching contract hashes.
-  # Phase 44 candidate: e990ea3 must be published to NthawiBackend before this
-  # workflow can check it out.
-  BACKEND_REF: 'e990ea3d63414c776717beda560e9aa671fd719c'
+  # Phase 44 candidate: head of NthawiBackend release/phase43-backend-reliability
+  # (contract last changed in 69eb5bd). Before release, replace it with the commit
+  # that backend main publishes after that branch merges, as the backend handoff requires.
+  BACKEND_REF: '4d389f90b1488b520215da20ea2f8730302d9126'
   # Immutable image published by the verified backend workflow. Used only for
   # main/tag releases; it still names the Phase 41 image and must be replaced by
   # the digest published for BACKEND_REF before any release (never guessed).
+  # The release step refuses to run while the two do not match.
   BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:a6a296777438b3db819647efd2dfdb89b9ed65d82adfff9fb6f2f455eace0191'
 
 jobs:
