@@ -28,7 +28,9 @@ Executed locally on 2026-12-12 (Windows 11, Node 22.23.5, pnpm 10.28.2, Playwrig
 
 New live tests in this phase:
 - `phase44-employee-creation.spec.ts`: pass
-- `phase44-offline-sync.spec.ts`: pass (the final version passed twice: once alone and once in the full live suite)
+- `phase44-offline-sync.spec.ts`, two tests:
+  - restart, sync, lost response and rejection: the final version passed twice, once alone and once in the full live suite;
+  - account isolation on a shared device: added after the full live run and passed alone.
 
 ### Regressions found and fixed during verification
 

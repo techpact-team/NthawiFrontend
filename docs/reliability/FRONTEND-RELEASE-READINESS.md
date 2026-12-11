@@ -55,7 +55,8 @@ See [OFFLINE-PWA.md](OFFLINE-PWA.md). Verified live in Chromium:
 - automatic return and sync on reconnection;
 - a lost response followed by an identical retry;
 - exactly one pending `connection_failed` correction, and zero attendance sessions;
-- a later `CORRECTION_ALREADY_PENDING` is shown as not accepted, never retried, and removed only by the employee.
+- a later `CORRECTION_ALREADY_PENDING` is shown as not accepted, never retried, and removed only by the employee;
+- on a shared device, when employee A's session ends offline, the app shows only "Sign in to continue". Employee B then sees and submits none of A's times, and A's times are submitted under A once A signs in again.
 
 ## 5. Architecture inventory (FE-01)
 

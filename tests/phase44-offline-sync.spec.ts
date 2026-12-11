@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { emailLink, newOwner, PASSWORD, signIn, sql } from './live-helpers'
+import { acceptInvitation, addEmployee, newOwner, onboard, signIn, sql } from './live-helpers'
 
 /*
  * Journey 6/7 against the real backend: prepare online, capture offline in the
@@ -13,32 +13,8 @@ test('offline times survive restart and synchronize once as a pending review req
   const { context: ownerContext, page: owner, slug } = await newOwner(browser, request, suffix)
 
   // Onboarding: workplace, an all-day schedule, and the first employee assigned to both.
-  await owner.getByRole('link', { name: 'Resume setup →' }).click()
-  await owner.getByLabel('Workplace name').fill('Market Stall')
-  await owner.getByLabel('Street address').fill('Limbe Market')
-  await owner.getByLabel('Allowed radius (metres)').fill('150')
-  await ownerContext.grantPermissions(['geolocation'])
-  await ownerContext.setGeolocation({ latitude: -15.81, longitude: 35.06, accuracy: 8 })
-  await owner.getByRole('button', { name: 'Detect precise location' }).click()
-  await owner.getByRole('button', { name: 'Confirm workplace location' }).click()
-  await owner.getByRole('button', { name: 'Create workplace and codes' }).click()
-  await owner.getByLabel('Schedule name').fill('All-day shift')
-  for (const day of ['Saturday', 'Sunday']) {
-    const box = owner.getByLabel(day)
-    if (!(await box.isChecked())) await box.check()
-  }
-  await owner.getByLabel('Start time').fill('00:00')
-  await owner.getByLabel('End time').fill('23:59')
-  await owner.getByRole('button', { name: 'Save changes' }).click()
   const employeeEmail = `offline44-${suffix}@nthawi.test`
-  await owner.getByLabel('Full name').fill('Alinafe Chisale')
-  await owner.getByLabel('Email address').fill(employeeEmail)
-  await owner.getByLabel('Position').fill('Stall attendant')
-  await owner.locator('select[name="workplaceId"]').selectOption({ label: 'Market Stall' })
-  await owner.locator('select[name="scheduleId"]').selectOption({ label: 'All-day shift' })
-  const created = owner.waitForResponse(r => r.url().endsWith('/employees') && r.request().method() === 'POST')
-  await owner.getByRole('button', { name: 'Create invitation' }).click()
-  expect((await created).status()).toBe(201)
+  await onboard(owner, ownerContext, { name: 'Alinafe Chisale', email: employeeEmail })
   const employeeId = sql(`select id from employees where email='${employeeEmail}'`)
   await ownerContext.close()
 
@@ -46,10 +22,7 @@ test('offline times survive restart and synchronize once as a pending review req
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
   let page = await context.newPage()
   page.on('dialog', d => void d.accept())
-  await page.goto(await emailLink(request, employeeEmail, '/invitation'))
-  await page.getByLabel('New password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Continue' }).click()
-  await expect(page.getByText('Your account is ready')).toBeVisible()
+  await acceptInvitation(page, request, employeeEmail)
   await signIn(page, employeeEmail, /\/employee\/home$/)
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker?.controller)), { timeout: 30_000 }).toBe(true)
 
@@ -153,5 +126,73 @@ test('offline times survive restart and synchronize once as a pending review req
   await offline.getByRole('button', { name: 'Remove from this device' }).click()
   await expect(offline).not.toContainText('saved shift')
   expect(Number(sql(`select count(*) from attendance_corrections where employee_id='${employeeId}'`))).toBe(1)
+  await context.close()
+})
+
+/*
+ * FE-08.8 / Journey 11: two employees share one device. Employee A's session
+ * ends without a sign-out while unsent offline times exist. Employee B must
+ * neither see nor submit them; they are submitted only when A signs in again.
+ */
+test('offline times never cross accounts on a shared device', async ({ browser, request }) => {
+  test.setTimeout(300_000)
+  const suffix = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
+  const { context: ownerContext, page: owner, slug } = await newOwner(browser, request, suffix)
+  const a = { name: 'Alinafe Banda', email: `iso-a-${suffix}@nthawi.test` }
+  const b = { name: 'Bertha Mvula', email: `iso-b-${suffix}@nthawi.test` }
+  await onboard(owner, ownerContext, a)
+  await addEmployee(owner, slug, b)
+  await ownerContext.close()
+  const aId = sql(`select id from employees where email='${a.email}'`)
+  const bId = sql(`select id from employees where email='${b.email}'`)
+  const corrections = (id: string) => Number(sql(`select count(*) from attendance_corrections where employee_id='${id}'`))
+
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const page = await context.newPage()
+  page.on('dialog', d => void d.accept())
+  const posts: string[] = []
+  page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith(`/organisations/${slug}/corrections`)) posts.push(r.postData() ?? '') })
+  await acceptInvitation(page, request, b.email)
+  await acceptInvitation(page, request, a.email)
+
+  // A prepares and saves a complete offline shift.
+  await signIn(page, a.email, /\/employee\/home$/)
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker?.controller)), { timeout: 30_000 }).toBe(true)
+  const panel = page.getByRole('region', { name: 'Offline attendance' })
+  await panel.getByRole('button', { name: 'Prepare offline attendance' }).click()
+  await expect(panel.getByText('This shift is prepared for offline capture.')).toBeVisible()
+  await context.setOffline(true)
+  await page.goto('/employee/home')
+  await page.getByRole('button', { name: 'Save arrival' }).click()
+  await page.getByRole('button', { name: 'Save departure' }).click()
+  await expect(page.locator('#saved')).toContainText('Departure')
+
+  // A's server session ends while offline (expiry or revocation, no sign-out).
+  await context.clearCookies()
+  await context.setOffline(false)
+  // The app shows only a sign-in prompt: no private data and no offline drafts.
+  await expect(page).toHaveURL(/\/employee\/home$/)
+  await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible()
+  await expect(panel).toHaveCount(0)
+  await page.getByRole('link', { name: 'Go to sign in' }).click()
+
+  // B signs in on the same device: no access to A's times, nothing submitted.
+  await signIn(page, b.email, /\/employee\/home$/)
+  await expect(panel).toBeVisible()
+  await expect(panel).not.toContainText('saved shift')
+  await expect(panel.getByRole('link', { name: 'Open offline clock' })).toHaveCount(0)
+  await page.waitForTimeout(2000)
+  expect(posts).toHaveLength(0)
+  expect(corrections(aId) + corrections(bId)).toBe(0)
+  await page.goto('/offline-attendance.html')
+  await expect(page.getByRole('alert')).toContainText('No current shift has been prepared on this device')
+
+  // A signs in again: A's saved times are submitted under A only.
+  await context.clearCookies()
+  await signIn(page, a.email, /\/employee\/home$/)
+  await expect(panel.getByRole('status')).toContainText('submitted for employer review')
+  expect(posts).toHaveLength(1)
+  expect(corrections(aId)).toBe(1)
+  expect(corrections(bId)).toBe(0)
   await context.close()
 })
