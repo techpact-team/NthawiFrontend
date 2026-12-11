@@ -206,7 +206,7 @@ export function OfflineAttendance({ work }: { work: MyWorkContext }) {
       <ul>{batches.map(b => <li key={b.id}>
         {formatDate(b.date, 'numeric')}: {[b.checkIn && `arrival ${b.checkIn.time}`, b.checkOut && `departure ${b.checkOut.time}`].filter(Boolean).join(' · ')}
         {' — '}<span className="offline-batch-state">{batchState(b)}</span>
-        {b.rejected && <button type="button" className="btn outline compact" disabled={busy} onClick={async () => {
+        {b.rejected && <button type="button" className="btn outline offline-discard" disabled={busy} onClick={async () => {
           if (!window.confirm('Remove this rejected saved time from this device? It has not been accepted by your employer. Use “Request correction” if you still need this shift reviewed.')) return
           await discardBatch(scope, b.id)
           await refresh()

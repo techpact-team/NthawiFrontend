@@ -1,62 +1,16 @@
-import { execFileSync } from 'node:child_process'
-import { expect, test, type APIRequestContext, type Request } from '@playwright/test'
+import { expect, test, type Request } from '@playwright/test'
+import { newOwner, sql } from './live-helpers'
 
 /*
  * Phase 44 live regression for the reported employee creation failure
  * ("Refresh the page to see the latest information"). Runs against the real
  * backend candidate, database and Mailpit configured for test:live.
  */
-const MAILPIT_URL = process.env.NTHAWI_MAILPIT_URL || 'http://localhost:58025'
-const DB_CONTAINER = process.env.NTHAWI_TEST_DB_CONTAINER || 'nthawi-phase35b-test-db-1'
-const DB_NAME = process.env.NTHAWI_TEST_DB_NAME || 'nthawi35b'
-
-function sql(statement: string) {
-  return execFileSync('docker', ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', DB_NAME, '-Atc', statement],
-    { encoding: 'utf8' }).trim()
-}
-
-async function activationPath(request: APIRequestContext, recipient: string) {
-  const deadline = Date.now() + 90_000
-  while (Date.now() < deadline) {
-    const list = await (await request.get(`${MAILPIT_URL}/api/v1/messages`)).json() as
-      { messages?: { ID: string; To?: { Address?: string }[] }[] }
-    for (const message of (list.messages ?? []).filter(m => m.To?.some(to => to.Address?.toLowerCase() === recipient))) {
-      const detail = await (await request.get(`${MAILPIT_URL}/api/v1/message/${message.ID}`)).json() as { Text?: string; HTML?: string }
-      const link = `${detail.Text ?? ''}\n${detail.HTML ?? ''}`.match(/https?:\/\/[^\s<>"']+\/activate\?token=[^\s<>"']+/)
-      if (link) { const url = new URL(link[0]); return `${url.pathname}${url.search}` }
-    }
-    await new Promise(resolve => setTimeout(resolve, 1000))
-  }
-  throw new Error('Timed out waiting for the activation email')
-}
-
 test('employee creation reports duplicate, lost-response and allowance outcomes truthfully', async ({ browser, request }) => {
   test.setTimeout(240_000)
   const suffix = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
-  const ownerEmail = `owner44-${suffix}@nthawi.test`
-  const password = 'VeryStrongNthawiPassphrase2026!'
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
-  const page = await context.newPage()
-
   // Owner registration, activation and sign-in on a new Micro trial (3 employees).
-  await page.goto('/register')
-  await page.getByLabel(/Organisation name/).fill(`Phase 44 Shop ${suffix}`)
-  await page.getByLabel('Your full name').fill('Grace Banda')
-  await page.getByLabel('Email address').fill(ownerEmail)
-  await page.getByLabel('New password').fill(password)
-  await page.getByRole('button', { name: 'Create organisation' }).click()
-  await expect(page.getByText(/Registration request accepted/)).toBeVisible()
-  await page.goto(await activationPath(request, ownerEmail))
-  await page.getByLabel('New password').fill(password)
-  await page.getByRole('button', { name: 'Continue' }).click()
-  await expect(page.getByText('Your account is ready')).toBeVisible()
-  await page.goto('/sign-in')
-  await page.getByLabel('Email address').fill(ownerEmail)
-  await page.getByLabel('Password').fill(password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page).toHaveURL(/\/workspace\/[^/]+\/dashboard$/)
-  const slug = new URL(page.url()).pathname.split('/')[2]
-  const orgId = sql(`select id from organisations where slug='${slug}'`)
+  const { context, page, slug, orgId } = await newOwner(browser, request, suffix)
   expect(sql(`select p.employee_limit from subscriptions s join subscription_plans p on p.id=s.plan_id where s.organisation_id='${orgId}'`)).toBe('3')
   const employees = (email?: string) =>
     Number(sql(`select count(*) from employees where organisation_id='${orgId}' and status<>'removed'${email ? ` and email='${email}'` : ''}`))

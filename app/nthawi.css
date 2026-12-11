@@ -1920,6 +1920,8 @@ td:first-child {
 .offline-queue { overflow-wrap: anywhere; }
 .offline-queue ul { padding-inline-start: 1.25rem; margin-block: 8px; }
 .offline-actions { flex-wrap: wrap; gap: 8px; }
+.offline-queue li { margin-block: 6px; }
+.offline-queue .offline-discard { display: flex; margin-top: 6px; min-height: 44px; white-space: normal; }
 @media (max-width: 639px) {
   .offline-actions > .btn { width: 100%; min-height: 44px; white-space: normal; }
   .offline-queue > .btn { width: 100%; min-height: 44px; white-space: normal; }
