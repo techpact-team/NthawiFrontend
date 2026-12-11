@@ -18,8 +18,12 @@ env:
   # Exact backend source revision for the checked-in API contract.
   # Advance this pin and generated contract files together.
   # See docs/contracts/v1/source-release.txt for the matching contract hashes.
-  BACKEND_REF: 'a3d58779d75595fea69e153c110880f43a58bb91'
-  # Immutable image published by the verified backend workflow.
+  # Phase 44 candidate: e990ea3 must be published to NthawiBackend before this
+  # workflow can check it out.
+  BACKEND_REF: 'e990ea3d63414c776717beda560e9aa671fd719c'
+  # Immutable image published by the verified backend workflow. Used only for
+  # main/tag releases; it still names the Phase 41 image and must be replaced by
+  # the digest published for BACKEND_REF before any release (never guessed).
   BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:a6a296777438b3db819647efd2dfdb89b9ed65d82adfff9fb6f2f455eace0191'
 
 jobs:
@@ -252,6 +256,15 @@ jobs:
           test "$(git -C backend-src rev-parse HEAD)" = "$BACKEND_REF"
           # Pull the exact published digest, not a mutable tag.
           [[ "$BACKEND_IMAGE" =~ ^ghcr\.io/techpact-team/nthawibackend-api@sha256:[a-f0-9]{64}$ ]]
+          # The backend workflow tags each verified image sha-<commit>. Refuse a
+          # release whose pinned image is not the one published for BACKEND_REF,
+          # so a stale API image can never be paired with a newer contract.
+          published=$(docker buildx imagetools inspect \
+            "ghcr.io/techpact-team/nthawibackend-api:sha-$BACKEND_REF" --format '{{.Manifest.Digest}}')
+          test "ghcr.io/techpact-team/nthawibackend-api@$published" = "$BACKEND_IMAGE" || {
+            echo "BACKEND_IMAGE is not the image published for BACKEND_REF $BACKEND_REF." >&2
+            exit 1
+          }
           ref="$BACKEND_IMAGE"
           docker pull --platform linux/amd64 "$ref"
           mapfile -t digests < <(
