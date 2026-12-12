@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f5f3ed">
+  <meta name="referrer" content="no-referrer">
+  <title>Offline attendance · Nthawi</title>
+  <link rel="icon" href="/nthawi.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/offline-attendance.css">
+  <script type="module" src="/offline-attendance.mjs"></script>
+</head>
+<body>
+  <main>
+    <header><img src="/nthawi.svg" alt="" width="40" height="40"><strong>Nthawi</strong></header>
+    <h1>Offline attendance</h1>
+    <p class="notice" id="connection" role="status">Checking this device…</p>
+    <p>Times saved here are unverified device times. Your employer must review them after you reconnect. This is not a verified clock-in or clock-out.</p>
+    <section id="prepared" hidden aria-labelledby="shift-heading">
+      <h2 id="shift-heading">Prepared shift</h2>
+      <p id="shift"></p>
+      <div class="actions">
+        <button type="button" id="arrival">Save arrival</button>
+        <button type="button" id="departure">Save departure</button>
+      </div>
+      <p id="saved" role="status" aria-live="polite"></p>
+    </section>
+    <p id="problem" role="alert" hidden></p>
+    <a class="return" href="/employee/home">Return to Nthawi and synchronize</a>
+    <p class="small">Use offline attendance only on your own prepared device. Do not share this device while offline capture is enabled.</p>
+  </main>
+</body>
+</html>

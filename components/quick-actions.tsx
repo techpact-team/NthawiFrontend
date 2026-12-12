@@ -117,13 +117,14 @@ export function QuickActions({
       <DialogTrigger
         ref={trigger}
         className="quick-trigger"
-        aria-label="Search and quick actions"
         aria-keyshortcuts="Meta+K Control+K"
         title="Search and quick actions (⌘ K or Ctrl K)"
       >
-        <Search size={16} />
+        <Search size={16} aria-hidden="true" />
+        {/* The visible text is the accessible name (WCAG 2.5.3); on phones it is visually hidden. */}
         <span>Search and actions</span>
-        <kbd>⌘ K</kbd>
+        {/* Announced through aria-keyshortcuts instead of as part of the name. */}
+        <kbd aria-hidden="true">⌘ K</kbd>
       </DialogTrigger>
       <DialogContent initialFocus={input} finalFocus={trigger} className="quick-dialog sm:max-w-xl">
         <DialogTitle>Quick actions</DialogTitle>

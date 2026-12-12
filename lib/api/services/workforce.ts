@@ -95,6 +95,7 @@ function buildEmployeeBody(input: EmployeeInput): components['schemas']['Employe
     email: input.email.trim().toLowerCase(),
     ...(phone ? { phone } : {}),
     ...(employeeCode ? { employeeCode } : {}),
+    ...(input.clientRequestId ? { clientRequestId: input.clientRequestId } : {}),
     position: input.position.trim(),
     role: input.role,
     workplaceId: input.workplaceId || null,

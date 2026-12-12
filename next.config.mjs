@@ -1,3 +1,8 @@
+// Same rules as lib/security/csp.ts without a nonce; inline styles are the one documented exception.
+const staticCsp = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:", "font-src 'self'", "connect-src 'self'", "worker-src 'self'", "manifest-src 'self'",
+  "frame-src 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'"].join('; ')
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Playwright can use a separate output directory without competing with an open dev server.
@@ -21,6 +26,12 @@ const nextConfig = {
             value: 'camera=(self), geolocation=(self), microphone=()',
           },
         ],
+      },
+      {
+        // Static offline pages carry no nonce: external scripts only, no inline code.
+        // Server-rendered pages get a nonce-based policy from proxy.ts (lib/security/csp.ts).
+        source: '/:page(offline|offline-attendance).html',
+        headers: [{ key: process.env.NTHAWI_CSP_MODE === 'report-only' ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy', value: staticCsp }],
       },
       {
         source: '/sw.js',

@@ -23,6 +23,34 @@ export const LOCATION_ACQUISITION_MAX_AGE_MS = 30_000
 export const LOCATION_MAX_AGE_AT_SUBMISSION_MS = 120_000
 export const LOCATION_MAX_FUTURE_SKEW_MS = 30_000
 
+// A millisecond timestamp further than this from the device clock is not a
+// plausible reading in any supported unit.
+const LOCATION_TIMESTAMP_PLAUSIBLE_SKEW_MS = 60 * 60_000
+
+/**
+ * `GeolocationPosition.timestamp` is milliseconds since the epoch. Playwright's
+ * WebKit reports it in microseconds (exactly 1000x); real Safari is unconfirmed.
+ * Millisecond readings are returned unchanged. A value is rescaled only when the
+ * rescaled reading is plausible, which a millisecond reading never is, so the
+ * two units cannot be confused. Anything else is returned as received (or NaN
+ * when invalid) and the freshness checks reject it as stale, future or invalid.
+ */
+export function normalizeLocationTimestamp(timestamp: number, now = Date.now()) {
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return Number.NaN
+  if (Math.abs(timestamp - now) <= LOCATION_TIMESTAMP_PLAUSIBLE_SKEW_MS) return timestamp
+  const fromMicroseconds = Math.round(timestamp / 1000)
+  if (Math.abs(fromMicroseconds - now) <= LOCATION_TIMESTAMP_PLAUSIBLE_SKEW_MS) return fromMicroseconds
+  return timestamp
+}
+
+/** The same reading with a normalized timestamp; coordinates are never altered. */
+export function normalizePosition(position: GeolocationPosition, now = Date.now()): GeolocationPosition {
+  const timestamp = normalizeLocationTimestamp(position.timestamp, now)
+  if (Object.is(timestamp, position.timestamp)) return position
+  const { coords } = position
+  return { coords, timestamp, toJSON: () => ({ coords: coords.toJSON(), timestamp }) }
+}
+
 export function isLocationTimestampWithinAcquisitionWindow(timestamp: number, now = Date.now()) {
   return Number.isFinite(timestamp) &&
     now - timestamp <= LOCATION_ACQUISITION_MAX_AGE_MS &&
@@ -187,9 +215,11 @@ export function acquirePosition({
     window.addEventListener('pagehide', abort, { once: true })
 
     try {
-      watcher = navigator.geolocation.watchPosition((position) => {
+      watcher = navigator.geolocation.watchPosition((reading) => {
         if (closed) return
         const now = Date.now()
+        // Every consumer (freshness checks, capturedAt sent to the API) sees milliseconds.
+        const position = normalizePosition(reading, now)
         if (now - started >= duration) return expire()
         const { latitude, longitude, accuracy } = position.coords
         if (!isValidLatitude(latitude) || !isValidLongitude(longitude) ||

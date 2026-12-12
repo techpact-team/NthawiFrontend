@@ -268,11 +268,15 @@ test('command shortcuts respect role, support keyboard selection, and open the a
   page,
 }) => {
   await role(page, 'Employee')
-  const widget = page.getByRole('button', { name: 'Search and quick actions' })
+  const widget = page.getByRole('button', { name: 'Search and actions' })
   const search = page.getByRole('combobox', { name: 'Search quick actions' })
   await expect(widget).toContainText('⌘ K')
-  await page.keyboard.press('Meta+k')
-  await expect(search).toBeFocused()
+  // The ⌘ K label is server-rendered, but the shortcut listener attaches after
+  // hydration. Press again only while the search is still closed (the shortcut toggles).
+  await expect(async () => {
+    if (!(await search.isVisible())) await page.keyboard.press('Meta+k')
+    await expect(search).toBeFocused({ timeout: 2_000 })
+  }).toPass()
   await search.fill('invite')
   await expect(page.getByText('No matching actions.', { exact: false })).toBeVisible()
   await search.press('Escape')
@@ -316,7 +320,7 @@ test('owner creates an invited employee and exports attendance', async ({ page }
   await expect(newEmployee).toContainText(employeeCode)
   await expect(newEmployee).toContainText('Invitation pending')
   await directory.getByRole('button', { name: 'Previous', exact: true }).click()
-  await page.getByRole('button', { name: 'Search and quick actions' }).click()
+  await page.getByRole('button', { name: 'Search and actions' }).click()
   const search = page.getByRole('combobox', { name: 'Search quick actions' })
   await search.fill(employeeCode)
   await search.press('Enter')
@@ -480,4 +484,30 @@ test('printed workplace QR decodes through the camera interface', async ({ page,
   await context.setGeolocation({ latitude: -13.98312, longitude: 33.77418, accuracy: 5 })
   await page.getByRole('button', { name: 'Open camera' }).click()
   await expect(page.getByRole('heading', { name: 'Check-in recorded' })).toBeVisible()
+})
+
+
+test('employee records and creation form stay usable on small phones', async ({ page }) => {
+  await role(page, 'Organisation owner')
+  await page.goto(`${base}/employees`)
+  const records = page.locator('table.mobile-records')
+  await expect(records).toBeVisible()
+  for (const width of [320, 360, 390, 414, 768, 1440]) {
+    await page.setViewportSize({ width, height: 780 })
+    await noOverflow(page)
+    const add = page.getByRole('button', { name: 'Add employee', exact: true })
+    await expect(add).toBeVisible()
+    if (width < 640) {
+      expect(await records.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+      await expect(page.getByLabel('Sort records')).toBeVisible()
+    }
+    await add.click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByLabel('Full name')).toBeVisible()
+    const submit = dialog.getByRole('button', { name: 'Create invitation' })
+    await submit.scrollIntoViewIfNeeded()
+    await expect(submit).toBeInViewport()
+    await page.keyboard.press('Escape')
+    await expect(dialog).not.toBeVisible()
+  }
 })

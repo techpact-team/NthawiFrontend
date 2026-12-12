@@ -1,0 +1,90 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, existsSync } from 'node:fs'
+import vm from 'node:vm'
+import { preparePermit, readPermit, clearPermit, scopeKey, appendCapture, readyToSync, correctionBody, classifyFailure, withFailure } from '../../public/offline-store.mjs'
+const now = Date.parse('2026-12-10T05:00:00Z')
+const id = '4c6b3347-d721-4c55-adcf-190cbf3d2b18'
+function setup() {
+  const data = new Map()
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,v), removeItem: k => data.delete(k) }
+  const p = preparePermit({ userId: 'u', organisationId: 'o', employeeId: 'e', date: '2026-12-10', timezone: 'Africa/Blantyre', start: now, end: now + 10 * 3600_000, checkInRecorded: false, pin: '12345', email: 'private@test.invalid' }, storage, now)
+  return { p, storage }
+}
+test('permit is minimal, expires and respects local sign-out', () => {
+  const {p,storage} = setup()
+  assert.equal('pin' in p, false); assert.equal('email' in p,false)
+  assert.deepEqual(readPermit(storage,now),p)
+  assert.equal(readPermit(storage,p.expiresAt+1),null)
+  storage.setItem('nthawi.signed-out','1'); assert.equal(readPermit(storage,now),null)
+  storage.removeItem('nthawi.signed-out'); clearPermit(storage); assert.equal(readPermit(storage,now),null)
+})
+test('arrival and departure become a single durable review request', () => {
+  const {p} = setup()
+  const a = appendCapture(p,undefined,'check_in',now,id)
+  assert.equal(a.checkIn.time,'07:00'); assert.equal(readyToSync(a,now),false)
+  assert.equal(readyToSync(a,p.end),true)
+  const both = appendCapture(p,a,'check_out',p.end,crypto.randomUUID())
+  assert.equal(readyToSync(both,p.end),true); assert.equal(both.id,id)
+  const body = correctionBody(both)
+  assert.equal(body.type,'connection_failed'); assert.equal(body.proposedCheckIn,'07:00'); assert.equal(body.proposedCheckOut,'17:00'); assert.equal(body.clientRequestId,id)
+  assert.match(body.reason,/unverified/)
+  assert.deepEqual(correctionBody({...both,sealed:true}),body)
+})
+test('rejects duplicate actions, invalid sequence, sealed mutations and other account scope', () => {
+  const {p} = setup(); const a = appendCapture(p,undefined,'check_in',now,id)
+  assert.throws(()=>appendCapture(p,a,'check_in',now,id),/already/)
+  assert.throws(()=>appendCapture(p,undefined,'check_out',now,id),/arrival/)
+  assert.throws(()=>appendCapture(p,{...a,sealed:true},'check_out',now,id),/synchronization/)
+  assert.throws(()=>appendCapture(p,{...a,scope:scopeKey({...p,userId:'other'})},'check_out',now,id),/changed/)
+  assert.throws(()=>appendCapture(p,a,'check_out',now-1,id),/clock changed/)
+})
+test('online arrival permits offline departure; expired preparation rejects capture',()=>{
+  const {p} = setup(); const b = appendCapture({...p,checkInRecorded:true},undefined,'check_out',p.end,id)
+  assert.equal(correctionBody(b).proposedCheckIn,undefined)
+  assert.equal(correctionBody(b).proposedCheckOut,'17:00')
+  assert.throws(()=>appendCapture(p,undefined,'check_in',p.expiresAt+1,id),/No prepared shift/)
+})
+test('failures are classified so only proven rejections stop retries', () => {
+  assert.equal(classifyFailure({ status: null, code: 'NETWORK_ERROR' }), 'transient')
+  assert.equal(classifyFailure({ status: 503, code: 'UNAVAILABLE' }), 'transient')
+  assert.equal(classifyFailure({ status: 429, code: 'RATE_LIMITED' }), 'transient')
+  assert.equal(classifyFailure({ status: 408, code: 'REQUEST_TIMEOUT' }), 'transient')
+  assert.equal(classifyFailure({ status: 409, code: 'CONCURRENT_UPDATE' }), 'transient')
+  assert.equal(classifyFailure({ status: 401, code: 'SESSION_EXPIRED' }), 'auth')
+  assert.equal(classifyFailure({ status: 409, code: 'CORRECTION_ALREADY_PENDING' }), 'permanent')
+  assert.equal(classifyFailure({ status: 404, code: 'NO_SHIFT_FOR_CORRECTION' }), 'permanent')
+  assert.equal(classifyFailure({ status: 400, code: 'INVALID_INPUT' }), 'permanent')
+  assert.equal(classifyFailure({}), 'transient')
+})
+test('retry state keeps captured times, backs off, and never retries a rejection', () => {
+  const { p } = setup()
+  const sealed = { ...appendCapture(p, undefined, 'check_in', now, id), sealed: true }
+  const t1 = withFailure(sealed, { status: null, code: 'NETWORK_ERROR' }, now)
+  assert.equal(t1.checkIn.time, '07:00'); assert.equal(t1.attempts, 1); assert.equal(t1.rejected, false)
+  assert.equal(readyToSync(t1, now + 1000), false, 'automatic retry waits for backoff')
+  assert.equal(readyToSync(t1, now + 1000, true), true, 'manual retry may run early')
+  assert.equal(readyToSync(t1, t1.nextAttemptAt), true)
+  const t2 = withFailure(t1, { status: null, code: 'TIMEOUT' }, now)
+  assert.ok(t2.nextAttemptAt - now > t1.nextAttemptAt - now, 'backoff grows')
+  let many = t2; for (let i = 0; i < 20; i++) many = withFailure(many, { status: 503 }, now)
+  assert.ok(many.nextAttemptAt - now <= 30 * 60_000, 'backoff is bounded')
+  const auth = withFailure(t1, { status: 401, code: 'UNAUTHENTICATED' }, now)
+  assert.equal(auth.attempts, 1, 'auth pause does not consume a retry'); assert.equal(auth.lastFailure.kind, 'auth')
+  const rejected = withFailure(t1, { status: 409, code: 'CORRECTION_ALREADY_PENDING' }, now)
+  assert.equal(rejected.rejected, true); assert.equal(rejected.checkIn.time, '07:00')
+  assert.equal(readyToSync(rejected, now + 86_400_000), false); assert.equal(readyToSync(rejected, now, true), false)
+  assert.deepEqual(correctionBody(rejected), correctionBody(sealed), 'failure metadata never alters the sealed body')
+})
+test('worker caches public shell only and routes offline employee navigation to it',async()=>{
+  const handlers = {}; let assets
+  const caches = { open: async()=>({ addAll: async requests=>{assets=requests.map(r=>{ assert.equal(r.cache,'reload'); return r.url })} }), match:async path=>String(path) }
+  class Request { constructor(url, init) { this.url = url; this.cache = init?.cache } }
+  vm.runInNewContext(readFileSync(new URL('../../public/sw.js',import.meta.url),'utf8'), {self:{location:{origin:'https://nthawi.test'},addEventListener:(event,handler)=>{handlers[event]=handler}},caches,URL,Request,Response,fetch:async()=>{throw Error('offline')}})
+  let installation; handlers.install({waitUntil:p=>{installation=p}}); await installation
+  for(const path of assets) assert.ok(existsSync(new URL('../../public'+path,import.meta.url)),path)
+  assert.ok(assets.every(path=>!path.startsWith('/api/')&&!path.startsWith('/employee/')))
+  function dispatch(path,method='GET',mode='navigate'){let p; handlers.fetch({request:{method,mode,url:`https://nthawi.test${path}`},respondWith:value=>{p=value}}); return p}
+  assert.equal(await dispatch('/employee/home'),'/offline-attendance.html'); assert.equal(await dispatch('/employee/clock'),'/offline-attendance.html')
+  assert.equal(await dispatch('/sign-in'),'/offline.html'); assert.equal(dispatch('/api/v1/auth/me'),undefined); assert.equal(dispatch('/api/v1/organisations','POST'),undefined)
+})

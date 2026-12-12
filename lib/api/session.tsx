@@ -14,6 +14,8 @@ import { mutate } from 'swr'
 import { isTransientNetworkError, isUnauthenticatedError } from '@/lib/api/errors'
 import { clearCache, clearTenantCache, LOCAL_SIGN_OUT, QueryIdentity, SESSION_CHANGE, useSession } from '@/lib/api/hooks'
 import type { Session } from '@/lib/domain/types'
+import { clearPermit, readPermit } from '@/public/offline-store.mjs'
+import { clearCreationRequests } from '@/lib/api/employee-request'
 
 export type SessionStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'unavailable'
 
@@ -74,6 +76,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   const session = status === 'authenticated' ? query.data! : null
+  useEffect(() => {
+    const permit = readPermit()
+    if (!permit) return
+    if (status === 'unauthenticated' || (session && (session.user.id !== permit.userId ||
+      !session.memberships.some(m => m.organisationId === permit.organisationId && m.employeeId === permit.employeeId)))) clearPermit()
+  }, [status, session])
 
   const selectedOrgSlug = useMemo(() => {
     if (!session) return null
@@ -86,6 +94,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [session, orgChoice])
 
   const setAuthenticated = useCallback(async (nextSession: Session) => {
+    clearPermit()
+    clearCreationRequests()
     localStorage.removeItem(LOCAL_SIGN_OUT)
     localStorage.setItem(SESSION_CHANGE, crypto.randomUUID())
     await clearCache()
@@ -93,6 +103,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const clearAuthenticated = useCallback(async () => {
+    clearPermit()
+    clearCreationRequests()
     localStorage.setItem(SESSION_CHANGE, crypto.randomUUID())
     setOrgChoice(null)
     await clearCache()
@@ -102,12 +114,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const selectOrganisation = useCallback(
     async (slug: string | null) => {
       if (session) {
+        if (slug !== selectedOrgSlug) clearPermit()
         writeOrgPreference(session.user.id, slug)
         setOrgChoice({ userId: session.user.id, slug })
       }
       await clearTenantCache()
     },
-    [session],
+    [session, selectedOrgSlug],
   )
 
   const value = useMemo<SessionContextValue>(

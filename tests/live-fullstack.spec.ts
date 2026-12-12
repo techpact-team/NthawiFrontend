@@ -88,7 +88,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect(swRes.status()).toBe(200)
   const serviceWorker = await swRes.text()
   expect(serviceWorker).toContain("url.pathname.startsWith('/api/v1/')")
-  expect(serviceWorker).toContain("const cacheName = 'nthawi-public-v6'")
+  expect(serviceWorker).toContain("const cacheName = 'nthawi-public-v8'")
   await expect.poll(() => ownerPage.evaluate(() => Boolean(navigator.serviceWorker?.controller))).toBe(true)
   const cachedPublicPaths = await ownerPage.evaluate(async () =>
     (await Promise.all((await caches.keys()).map(async (name) =>

@@ -517,6 +517,11 @@ function LiveAttendanceView({ page }: { page: string }) {
     slug,
     dashboard || live ? todayRange : null,
   )
+  // Start the "Needs attention" reads with the rest of the dashboard. FollowUp
+  // mounts only after the day book loads and reuses these SWR keys, so this
+  // removes a request round trip instead of adding requests.
+  useAttendanceAttempts(slug, dashboard && today ? { from: today, to: today, ...(wp ? { workplaceId: wp } : {}) } : null)
+  useCorrections(dashboard ? slug : null)
   const historicalRecordsQuery = useAttendanceRecords(
     slug,
     recordsPage ? activeRange : null,

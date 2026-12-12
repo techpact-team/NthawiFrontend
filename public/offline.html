@@ -8,19 +8,9 @@
   <strong style="display:flex;align-items:center;gap:.5rem"><img src="/nthawi.svg" width="32" height="32" alt="">Nthawi</strong>
   <h1 id="problem">This page could not load</h1>
   <p id="explanation" role="status">Check your connection and try again. No attendance has been confirmed on this page.</p>
-  <button onclick="location.reload()">Try again</button>
-  <button onclick="if(document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) history.back(); else location.replace('/')">Go back</button>
+  <button id="retry" type="button">Try again</button>
+  <button id="back" type="button">Go back</button>
   <a style="color:#0f6b47" href="/employee/home">Return to my shift</a>
-  <script>
-    function statusMessage() {
-      document.getElementById('problem').textContent = navigator.onLine ? 'This page could not load' : 'You’re offline'
-      document.getElementById('explanation').textContent = new URLSearchParams(location.search).has('local-sign-out')
-        ? 'Signed out on this device. Server sign-out could not be confirmed. Reconnect and sign in again.'
-        : navigator.onLine ? 'Try again to load the page. No attendance has been confirmed here.' : 'Reconnect to check your shift history or send a pending correction.'
-    }
-    statusMessage()
-    addEventListener('online', statusMessage)
-    addEventListener('offline', statusMessage)
-  </script>
+  <script src="/offline.js"></script>
 </body>
 </html>
