@@ -156,5 +156,6 @@ Measured with `phase44-performance.spec.ts` on a local production build against 
 
 1. Run [PHYSICAL-DEVICE-TESTS.md](PHYSICAL-DEVICE-TESTS.md), starting with the iPhone location procedure (blocker).
 2. Confirm the deployed responses carry the CSP and that no proxy strips or duplicates it.
+   Also load `/` a few times on staging and confirm the tour video appears once: one CI run saw a duplicated streamed segment on the landing page that could not be reproduced (FRONTEND-TEST-RESULTS § CI).
 3. Merge PR #2 only after the above; merging to `main` triggers the release image build, which the guard ties to `BACKEND_REF` `9b9ea18`/`sha256:f932b149…`.
 4. Keep `NTHAWI_CD_ENABLED` false until the paired release is approved and backup/restore is tested. No production deployment without explicit authorisation.

@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { settleAnimations } from './axe-settle'
 
 /*
  * Automated WCAG 2.2 A/AA checks (axe-core) on public, employer, employee and
@@ -20,6 +21,7 @@ async function audit(page: Page, label: string) {
   // Let data, fonts and transitions settle so colour checks see final styles.
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  await settleAnimations(page)
   const { violations } = await new AxeBuilder({ page }).withTags(TAGS).exclude('nextjs-portal').analyze()
   return violations.map(v => ({
     route: label,
