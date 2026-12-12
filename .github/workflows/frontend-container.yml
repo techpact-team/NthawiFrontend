@@ -18,15 +18,13 @@ env:
   # Exact backend source revision for the checked-in API contract.
   # Advance this pin and generated contract files together.
   # See docs/contracts/v1/source-release.txt for the matching contract hashes.
-  # Phase 44 candidate: head of NthawiBackend release/phase43-backend-reliability
-  # (contract last changed in 69eb5bd). Before release, replace it with the commit
-  # that backend main publishes after that branch merges, as the backend handoff requires.
-  BACKEND_REF: '4d389f90b1488b520215da20ea2f8730302d9126'
-  # Immutable image published by the verified backend workflow. Used only for
-  # main/tag releases; it still names the Phase 41 image and must be replaced by
-  # the digest published for BACKEND_REF before any release (never guessed).
-  # The release step refuses to run while the two do not match.
-  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:a6a296777438b3db819647efd2dfdb89b9ed65d82adfff9fb6f2f455eace0191'
+  # Phase 44 release: NthawiBackend main merge commit of PR #5 (contract last changed in 69eb5bd).
+  BACKEND_REF: '9b9ea18bb180296920d77fb6f411dd6dd40341e8'
+  # Immutable image published by the verified backend workflow for BACKEND_REF
+  # (tag sha-9b9ea18bb180296920d77fb6f411dd6dd40341e8, backend run 48950585068).
+  # Used only for main/tag releases; the release step re-resolves the tag and
+  # refuses to run unless it still names this digest.
+  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:f932b149f483fef802e15323c58b1fd12aa4ef73fa5cdfe161674bb28200f38d'
 
 jobs:
   verify:
