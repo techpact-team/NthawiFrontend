@@ -73,8 +73,12 @@ Runs on GitHub-hosted runners for PR #2. Each run checks out `BACKEND_REF` and b
 | daebff5 | `9b9ea18` | 48954651727 success | 48954656990 success |
 | 48bdbe6 | `9b9ea18` | 48972524868 **failure**: performance duplicate-read guard miscounted (fixed in 88d94a9) | 48972529221 success |
 | c326d0a | `9b9ea18` | 48977821982 success | 48977826026 success |
+| 88d94a9 | `9b9ea18` | 48985217969 success | 48985222594 **failure**: demo "landing tour" found two `<video>` elements (see below) |
+| 672f746 | `9b9ea18` | 48985413102 success | 48985418418 success |
 
 Step results at c326d0a (push run): lint, typecheck and build pass; offline unit tests 7/7; demo Playwright 121 passed; backend migrations applied; contract completeness and schema parity 6/6; live suite 46 passed, 1 skipped; admin 2 passed; production image built and both runtime processes verified.
+
+**Open intermittent finding (88d94a9 PR run, demo suite on `next dev`).** `workflows` "the landing tour…" first saw one `<video>` with an empty accessible name (inside a hidden element), then a second, visible copy. That is the signature of a streamed Suspense segment whose inline reveal script did not run before React client-rendered the boundary, leaving the hidden server copy in place. `/` is streamed behind `app/loading.tsx` since the CSP made it render per request. Not reproduced in 40 dev-server loads, 25 dev and 25 production loads at 6× CPU throttling (always one video, no orphaned `S:` segment, no CSP violation), or in any other CI run. A CSP block would fail every time; a reveal/hydration race on a slow runner fits better, but the root cause is unproven. The test was left unchanged; watch CI, and on recurrence capture a trace.
 
 ## Cross-browser (FE-14.2)
 
