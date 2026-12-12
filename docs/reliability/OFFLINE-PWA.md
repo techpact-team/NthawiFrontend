@@ -1,12 +1,12 @@
 # Offline PWA: architecture and synchronization
 
-Status: implemented and verified in Chromium against backend candidate `e990ea3` (see [FRONTEND-TEST-RESULTS.md](FRONTEND-TEST-RESULTS.md)). Physical-device behaviour has not been verified (see [PHYSICAL-DEVICE-TESTS.md](PHYSICAL-DEVICE-TESTS.md)).
+Status: implemented and verified in Chromium against backend candidates `e990ea3` and `4d389f9` (see [FRONTEND-TEST-RESULTS.md](FRONTEND-TEST-RESULTS.md)). Physical-device behaviour has not been verified (see [PHYSICAL-DEVICE-TESTS.md](PHYSICAL-DEVICE-TESTS.md)).
 
 This document consolidates the offline PWA architecture, storage design and synchronization behaviour (FE-06, FE-07, FE-08).
 
 ## Backend model in use
 
-**Model B: unverified offline correction drafts.** The backend has no secure deferred-attendance-evidence endpoint (no `OFFLINE-API-HANDOFF.md` existed when this was written). Offline times are therefore submitted through the existing, idempotent `POST /organisations/{org}/corrections` as `type: connection_failed`, with a stable `clientRequestId`. They enter employer review. They are never replayed as live clock-ins, never shown as verified attendance, and the local timestamp is never treated as authoritative.
+**Model B: unverified offline correction drafts.** The backend has no secure deferred-attendance-evidence endpoint. Its `OFFLINE-API-HANDOFF.md` (added in backend `4d389f9`, after this design) confirms Model B as the only supported model, and its outcome table matches the classification below. Offline times are therefore submitted through the existing, idempotent `POST /organisations/{org}/corrections` as `type: connection_failed`, with a stable `clientRequestId`. They enter employer review. They are never replayed as live clock-ins, never shown as verified attendance, and the local timestamp is never treated as authoritative.
 
 No endpoint was invented. If the backend later supports Model A, the sync engine's `submit` step is the only place that changes.
 

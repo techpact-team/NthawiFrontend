@@ -3,7 +3,7 @@
 Executed locally on 2026-12-12 (Windows 11, Node 22.23.5, pnpm 10.28.2, Playwright browsers chromium-1255, firefox-1572, webkit-2388).
 
 - **Frontend:** branch `release/phase44-frontend-reliability`, based on `origin/main` `3d6fee8`.
-- **Backend:** NthawiBackend `e990ea3d63414c776717beda560e9aa671fd719c` (branch `release/phase43-backend-reliability`, **unpublished**). The API image was built from that source with `backend/infrastructure/docker/api.Dockerfile`, as CI does for non-release runs.
+- **Backend:** NthawiBackend `release/phase43-backend-reliability`. First `e990ea3d63414c776717beda560e9aa671fd719c`, then the current head `4d389f90b1488b520215da20ea2f8730302d9126`. Both commits are on GitHub; neither has a published `sha-<commit>` image. Each API image was built locally from source with `backend/infrastructure/docker/api.Dockerfile`, as CI does for non-release runs.
 - **Isolated stack:** compose project `nthawi-fe44live` (PostGIS 16-3.5, Mailpit 1.27.8, dynamic loopback ports, per-run random secrets). All migrations up to `202612100001_phase43_employee_reliability` were applied. No shared or production database was used.
 
 ## Static and unit gates
@@ -16,15 +16,15 @@ Executed locally on 2026-12-12 (Windows 11, Node 22.23.5, pnpm 10.28.2, Playwrig
 | `node --test scripts/tests/offline-store.test.mjs` | 7/7 pass |
 | `pnpm build` (standalone) | Pass |
 | `pnpm audit` (prod and all) | No known vulnerabilities |
-| Contract parity | `openapi.v1.json` `43cd06cc…e1be1` and `api-types.ts` `86990396…ed23` are byte-identical to backend `e990ea3` blobs |
+| Contract parity | `openapi.v1.json` `8bac6690…4d14` and `api-types.ts` `2cb6eda6…b95` are byte-identical to backend `4d389f9` blobs and match the backend's `API-CONTRACT-HANDOFF.md` |
 
 ## Browser suites (Chromium)
 
 | Suite | Result |
 |---|---|
 | `pnpm test` (demo-mode regression) | **93/93 pass** |
-| `pnpm test:live` (real backend) | **42 pass, 1 skipped, 0 fail**. The skip is pre-existing and intentional: an obsolete main-origin platform sign-in flow, covered by `test:admin`. |
-| `pnpm test:admin` | **2/2 pass** |
+| `pnpm test:live` (real backend) | **42 pass, 1 skipped, 0 fail** against `e990ea3`, and again against `4d389f9` after the contract sync. The skip is pre-existing and intentional: an obsolete main-origin platform sign-in flow, covered by `test:admin`. `NTHAWI_LIVE_FRONTEND_URL` must name the frontend origin the API allows; one run without it failed a step with 403 for that reason alone. |
+| `pnpm test:admin` | **2/2 pass** (both backends) |
 
 New live tests in this phase:
 - `phase44-employee-creation.spec.ts`: pass
@@ -52,6 +52,19 @@ New live tests in this phase:
 - `sw.js` and API health are `no-store`;
 - the offline shell and the updated offline store are served.
 
+## GitHub Actions CI (`frontend-container.yml`)
+
+Runs on GitHub-hosted runners for PR #2. Each run checks out `BACKEND_REF` and builds the API from that source; release-only steps (registry pull, image save) are skipped on non-release runs by design.
+
+| Commit | Backend | Push run | PR run |
+|---|---|---|---|
+| 9208a3e | `e990ea3` | 48895180691 success | 48895227634 success |
+| bf2af9e | `e990ea3` | 48895814550 success | 48895821615 **failure**: demo test "command shortcuts…" (focus not reached; a hydration race, fixed in 0f87f51). The push run on the same commit passed. |
+| 6b53662 | `e990ea3` | 48896235576 success | 48896240540 success |
+| 0f87f51 | `4d389f9` | 48898636914 success | 48898642969 success |
+
+Step results at 0f87f51 (push run): lint, typecheck and build pass; offline unit tests 7/7; demo Playwright 93 passed; backend migrations applied; contract completeness and schema parity 6/6; live suite 42 passed, 1 skipped; admin 2 passed; production image built and both runtime processes verified.
+
 ## Cross-browser (FE-14.2)
 
 | Scenario | Firefox | WebKit |
@@ -74,5 +87,4 @@ Mobile Chromium and Mobile Safari device emulation were not run as separate proj
 ## Not executed here
 
 - Physical devices (see [PHYSICAL-DEVICE-TESTS.md](PHYSICAL-DEVICE-TESTS.md)).
-- GitHub Actions CI for this branch: blocked until backend `e990ea3` is published (`BACKEND_REF` checkout).
 - A replay of the original failure against the old backend image. The root cause is established from source: on backend `main` `a3d5877`, `allowance()` throws a bare `ConflictException` → envelope `CONFLICT` → the frontend on `main` maps it to "Refresh the page to see the latest information".

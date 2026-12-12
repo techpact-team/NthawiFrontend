@@ -2,8 +2,8 @@
 
 **Decision: NOT READY FOR PRODUCTION RELEASE. Ready for review as a candidate.**
 
-The frontend work is implemented and passes every automated gate available locally, against the real backend candidate. Release is blocked by items outside this repository:
-1. backend `e990ea3` is unpublished, so CI cannot run and no image digest exists;
+The frontend work is implemented and passes every automated gate locally and in GitHub Actions, against the real backend candidate. Release is blocked by items outside this repository:
+1. the backend candidate (`4d389f9`) is not yet merged to backend `main`, so no `sha-<commit>` image digest exists to pair with this frontend;
 2. no physical-device validation has been done, including a possible iOS geolocation timestamp issue (see Security and limitations).
 
 Companion documents:
@@ -34,6 +34,9 @@ The workforce, responsive, accessibility and security reports requested separate
 | 9578026 | Live regressions: employee creation and offline synchronization |
 | 894f28a | CI: pin `BACKEND_REF`; refuse release images not published for that ref |
 | a42e71f | 44px removal action; shared live test helpers |
+| bf2af9e | Live test: offline drafts never cross accounts on a shared device |
+| dd60913 | Contract synchronized with backend `4d389f9`; employee form focuses the rejected field and links the allowance error to the subscription page |
+| 0f87f51 | Command-shortcut test waits for hydration (CI flake) |
 
 Main files touched: `components/{offline-attendance,workforce,workforce-forms,work-ui,clock,shell,account,connectivity,employee,attendance-data}.tsx`, `lib/api/{errors,employee-request,session}.ts(x)`, `public/{sw.js,offline-store.mjs,offline-attendance.*}`, `app/nthawi.css`, `docs/contracts/v1/*`, `.github/workflows/frontend-container.yml`, `tests/phase44-*.spec.ts`, `tests/live-helpers.ts`.
 
@@ -44,7 +47,7 @@ On a new Micro organisation, against the real backend:
 - A duplicate email shows "An employee with this email already exists…". The dialog stays open with entries kept, and nothing is created.
 - When the response is lost after the server committed, the UI says creation was not confirmed and keeps the entries. Resubmitting sends the **same** `clientRequestId`, and the database holds **one** employee.
 - The allowance panel shows "3 / 3 employees", "allowance is full".
-- A fourth employee gets "Your employee allowance has been reached…", never "Refresh the page". Nothing is created.
+- A fourth employee gets "Your employee allowance has been reached…" with a "Review subscription" link, never "Refresh the page". Nothing is created.
 
 Existing live coverage (unchanged, passing) includes invitation via Mailpit, activation, supervisor creation, supervised device registration and approval, and employee removal.
 
@@ -115,16 +118,16 @@ Not performed: a formal WCAG 2.2 AA audit (contrast measurement, screen-reader w
 
 | Item | Value |
 |---|---|
-| Backend source commit | `e990ea3d63414c776717beda560e9aa671fd719c` (unpublished) |
-| OpenAPI SHA-256 | `43cd06cca37a7f199bbccfb38b9203828733724d891ffb27ea543b2c4b5e1be1` |
-| Generated types SHA-256 | `8699039653b21e0f34c859e1e6d9f4b2b3837eeb547ef5933f7a7e956ff2ed23` |
+| Backend source commit | `4d389f90b1488b520215da20ea2f8730302d9126` (candidate branch head; contract last changed in `69eb5bd`) |
+| OpenAPI SHA-256 | `8bac6690b314c80d67cfaae1b91f1d20ab3561f4bdd29bc0d81e0b98619f4d14` |
+| Generated types SHA-256 | `2cb6eda6cad0296a9875e1d7131adbbab8716f8691774951f1b861c5baa14b95` |
 | Frontend commit | head of `release/phase44-frontend-reliability` (see pull request) |
-| CI | not run: blocked on backend publication |
+| CI | non-release pipeline green end to end (see FRONTEND-TEST-RESULTS § CI); the release path is not exercised until the pinned image exists |
 | Image digests | none published; none fabricated |
 
 ## 10. Required before release
 
-1. Backend: push `e990ea3` (or its successor), merge after backend CI, and let the backend workflow publish `sha-<commit>`.
-2. Frontend: if the backend commit changes, re-synchronize the contract. Set `BACKEND_IMAGE` to the published digest (the new guard verifies the pairing), then run CI to green.
+1. Backend: merge `release/phase43-backend-reliability` after backend CI, and let the backend workflow publish `sha-<commit>` for the merge commit on `main`.
+2. Frontend: set `BACKEND_REF` to that commit and re-synchronize the contract if it changed. Set `BACKEND_IMAGE` to the published digest (the release guard refuses any other pairing), then run CI to green.
 3. Run [PHYSICAL-DEVICE-TESTS.md](PHYSICAL-DEVICE-TESTS.md). Prioritize iPhone geolocation (P9–P11) because of the emulated-WebKit microsecond timestamp finding.
 4. Keep `NTHAWI_CD_ENABLED` false until the paired release is approved and backup/restore is tested.
