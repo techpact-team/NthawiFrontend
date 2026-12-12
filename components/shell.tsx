@@ -191,6 +191,7 @@ export function Shell({
     )
   }
 
+  const initials = session.user.fullName.split(' ').map((n) => n[0]).slice(0, 2).join('')
   const employeeMemberships = session.memberships.filter((m) => m.employeeId)
   const member =
     area === 'employee'
@@ -342,7 +343,7 @@ export function Shell({
                 <Link
                   href={`${base}/notifications`}
                   className="quick-trigger"
-                  aria-label={`Notifications (${unreadNotifications} unread)`}
+                  aria-label={unreadNotifications > 0 ? `${unreadNotifications} unread notifications` : 'Notifications'}
                   title="Notifications"
                 >
                   <Bell size={16} />
@@ -358,13 +359,8 @@ export function Shell({
                 owner={owner}
               />
               <details className="profile-menu">
-                <summary aria-label="Account menu">
-                  {session.user.fullName
-                    .split(' ')
-                    .map((n) => n[0])
-                    .slice(0, 2)
-                    .join('')}
-                </summary>
+                {/* The accessible name starts with the visible initials (WCAG 2.5.3). */}
+                <summary aria-label={`${initials} account menu`}>{initials}</summary>
                 <div>
                   <strong>{session.user.fullName}</strong>
                   <small>{session.user.email}</small>

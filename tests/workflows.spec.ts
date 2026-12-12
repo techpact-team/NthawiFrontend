@@ -268,7 +268,7 @@ test('command shortcuts respect role, support keyboard selection, and open the a
   page,
 }) => {
   await role(page, 'Employee')
-  const widget = page.getByRole('button', { name: 'Search and quick actions' })
+  const widget = page.getByRole('button', { name: 'Search and actions' })
   const search = page.getByRole('combobox', { name: 'Search quick actions' })
   await expect(widget).toContainText('⌘ K')
   // The ⌘ K label is server-rendered, but the shortcut listener attaches after
@@ -320,7 +320,7 @@ test('owner creates an invited employee and exports attendance', async ({ page }
   await expect(newEmployee).toContainText(employeeCode)
   await expect(newEmployee).toContainText('Invitation pending')
   await directory.getByRole('button', { name: 'Previous', exact: true }).click()
-  await page.getByRole('button', { name: 'Search and quick actions' }).click()
+  await page.getByRole('button', { name: 'Search and actions' }).click()
   const search = page.getByRole('combobox', { name: 'Search quick actions' })
   await search.fill(employeeCode)
   await search.press('Enter')
