@@ -30,16 +30,11 @@ const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floo
 const round = (value: number) => Math.round(value)
 
 async function measure(page: Page, route: string, path: string): Promise<Sample> {
-  const reads: string[] = []
-  const onRequest = (request: import('@playwright/test').Request) => {
-    const url = new URL(request.url())
-    if (request.method() === 'GET' && url.pathname.includes('/api/v1/')) reads.push(`${url.pathname}${url.search}`)
-  }
-  page.on('request', onRequest)
   await page.goto(path)
   await page.waitForLoadState('networkidle')
   await expect(page.locator('.brand-loading')).toHaveCount(0)
-  page.off('request', onRequest)
+  // API reads come from this document's own Resource Timing entries, so requests
+  // still in flight from the previous page can never be counted here.
   const timing = await page.evaluate(() => {
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming
     const resources = performance.getEntriesByType('resource') as PerformanceResourceTiming[]
@@ -55,8 +50,11 @@ async function measure(page: Page, route: string, path: string): Promise<Sample>
       jsTransferred: scripts.reduce((sum, r) => sum + r.transferSize, 0),
       jsDecoded: scripts.reduce((sum, r) => sum + r.decodedBodySize, 0),
       jsFiles: scripts.length,
+      reads: api.filter(r => r.initiatorType === 'fetch' || r.initiatorType === 'xmlhttprequest')
+        .map(r => { const url = new URL(r.name); return `${url.pathname}${url.search}` }),
     }
   })
+  const reads = timing.reads
   const seen = new Set<string>()
   const duplicateReads = reads.filter(read => seen.has(read) || !seen.add(read))
   return {
