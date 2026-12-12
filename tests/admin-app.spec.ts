@@ -1,9 +1,11 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { settleAnimations } from './axe-settle'
 
 /** Automated WCAG 2.2 A/AA regression check; not a conformance claim on its own. */
 async function expectNoAxeViolations(page: Page, label: string) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  await settleAnimations(page)
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).exclude('nextjs-portal').analyze()
   expect(violations.map(v => `${label} [${v.id}] ${v.help}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([])
