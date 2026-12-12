@@ -15,6 +15,7 @@ import { pendingKeysForSignOut } from '@/lib/attendance/drafts'
 import { purgeOfflineDrafts } from '@/public/offline-store.mjs'
 import { home } from '@/lib/navigation'
 import { invitationFailureMessage } from '@/lib/invitations'
+import { stripUrlToken } from '@/lib/security/strip-url-token'
 
 const titles: Record<string, string> = {
   'sign-in': 'Welcome back',
@@ -58,11 +59,10 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
   )
 
   useEffect(() => {
-    if (mode !== 'invitation' || !invite.data || !window.location.search.includes('token=')) return
     // Token was already used for the read-only preview; do not leave it in
     // history, logs or third-party Referer headers.
-    router.replace(window.location.pathname, { scroll: false })
-  }, [mode, invite.data, router])
+    if (mode === 'invitation' && invite.data) stripUrlToken()
+  }, [mode, invite.data])
 
   const fields: FieldSpec[] = []
   if (mode === 'register') {
