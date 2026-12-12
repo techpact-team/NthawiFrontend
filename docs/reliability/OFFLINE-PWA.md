@@ -25,7 +25,7 @@ No endpoint was invented. If the backend later supports Model A, the sync engine
 | Device (WebAuthn) registration | No | |
 | Submitting saved times | On reconnection | As correction requests for employer review |
 
-## Service worker caching rules (`public/sw.js`, cache `nthawi-public-v7`)
+## Service worker caching rules (`public/sw.js`, cache `nthawi-public-v8`)
 
 | Resource | Behaviour |
 |---|---|
