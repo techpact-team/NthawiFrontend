@@ -4,7 +4,7 @@ const liveFrontendUrl = process.env.NTHAWI_LIVE_FRONTEND_URL || 'http://localhos
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: ['**/contract-v1-ui.spec.ts', '**/live-fullstack.spec.ts', '**/phase38-device-onboarding.spec.ts', '**/phase38-contract-guard.spec.ts', '**/phase39-employee.spec.ts', '**/phase44-employee-creation.spec.ts', '**/phase44-offline-sync.spec.ts', '**/phase44-csp.spec.ts', '**/phase44-org-switch.spec.ts'],
+  testMatch: ['**/contract-v1-ui.spec.ts', '**/live-fullstack.spec.ts', '**/phase38-device-onboarding.spec.ts', '**/phase38-contract-guard.spec.ts', '**/phase39-employee.spec.ts', '**/phase44-employee-creation.spec.ts', '**/phase44-offline-sync.spec.ts', '**/phase44-csp.spec.ts', '**/phase44-org-switch.spec.ts', '**/phase44-performance.spec.ts'],
   workers: 1,
   // Report each completed case instead of buffering a long stream of dots.
   reporter: 'list',

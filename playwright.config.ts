@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test'
 const externalPreview = process.env.NTHAWI_TEST_BASE_URL
 export default defineConfig({
   testDir: './tests',
-  testIgnore: ['**/admin-app.spec.ts', '**/contract-v1-ui.spec.ts', '**/live-fullstack.spec.ts', '**/phase38-device-onboarding.spec.ts', '**/phase39-employee.spec.ts', '**/phase44-employee-creation.spec.ts', '**/phase44-offline-sync.spec.ts', '**/phase44-csp.spec.ts', '**/phase44-org-switch.spec.ts'],
+  testIgnore: ['**/admin-app.spec.ts', '**/contract-v1-ui.spec.ts', '**/live-fullstack.spec.ts', '**/phase38-device-onboarding.spec.ts', '**/phase39-employee.spec.ts', '**/phase44-employee-creation.spec.ts', '**/phase44-offline-sync.spec.ts', '**/phase44-csp.spec.ts', '**/phase44-org-switch.spec.ts', '**/phase44-performance.spec.ts'],
   workers: 2,
   timeout: 120_000,
   expect: { timeout: 20_000 },
