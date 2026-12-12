@@ -2,9 +2,9 @@
 
 **Decision: NOT READY FOR PRODUCTION RELEASE. Ready for review as a candidate.**
 
-The frontend work is implemented and passes every automated gate locally and in GitHub Actions, against the real backend candidate. Release is blocked by items outside this repository:
-1. the backend candidate (`4d389f9`) is not yet merged to backend `main`, so no `sha-<commit>` image digest exists to pair with this frontend;
-2. no physical-device validation has been done, including a possible iOS geolocation timestamp issue (see Security and limitations).
+The frontend work is implemented, paired with the published backend release and passes every automated gate locally and in GitHub Actions. The backend pairing blocker is resolved: backend PR #5 merged to `main` as `9b9ea18`, its image is published as `ghcr.io/techpact-team/nthawibackend-api@sha256:f932b149f483fef802e15323c58b1fd12aa4ef73fa5cdfe161674bb28200f38d`, and `BACKEND_REF`/`BACKEND_IMAGE` name that pair. Release remains blocked by:
+1. **Physical-device validation**, none performed. Highest priority: **real iPhone Safari location capture** (P9–P11 and the procedure in PHYSICAL-DEVICE-TESTS § iPhone location timestamps). Emulated WebKit reports location timestamps in microseconds; the frontend now normalizes them, but whether real Safari does the same is unverified.
+2. Production deployment needs explicit authorisation, and the Caddy/production response headers must be checked for the CSP (§ 8).
 
 Companion documents:
 - [FRONTEND-TRACKER.md](FRONTEND-TRACKER.md): per-task status
@@ -37,6 +37,15 @@ The workforce, responsive, accessibility and security reports requested separate
 | bf2af9e | Live test: offline drafts never cross accounts on a shared device |
 | dd60913 | Contract synchronized with backend `4d389f9`; employee form focuses the rejected field and links the allowance error to the subscription page |
 | 0f87f51 | Command-shortcut test waits for hydration (CI flake) |
+| fdf4554 | CI: pin `BACKEND_REF` `9b9ea18` and its published image digest; contract provenance updated |
+| ffb8090 | Normalize microsecond geolocation timestamps (WebKit) before the unchanged freshness checks |
+| 922de20 | Enforced nonce-based Content-Security-Policy; offline page script externalized (cache `nthawi-public-v8`) |
+| d99eb0b | Device-replacement test waits for the settled state (race exposed by per-request rendering) |
+| daebff5 | Live test: offline organisation switching keeps drafts scoped and unsent |
+| 794219c | Dashboard follow-up and employee allowance reads start with the page (one request wave less) |
+| 48bdbe6, 88d94a9 | FE-17 performance profile spec (per-document read counting) |
+| d8c0dc0 | Desktop and landscape layout tests (1920×1080, 1024×768, 844×390) |
+| c326d0a | WCAG 2.5.3 label-in-name fixes; axe-core WCAG 2.2 A/AA and keyboard regression tests |
 
 Main files touched: `components/{offline-attendance,workforce,workforce-forms,work-ui,clock,shell,account,connectivity,employee,attendance-data}.tsx`, `lib/api/{errors,employee-request,session}.ts(x)`, `public/{sw.js,offline-store.mjs,offline-attendance.*}`, `app/nthawi.css`, `docs/contracts/v1/*`, `.github/workflows/frontend-container.yml`, `tests/phase44-*.spec.ts`, `tests/live-helpers.ts`.
 
@@ -90,7 +99,7 @@ Changes:
 - Chart overflow is contained.
 - Dialog inputs are 16 px to prevent iOS zoom.
 
-Not done: a 1920 px sweep, a landscape pass and a stored screenshot set (390/768/1440). The existing `release-evidence.ts` helper can capture these with `NTHAWI_SCREENSHOT_DIR`.
+Full-viewport pass (`phase44-responsive.spec.ts`, d8c0dc0) at 1920×1080, 1024×768 and 844×390: public pages and both offline shells; nine owner sections with header controls inside the top bar, reachable navigation and wide tables scrolling inside their frame; the employee registration dialog inside the viewport with "Create invitation" reachable; the five employee views with the fixed navigation never covering content; the QR viewfinder fully visible above the navigation in phone landscape. No overflow was found, so no layout change was needed. 21 screenshots were captured with `NTHAWI_SCREENSHOT_DIR` for review; they are not committed. Physical-device checks (P15) remain.
 
 ## 7. Accessibility (FE-11)
 
@@ -99,7 +108,12 @@ Not done: a 1920 px sweep, a landscape pass and a stored screenshot set (390/768
 - New controls are native buttons with 44 px targets on phones, and the offline shell has visible focus outlines.
 - The patch's `Grid` table adds explicit table, rowgroup, row and cell roles so the card layout stays readable to screen readers.
 
-Not performed: a formal WCAG 2.2 AA audit (contrast measurement, screen-reader walkthrough, keyboard trap review of every dialog). No conformance is claimed.
+Automated audit (c326d0a): axe-core with the WCAG 2.0/2.1/2.2 A and AA rule sets, at 1280 and 390 px, on 7 public/offline pages, 11 owner sections plus the add-employee dialog, 6 employee views and 5 platform views, and on 7 dedicated admin-app screens.
+- Found: one rule, `label-content-name-mismatch` (WCAG 2.5.3 Label in Name), on every signed-in page: the account menu ("Account menu" vs visible initials), the notifications link and the search trigger. Fixed so each accessible name contains or starts with the visible text; the ⌘K hint is `aria-hidden` and announced through `aria-keyshortcuts`.
+- After the fix: 0 violations on all audited views (regression tests in `phase44-accessibility.spec.ts` and `admin-app.spec.ts`).
+- Keyboard (scripted): the skip link is the first stop and moves to the content; every tab stop on sign-in, the employee directory and employee home shows a visible focus indicator; focus never stalls; the add-employee dialog takes focus and returns it to its trigger on Escape.
+
+Not performed: screen-reader walkthroughs (VoiceOver, TalkBack, NVDA), 200%/400% zoom and reflow checks, and manual review of rules axe cannot decide (for example meaningful sequence and error suggestions). Automated checks catch only part of WCAG, so **no WCAG 2.2 AA conformance is claimed**.
 
 ## 8. Security and privacy review (FE-16)
 
@@ -110,7 +124,11 @@ Not performed: a formal WCAG 2.2 AA audit (contrast measurement, screen-reader w
 - **Release integrity:** the new CI guard prevents publishing a frontend paired with a backend image not built from `BACKEND_REF`.
 - **Dependencies:** `pnpm audit` reports none.
 - **Findings and recommendations:**
-  - No Content-Security-Policy is set by the frontend or the backend's Caddy configuration. Recommend adding one. `offline.html` would then need its inline script and `onclick` handlers moved to a file. `offline-attendance.html` is already CSP-ready.
+  - **Content-Security-Policy (922de20), enforced.** `proxy.ts` issues a fresh nonce per request: `default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: <map tile origin>; font-src 'self'; connect-src 'self' <map tile origin>; worker-src 'self' blob:; media-src 'self' blob:; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'` (+ `upgrade-insecure-requests` on HTTPS). The static offline pages get the same policy with `script-src 'self'` from `next.config.mjs` (their inline script moved to `offline.js`).
+    - Exceptions: `style-src 'unsafe-inline'` (React `style` attributes, MapLibre and Recharts inline styles; a style nonce would disable it), `blob:` for MapLibre workers and camera media, and `'unsafe-eval'` in development only. Map origins come only from the configured `https` style URLs (`NEXT_PUBLIC_MAP_STYLE_URL`, `NEXT_PUBLIC_SATELLITE_STYLE_URL`, `NTHAWI_CSP_MAP_ORIGINS`). No wildcards.
+    - Cost: Next.js applies nonces only to per-request renders, so the root layout calls `connection()` and `/`, `/pricing` and `/workspaces` are no longer prerendered (§ 10 Performance).
+    - Rollback: `NTHAWI_CSP_MODE=report-only` sends the same policy as `Content-Security-Policy-Report-Only`.
+    - Verified on a production build: headers, per-request nonces, a nonce on every script, and zero `securitypolicyviolation` events across public, owner (including a rendered map), employee, offline and service-worker flows; the full demo, live and admin suites pass under the policy. Caddy adds no CSP of its own; confirm the deployed responses carry this header.
   - Browser storage is not encrypted. Offline capture warns that it is for private devices only.
   - Revocation during disconnection cannot be detected until reconnection.
 
@@ -118,16 +136,25 @@ Not performed: a formal WCAG 2.2 AA audit (contrast measurement, screen-reader w
 
 | Item | Value |
 |---|---|
-| Backend source commit | `4d389f90b1488b520215da20ea2f8730302d9126` (candidate branch head; contract last changed in `69eb5bd`) |
+| Backend release commit | `9b9ea18bb180296920d77fb6f411dd6dd40341e8` (backend `main`, merge of PR #5: candidate `4d389f9` + BOM removal `f474392`; contract last changed in `69eb5bd`) |
+| Backend image | `ghcr.io/techpact-team/nthawibackend-api@sha256:f932b149f483fef802e15323c58b1fd12aa4ef73fa5cdfe161674bb28200f38d` (tag `sha-9b9ea18…`, backend run 48950585068; `imagetools inspect` resolves to the same digest) |
 | OpenAPI SHA-256 | `8bac6690b314c80d67cfaae1b91f1d20ab3561f4bdd29bc0d81e0b98619f4d14` |
 | Generated types SHA-256 | `2cb6eda6cad0296a9875e1d7131adbbab8716f8691774951f1b861c5baa14b95` |
 | Frontend commit | head of `release/phase44-frontend-reliability` (see pull request) |
-| CI | non-release pipeline green end to end (see FRONTEND-TEST-RESULTS § CI); the release path is not exercised until the pinned image exists |
-| Image digests | none published; none fabricated |
+| CI | pipeline green end to end on PR #2 (see FRONTEND-TEST-RESULTS § CI); the release-only image steps run only on `main`/tags |
+| Image digests | backend digest taken from the publish log and re-resolved from the registry; nothing fabricated |
 
-## 10. Required before release
+## 10. Performance (FE-17)
 
-1. Backend: merge `release/phase43-backend-reliability` after backend CI, and let the backend workflow publish `sha-<commit>` for the merge commit on `main`.
-2. Frontend: set `BACKEND_REF` to that commit and re-synchronize the contract if it changed. Set `BACKEND_IMAGE` to the published digest (the release guard refuses any other pairing), then run CI to green.
-3. Run [PHYSICAL-DEVICE-TESTS.md](PHYSICAL-DEVICE-TESTS.md). Prioritize iPhone geolocation (P9–P11) because of the emulated-WebKit microsecond timestamp finding.
-4. Keep `NTHAWI_CD_ENABLED` false until the paired release is approved and backup/restore is tested.
+Measured with `phase44-performance.spec.ts` on a local production build against the real backend (5 navigations per route, medians; machine otherwise idle). Local loopback numbers: useful for comparing builds, not for predicting field latency.
+- No duplicate API reads in any navigation (now a test guard); JavaScript size and API read counts unchanged by this phase; idle polling 2 reads per 65 s (owner dashboard) and 1 (employee home), matching the 60 s refresh design; offline-draft sync 0.9–1.1 s from reconnection to the server's confirmation.
+- Fixed (794219c): the dashboard's "Needs attention" reads and the employee allowance reads waited for the day book. They now start in the same wave as the rest of the page (attempts/corrections start 36–105 ms after `/auth/me` instead of 176–234 ms; subscription/plans 40–80 ms instead of 181–277 ms), one round trip less on slow links.
+- Accepted cost of the CSP: `/` is rendered per request instead of prerendered (TTFB 13 → 39–43 ms, load 133 → 229–377 ms, LCP 184 → 312–328 ms locally). Authenticated routes were already per-request; their medians moved within run-to-run noise (about ±70 ms). Avoiding it would require dropping nonces for an experimental hash-based mode that does not cover Next.js inline scripts.
+- Not measured: production hosting, CDN behaviour, real mobile networks and low-end devices.
+
+## 11. Required before release
+
+1. Run [PHYSICAL-DEVICE-TESTS.md](PHYSICAL-DEVICE-TESTS.md), starting with the iPhone location procedure (blocker).
+2. Confirm the deployed responses carry the CSP and that no proxy strips or duplicates it.
+3. Merge PR #2 only after the above; merging to `main` triggers the release image build, which the guard ties to `BACKEND_REF` `9b9ea18`/`sha256:f932b149…`.
+4. Keep `NTHAWI_CD_ENABLED` false until the paired release is approved and backup/restore is tested. No production deployment without explicit authorisation.

@@ -35,6 +35,19 @@ Run these checks against a staging deployment of the exact frontend/backend pair
 | P15 | 320–414 px phones and landscape | No horizontal page scroll; tables scroll inside their frame | | | | | |
 | P16 | Sign out with unsent offline times, then sign in as another user | Warning before sign-out; the other user sees no drafts | | | | | |
 
+## iPhone location timestamps (release blocker)
+
+**Status: NOT EXECUTED; blocks release.** Playwright WebKit reports `GeolocationPosition.timestamp` in microseconds. Since `ffb8090`, `normalizeLocationTimestamp` in `lib/geo.ts` turns such readings into milliseconds before the unchanged freshness checks, and emulated WebKit check-in passes. Whether real iOS Safari reports milliseconds (the specification) or microseconds is unverified, and emulation is not evidence either way.
+
+On D3 (iPhone, iOS 17+), first in Safari, then installed to the Home Screen, against staging (HTTPS) with location services on and a workplace whose radius includes the test position:
+1. Open `https://<staging>/employee/clock` signed in as a test employee. In Safari's Web Inspector (Mac: Develop → the iPhone → the page), run `navigator.geolocation.getCurrentPosition(p => console.log(p.timestamp, Date.now(), p.timestamp / Date.now()))` and record the three values. Expected ratio ≈ 1 (milliseconds); ≈ 1000 means microseconds.
+2. Clock in with **Enter PIN** (P11), then with a printed **QR** poster (P10). Expected: "Check-in recorded" within one attempt; never "Waiting for a valid, fresh location reading…" for more than a few seconds outdoors.
+3. As the owner, open the attendance record: the captured location time must be within a minute of the real check-in time (a value in the far future or past means the unit was misread).
+4. Repeat 2 with location permission denied (P9): clear guidance, no attendance recorded.
+5. Record device model, iOS and Safari versions, the step 1 values and PASS/FAIL for steps 2–4 in the table above (D3 column).
+
+If step 1 shows microseconds and step 2 passes, the normalizer is confirmed on hardware. If step 2 fails, do not release: capture the step 1 values and the on-screen message.
+
 ## Known platform limitations
 
 - **iOS Safari:** no install prompt (manual Add to Home Screen); storage of an installed PWA is separate from Safari tabs; script-written storage may be evicted after about 7 days of non-use; no Background Sync (not used by Nthawi).

@@ -3,7 +3,8 @@
 Executed locally on 2026-12-12 (Windows 11, Node 22.23.5, pnpm 10.28.2, Playwright browsers chromium-1255, firefox-1572, webkit-2388).
 
 - **Frontend:** branch `release/phase44-frontend-reliability`, based on `origin/main` `3d6fee8`.
-- **Backend:** NthawiBackend `release/phase43-backend-reliability`. First `e990ea3d63414c776717beda560e9aa671fd719c`, then the current head `4d389f90b1488b520215da20ea2f8730302d9126`. Both commits are on GitHub; neither has a published `sha-<commit>` image. Each API image was built locally from source with `backend/infrastructure/docker/api.Dockerfile`, as CI does for non-release runs.
+- **Backend:** NthawiBackend `release/phase43-backend-reliability`. First `e990ea3d63414c776717beda560e9aa671fd719c`, then `4d389f90b1488b520215da20ea2f8730302d9126` (both built locally from source with `backend/infrastructure/docker/api.Dockerfile`). Final runs used the **published release image** of backend `main` `9b9ea18bb180296920d77fb6f411dd6dd40341e8` (PR #5 merge; candidate + BOM removal `f474392`): `ghcr.io/techpact-team/nthawibackend-api@sha256:f932b149f483fef802e15323c58b1fd12aa4ef73fa5cdfe161674bb28200f38d`.
+- **Backend PR #5 gates (BOM removal `f474392`):** locally install, lint, typecheck and build pass; contract tests 6/6; unit tests 51/51 (9 suites). GitHub: verify (Linux) and Windows dependency installation green on push and PR. After the merge: "Verify Nthawi API" run 48950585068 (verify + publish) and "Verify Windows dependency installation" run 48950585034 succeeded; no deployment workflow ran.
 - **Isolated stack:** compose project `nthawi-fe44live` (PostGIS 16-3.5, Mailpit 1.27.8, dynamic loopback ports, per-run random secrets). All migrations up to `202612100001_phase43_employee_reliability` were applied. No shared or production database was used.
 
 ## Static and unit gates
@@ -14,19 +15,23 @@ Executed locally on 2026-12-12 (Windows 11, Node 22.23.5, pnpm 10.28.2, Playwrig
 | `pnpm lint` | Pass (0 errors, 0 warnings) |
 | `pnpm typecheck` | Pass |
 | `node --test scripts/tests/offline-store.test.mjs` | 7/7 pass |
+| Release pairing check | `docker buildx imagetools inspect …:sha-9b9ea18…` equals `BACKEND_IMAGE` ("PAIR MATCHES") |
 | `pnpm build` (standalone) | Pass |
 | `pnpm audit` (prod and all) | No known vulnerabilities |
-| Contract parity | `openapi.v1.json` `8bac6690…4d14` and `api-types.ts` `2cb6eda6…b95` are byte-identical to backend `4d389f9` blobs and match the backend's `API-CONTRACT-HANDOFF.md` |
+| Contract parity | `openapi.v1.json` `8bac6690…4d14` and `api-types.ts` `2cb6eda6…b95` are byte-identical to backend `4d389f9` and `9b9ea18` blobs and match the backend's `API-CONTRACT-HANDOFF.md` |
 
 ## Browser suites (Chromium)
 
 | Suite | Result |
 |---|---|
-| `pnpm test` (demo-mode regression) | **93/93 pass** |
-| `pnpm test:live` (real backend) | **42 pass, 1 skipped, 0 fail** against `e990ea3`, and again against `4d389f9` after the contract sync. The skip is pre-existing and intentional: an obsolete main-origin platform sign-in flow, covered by `test:admin`. `NTHAWI_LIVE_FRONTEND_URL` must name the frontend origin the API allows; one run without it failed a step with 403 for that reason alone. |
-| `pnpm test:admin` | **2/2 pass** (both backends) |
+| `pnpm test` (demo-mode regression) | **121/121 pass** at c326d0a (93 earlier + location 7, responsive 12, accessibility 9) |
+| `pnpm test:live` (real backend) | **46 pass, 1 skipped, 0 fail** at c326d0a against the published `9b9ea18` image (earlier: 42 + 1 skip against `e990ea3` and `4d389f9`). The skip is pre-existing and intentional: an obsolete main-origin platform sign-in flow, covered by `test:admin`. `NTHAWI_LIVE_FRONTEND_URL` must name the frontend origin the API allows. |
+| `pnpm test:admin` | **2/2 pass**, now including axe checks on 7 admin screens |
 
 New live tests in this phase:
+- `phase44-csp.spec.ts` (headers and nonce; zero CSP violations across public, owner, map, employee, offline and service-worker flows): pass
+- `phase44-org-switch.spec.ts` (offline organisation switching, Journey 11): pass
+- `phase44-performance.spec.ts` (FE-17 profile): pass. One local run timed out at 10 min at a time when the machine appeared suspended; not reproduced (next run 2.0 min).
 - `phase44-employee-creation.spec.ts`: pass
 - `phase44-offline-sync.spec.ts`, two tests:
   - restart, sync, lost response and rejection: the final version passed twice, once alone and once in the full live suite;
@@ -41,6 +46,8 @@ New live tests in this phase:
 | workflows "employee records and creation form stay usable on small phones" | Patch's bottom-sheet dialog left the submit outside the viewport | Dialog keeps its established frame |
 | phase37-ui / workflows responsive at 1024 px (intermittent, about 1 in 6 runs; the chart CSS involved is unchanged from `main`, so likely pre-existing, but not reproduced in the single clean-`main` run) | Recharts wrapper keeps a stale pixel width for one frame after a grid reflow | `overflow-x: clip` on `.recharts-responsive-container`; 20/20 repeated runs then passed |
 | live-fullstack "View map" missing | Local build lacked `NEXT_PUBLIC_MAP_STYLE_URL` (CI sets it) | Environment only; rebuilt with CI's value |
+| phase38 "supervised replacement" (5/5 after the CSP change) | Every page now renders per request, so the test's "form absent" check passed during the initial load and its mock changed state before the first fetch | Test waits for the settled "Check registration status" state (d99eb0b); 5/5 then 12/12 |
+| CI push run 48972524868: performance "employee dashboard reads an API resource twice" | The request listener also counted the previous document's in-flight read on a slow runner | Count reads from the measured document's Resource Timing (88d94a9) |
 
 ## Production container (CI-equivalent runtime checks)
 
@@ -62,8 +69,12 @@ Runs on GitHub-hosted runners for PR #2. Each run checks out `BACKEND_REF` and b
 | bf2af9e | `e990ea3` | 48895814550 success | 48895821615 **failure**: demo test "command shortcuts…" (focus not reached; a hydration race, fixed in 0f87f51). The push run on the same commit passed. |
 | 6b53662 | `e990ea3` | 48896235576 success | 48896240540 success |
 | 0f87f51 | `4d389f9` | 48898636914 success | 48898642969 success |
+| ffb8090 | `9b9ea18` (published) | 48951273935 success | 48951277974 success |
+| daebff5 | `9b9ea18` | 48954651727 success | 48954656990 success |
+| 48bdbe6 | `9b9ea18` | 48972524868 **failure**: performance duplicate-read guard miscounted (fixed in 88d94a9) | 48972529221 success |
+| c326d0a | `9b9ea18` | 48977821982 success | 48977826026 success |
 
-Step results at 0f87f51 (push run): lint, typecheck and build pass; offline unit tests 7/7; demo Playwright 93 passed; backend migrations applied; contract completeness and schema parity 6/6; live suite 42 passed, 1 skipped; admin 2 passed; production image built and both runtime processes verified.
+Step results at c326d0a (push run): lint, typecheck and build pass; offline unit tests 7/7; demo Playwright 121 passed; backend migrations applied; contract completeness and schema parity 6/6; live suite 46 passed, 1 skipped; admin 2 passed; production image built and both runtime processes verified.
 
 ## Cross-browser (FE-14.2)
 
@@ -73,14 +84,16 @@ Step results at 0f87f51 (push run): lint, typecheck and build pass; offline unit
 | Service worker caches only public assets | Pass | Pass |
 | Offline shell: reopen, save, reload, persist both events | **Harness limitation**: with Playwright Firefox `setOffline`, the service worker's own fetch was evidently not taken offline, so the real page loaded. It then showed "You're offline…" and an "Open offline clock" link. | Pass |
 | Live employee creation (duplicate, lost response, allowance) | Pass | Lost-response injection (`route.fetch` then `abort`) did not reach the page; the UI truthfully showed success. Harness limitation. |
-| Live journeys needing geolocation (workplace setup, offline sync, full journey) | **Blocked by emulation** | **Blocked by emulation** |
+| Live journeys needing geolocation (workplace setup, offline sync, full journey) | **Blocked by emulation** | Not rerun live; PIN check-in with location passes in `location-timestamp.spec.ts` after ffb8090 |
 
 **Geolocation emulation finding.** A probe of `watchPosition` in each engine found:
 - Chromium returns `timestamp ≈ Date.now()` in milliseconds.
 - Playwright Firefox returns a timestamp about 24 h in the future.
 - Playwright WebKit returns it in **microseconds** (1000× too large).
 
-The app correctly refuses both as not fresh ("Waiting for a valid, fresh location reading…"), so these journeys cannot be exercised in emulated Firefox/WebKit. It is unknown whether real Safari reports microseconds. If it did, workplace setup and location-based attendance would never complete on iPhones. This is the highest-priority physical-device check (P9–P11 on D3). The freshness logic was deliberately not loosened on emulation evidence.
+Both were refused as not fresh ("Waiting for a valid, fresh location reading…").
+
+**WebKit repair (ffb8090).** Reproduced first: the WebKit PIN check-in in `location-timestamp.spec.ts` failed and Chromium passed (raw/`Date.now()` ratio 1000.000 vs 1.000). `normalizeLocationTimestamp` now keeps millisecond values, converts a value to milliseconds only when it reads as microseconds within one hour of now, and leaves everything else to the unchanged freshness window. Result: 7/7 (milliseconds unchanged, microseconds converted, fresh vs stale, invalid and non-finite rejected, future rejected, Chromium and WebKit check-in). The backend receives the normalized millisecond `capturedAt`/`locationCapturedAt`. Firefox's 24-hour-ahead timestamp is still rejected as future, by design. Real iPhone Safari remains unverified and is a release blocker (PHYSICAL-DEVICE-TESTS § iPhone location timestamps).
 
 Mobile Chromium and Mobile Safari device emulation were not run as separate projects. Phone widths (320–414 px) are covered in Chromium, Firefox and WebKit by the responsive tests above.
 
@@ -88,3 +101,22 @@ Mobile Chromium and Mobile Safari device emulation were not run as separate proj
 
 - Physical devices (see [PHYSICAL-DEVICE-TESTS.md](PHYSICAL-DEVICE-TESTS.md)).
 - A replay of the original failure against the old backend image. The root cause is established from source: on backend `main` `a3d5877`, `allowance()` throws a bare `ConflictException` → envelope `CONFLICT` → the frontend on `main` maps it to "Refresh the page to see the latest information".
+
+## Performance (FE-17)
+
+`phase44-performance.spec.ts` on local production builds against the published backend image; medians of 5 navigations; times in ms from navigation start; "data" = last API response of the navigation. Columns: baseline `ffb8090` (before CSP) / CSP `daebff5` / final `794219c`+ (same machine state, measured back to back).
+
+| Route | TTFB | Load | LCP | Data | API reads |
+|---|---|---|---|---|---|
+| Public landing `/` | 13 / 39 / 43 | 133 / 377 / 229 | 184 / 312 / 328 | 218 / 513 / 326 | 2 |
+| Sign in | 30 / 23 / 23 | 105 / 103 / 91 | 100 / 100 / 88 | 123 / 117 / 104 | 1 |
+| Employer dashboard | 26 / 22 / 21 | 86 / 130 / 126 | 784 / 588 / 636 | 530 / 508 / 548 | 10 |
+| Employee list (3, Micro plan limit) | 21 / 20 / 23 | 64 / 107 / 104 | 396 / 524 / 440 | 376 / 505 / 402 | 10 |
+| Attendance (owner, live) | 21 / 19 / 23 | 64 / 94 / 146 | 188 / 316 / 296 | 107 / 157 / 210 | 1 |
+| Employee dashboard | 16 / 21 / 19 | 56 / 112 / 120 | 236 / 348 / 420 | 214 / 328 / 399 | 2 |
+| Attendance context (clock) | 21 / 21 / 17 | 60 / 92 / 101 | 292 / 444 / 452 | 277 / 422 / 426 | 4 |
+
+- Duplicate API reads per navigation: 0 everywhere (guarded). JS decoded per route 0.75–1.5 MB, unchanged by this phase; first-visit transfer 238 KB (`/`), 72 KB (`/sign-in`).
+- Idle 65 s: owner dashboard 2 reads, employee home 1 (60 s refresh by design). Offline sync, reconnect → confirmation: 943 / 1102 / 1052 ms.
+- Request waves (794219c), start after `/auth/me` returns, baseline → fixed: dashboard `attendance-attempts`/`corrections` 176–234 → 36–105 ms; employee list `subscription`/`plans` 181–277 → 40–80 ms.
+- Run-to-run noise is about ±70 ms on authenticated routes (routes not touched by a change moved by that much between identical runs), so only the `/` regression (static → per-request, the CSP's documented cost) and the request-wave change are claimed. A first "after" run taken while another build was compiling was discarded.
