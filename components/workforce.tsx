@@ -488,6 +488,11 @@ function WorkforceWithAttendance({
       id ?? null,
       Boolean(id && page === 'employees' && owner && DATA_SOURCE === 'api'),
     )
+  // Load the plan allowance with the directory: EmployeeAllowance mounts after
+  // the day book and reuses these SWR keys, saving a request round trip.
+  const allowance = owner && !id && page === 'employees'
+  useSubscription(allowance ? slug : null)
+  usePlans(allowance)
 
   if (waiting(...book.queries) || (id && page === 'employees' && waiting(cor)) ||
       (page === 'employees' && DATA_SOURCE === 'api' && waiting(devices))) {
