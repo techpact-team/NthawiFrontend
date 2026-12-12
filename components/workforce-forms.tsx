@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import Link from 'next/link'
 import type {
   Employee,
   EmployeeInput,
@@ -10,12 +11,13 @@ import type {
   WorkplaceInput,
 } from '@/lib/domain/types'
 import { DATA_SOURCE } from '@/lib/api/client'
-import { ApiHttpError } from '@/lib/api/errors'
+import { ApiError, ApiHttpError, isTransientNetworkError } from '@/lib/api/errors'
+import { creationRequest, creationStorageKey, forgetCreationRequest, type CreationRequest } from '@/lib/api/employee-request'
 import { useOrganisation } from '@/lib/api/hooks'
 import { WEEKDAY_NAMES, WEEK_ORDER } from '@/lib/time'
 import { GEOFENCE } from '@/lib/config/map'
 import { isValidLatitude, isValidLongitude } from '@/lib/geo'
-import { Form, type FieldSpec } from './work-ui'
+import { Form, type ErrorDetail, type FieldSpec } from './work-ui'
 import { EmployerDeviceSection } from './device-registration'
 import { useShell } from './shell'
 import { WorkplaceLocationPicker, pinIssue, type Candidate, type ConfirmedPin } from './workplace-pin'
@@ -32,7 +34,11 @@ export function EmployeeForm({
   schedules: Schedule[]
   done: () => void
 }) {
-  const { slug } = useShell()
+  const { slug, session, base } = useShell()
+  const requestRef = useRef<CreationRequest | null>(null)
+  const requestKey = creationStorageKey(session.user.id, slug)
+  const activeWorkplaces = workplaces.filter(w => w.status === 'active')
+  const invalidWorkplace = Boolean(e?.workplaceId && !activeWorkplaces.some(w => w.id === e.workplaceId))
   const organisation = useOrganisation(slug)
   const timezone = organisation.data?.timezone ?? 'Africa/Blantyre'
   const emailLocked = Boolean(e?.membershipId)
@@ -112,9 +118,10 @@ export function EmployeeForm({
           group: 'Assignment and access',
           name: 'workplaceId',
           label: 'Assigned workplace',
-          value: e?.workplaceId || '',
+          value: invalidWorkplace ? '' : e?.workplaceId || '',
           optional: true,
-          options: [['', 'Unassigned'], ...workplaces.map((w): [string, string] => [w.id, w.name])],
+          hint: invalidWorkplace ? 'The previous workplace is inactive or unavailable. Choose an active workplace or leave unassigned.' : undefined,
+          options: [['', 'Unassigned'], ...activeWorkplaces.map((w): [string, string] => [w.id, w.name])],
         },
         {
           group: 'Assignment and access',
@@ -135,6 +142,13 @@ export function EmployeeForm({
           ],
         },
       ]}
+      errorDetail={(error): ErrorDetail => {
+        if (!(error instanceof ApiHttpError)) return
+        if (error.code === 'EMPLOYEE_LIMIT_REACHED')
+          return { action: <Link className="text-link" href={`${base}/subscription`}>Review subscription</Link> }
+        const field = ({ WORKPLACE_UNAVAILABLE: 'workplaceId', SCHEDULE_UNAVAILABLE: 'scheduleId', EMPLOYEE_EMAIL_EXISTS: 'email' } as Partial<Record<string, string>>)[error.code]
+        return field ? { field } : undefined
+      }}
       validate={(v) => {
         if (v.fullName.length < 2 || v.fullName.length > 120) {
           return 'Full name must be between 2 and 120 characters.'
@@ -158,10 +172,28 @@ export function EmployeeForm({
           role: v.role as EmployeeInput['role'],
         }
         if (e) return api.updateEmployee(slug, e.id, input)
-        const created = await api.createEmployee(slug, input)
-        createdEmployee.current = created
-        setSavedEmployee(created)
-        return created
+        if (DATA_SOURCE === 'api') {
+          requestRef.current = await creationRequest(requestKey, input, requestRef.current)
+          input.clientRequestId = requestRef.current.id
+        }
+        try {
+          const created = await api.createEmployee(slug, input)
+          forgetCreationRequest(requestKey)
+          requestRef.current = null
+          createdEmployee.current = created
+          setSavedEmployee(created)
+          return created
+        } catch (error) {
+          if (error instanceof ApiHttpError && error.code === 'EMPLOYEE_REQUEST_CONFLICT') {
+            forgetCreationRequest(requestKey)
+            requestRef.current = null
+          }
+          // The outcome is unknown: the server may have created the employee.
+          // The same request ID is kept, so submitting again cannot duplicate it.
+          if (DATA_SOURCE === 'api' && isTransientNetworkError(error))
+            throw new ApiError('network', 'Nthawi did not confirm whether this employee was created. Your entries are kept — select Create invitation again. The same request is reused, so no duplicate employee will be created.')
+          throw error
+        }
       }}
     />
     {e && DATA_SOURCE === 'api' && (

@@ -623,6 +623,8 @@ export interface PlatformMailStatus {
 /* ── Inputs ───────────────────────────────────────────────────────────── */
 
 export interface EmployeeInput {
+  /** Stable request identity for a creation retry; omit when editing. */
+  clientRequestId?: string
   fullName: string
   email: string
   phone?: string

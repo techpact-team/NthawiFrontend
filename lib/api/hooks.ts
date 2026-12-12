@@ -140,7 +140,7 @@ export const useSession = () => useApiQuery(['session'], (api) =>
   localStorage.getItem(LOCAL_SIGN_OUT) ? Promise.resolve(null) : api.getSession())
 export const useOrganisations = (enabled = true) =>
   useApiQuery(enabled ? ['organisations'] : null, (api) => api.listOrganisations())
-export const usePlans = () => useApiQuery(['plans'], (api) => api.listPlans())
+export const usePlans = (enabled = true) => useApiQuery(enabled ? ['plans'] : null, (api) => api.listPlans())
 
 /* ── Organisation workspace ───────────────────────────────────────────── */
 

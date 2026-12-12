@@ -227,6 +227,9 @@ test('an employee can request a supervised replacement without silently register
   await expect(page.locator('.readiness')).toContainText('Device registered.')
   await expect(page.getByRole('button', { name: 'Enter PIN' })).toBeVisible()
   await page.goto('/employee/device-setup')
+  // Wait for the fetched replacement-requested state before the employer acts,
+  // so the status check (not the initial load) is what reveals the code form.
+  await expect(page.getByRole('button', { name: 'Check registration status' })).toBeVisible()
   await expect(page.getByLabel('One-time registration code')).toHaveCount(0)
   state = 'pending_registration'
   await page.getByRole('button', { name: 'Check registration status' }).click()

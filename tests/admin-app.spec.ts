@@ -1,4 +1,13 @@
-import { expect, test } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+
+/** Automated WCAG 2.2 A/AA regression check; not a conformance claim on its own. */
+async function expectNoAxeViolations(page: Page, label: string) {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).exclude('nextjs-portal').analyze()
+  expect(violations.map(v => `${label} [${v.id}] ${v.help}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([])
+}
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}) {
   return {
@@ -70,6 +79,7 @@ test('dedicated admin origin requires TOTP, restores its isolated session, and s
   await page.goto('/')
   await expect(page).toHaveURL(/\/admin\/sign-in$/)
   await expect(page.getByRole('heading', { name: 'Super Admin sign in' })).toBeVisible()
+  await expectNoAxeViolations(page, 'admin sign-in')
   const otp = page.getByLabel('Authenticator code')
   await expect(otp).toHaveAttribute('required', '')
   await page.getByLabel('Email address').fill('ops@nthawi.test')
@@ -84,6 +94,7 @@ test('dedicated admin origin requires TOTP, restores its isolated session, and s
     otp: '654321',
   })
   await expect(page.getByRole('heading', { name: 'Platform overview' })).toBeVisible()
+  await expectNoAxeViolations(page, 'platform overview')
   for (const width of [320, 360, 390, 414, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 850 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -278,11 +289,14 @@ test('Super Admin enforces private onboarding, invitation activation with TOTP, 
   await page.getByRole('button', { name: 'Continue to authenticator setup' }).click()
   await expect(page.getByLabel('Authenticator manual setup key')).toContainText('JBSWY3DPEHPK3PXP')
   await expect(page.getByAltText('Super Admin authenticator QR code')).toBeVisible()
+  await expectNoAxeViolations(page, 'admin MFA enrolment')
   await page.getByLabel('Authenticator code').fill('123456')
   await page.getByRole('button', { name: 'Verify MFA and activate' }).click()
   await expect(page.getByText('Super Admin access activated')).toBeVisible()
 
   await page.goto('/admin/forgot-password')
+  await expect(page.getByLabel('Email address')).toBeVisible()
+  await expectNoAxeViolations(page, 'admin forgot password')
   await page.getByLabel('Email address').fill('ops@nthawi.test')
   await page.getByRole('button', { name: 'Send recovery link' }).click()
   await expect(page.getByText(/does not confirm inbox delivery/i)).toBeVisible()
@@ -290,6 +304,7 @@ test('Super Admin enforces private onboarding, invitation activation with TOTP, 
   await page.goto(`/admin/reset-password?token=${inviteToken}`)
   await expect(page).toHaveURL(/\/admin\/reset-password$/)
   await expect(page.getByLabel('Authenticator code')).toHaveAttribute('required', '')
+  await expectNoAxeViolations(page, 'admin reset password')
   await page.locator('input[name="password"][type="password"]').fill('RotatedPassword!456')
   await page.locator('input[name="confirmPassword"][type="password"]').fill('RotatedPassword!456')
   await page.getByLabel('Authenticator code').fill('654321')
@@ -299,8 +314,11 @@ test('Super Admin enforces private onboarding, invitation activation with TOTP, 
   await page.goto('/platform/administrators')
   await expect(page.getByRole('heading', { name: 'Super administrators' })).toBeVisible()
   await expect(page.getByText(/do not confirm inbox receipt/i)).toBeVisible()
+  await expectNoAxeViolations(page, 'super administrators')
   await page.getByRole('button', { name: 'Invite administrator' }).click()
   const inviteDialog = page.getByRole('dialog')
+  await expect(inviteDialog.getByLabel('Full name')).toBeVisible()
+  await expectNoAxeViolations(page, 'invite administrator dialog')
   await inviteDialog.getByLabel('Full name').fill('Third Operator')
   await inviteDialog.getByLabel('Work email').fill('third@nthawi.test')
   await inviteDialog.getByRole('button', { name: 'Create invitation' }).click()

@@ -18,9 +18,13 @@ env:
   # Exact backend source revision for the checked-in API contract.
   # Advance this pin and generated contract files together.
   # See docs/contracts/v1/source-release.txt for the matching contract hashes.
-  BACKEND_REF: 'a3d58779d75595fea69e153c110880f43a58bb91'
-  # Immutable image published by the verified backend workflow.
-  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:a6a296777438b3db819647efd2dfdb89b9ed65d82adfff9fb6f2f455eace0191'
+  # Phase 44 release: NthawiBackend main merge commit of PR #5 (contract last changed in 69eb5bd).
+  BACKEND_REF: '9b9ea18bb180296920d77fb6f411dd6dd40341e8'
+  # Immutable image published by the verified backend workflow for BACKEND_REF
+  # (tag sha-9b9ea18bb180296920d77fb6f411dd6dd40341e8, backend run 48950585068).
+  # Used only for main/tag releases; the release step re-resolves the tag and
+  # refuses to run unless it still names this digest.
+  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:f932b149f483fef802e15323c58b1fd12aa4ef73fa5cdfe161674bb28200f38d'
 
 jobs:
   verify:
@@ -78,6 +82,9 @@ jobs:
 
       - name: Lint
         run: pnpm lint
+
+      - name: Offline storage and service worker unit tests
+        run: node --test scripts/tests/offline-store.test.mjs
 
       - name: Typecheck
         run: pnpm typecheck
@@ -249,6 +256,15 @@ jobs:
           test "$(git -C backend-src rev-parse HEAD)" = "$BACKEND_REF"
           # Pull the exact published digest, not a mutable tag.
           [[ "$BACKEND_IMAGE" =~ ^ghcr\.io/techpact-team/nthawibackend-api@sha256:[a-f0-9]{64}$ ]]
+          # The backend workflow tags each verified image sha-<commit>. Refuse a
+          # release whose pinned image is not the one published for BACKEND_REF,
+          # so a stale API image can never be paired with a newer contract.
+          published=$(docker buildx imagetools inspect \
+            "ghcr.io/techpact-team/nthawibackend-api:sha-$BACKEND_REF" --format '{{.Manifest.Digest}}')
+          test "ghcr.io/techpact-team/nthawibackend-api@$published" = "$BACKEND_IMAGE" || {
+            echo "BACKEND_IMAGE is not the image published for BACKEND_REF $BACKEND_REF." >&2
+            exit 1
+          }
           ref="$BACKEND_IMAGE"
           docker pull --platform linux/amd64 "$ref"
           mapfile -t digests < <(

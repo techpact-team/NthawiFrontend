@@ -38,6 +38,7 @@ import { BREAK_APPLIES_AFTER_MINUTES } from '@/lib/attendance/logic'
 import { supportsVerification, verifyCredential, type AssertionRequest } from '@/lib/attendance/security'
 import { buildAttemptCredential, buildAttemptLocation } from '@/lib/api/services/attendance'
 import { pendingDraftKey, readDraft, type AttendanceDraft } from '@/lib/attendance/drafts'
+import { captureOffline, readPermit, scopeKey } from '@/public/offline-store.mjs'
 
 const Camera = dynamic(() => import('./camera'), { ssr: false })
 const QR_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -53,7 +54,7 @@ export function Pending({ work }: { work: MyWorkContext }) {
     key = pendingDraftKey(work.organisation.id, work.employee.id, session.user.id),
     [draft, setDraft] = useState(() => readDraft(key)),
     { run, pending } = useApiAction(),
-    requestIdRef = useRef<string>(crypto.randomUUID()),
+    [draftError, setDraftError] = useState(''),
     inFlight = useRef(false)
   if (!draft) return null
   return (
@@ -70,6 +71,14 @@ export function Pending({ work }: { work: MyWorkContext }) {
           if (inFlight.current || pending) return
           inFlight.current = true
           try {
+            const current = readDraft(key)
+            if (!current || current.at !== draft.at || current.action !== draft.action) {
+              setDraftError('This draft changed in another tab. Reload before sending it.')
+              return
+            }
+            const clientRequestId = current.clientRequestId || crypto.randomUUID()
+            localStorage.setItem(key, JSON.stringify({ ...current, clientRequestId }))
+            setDraftError('')
             const result = await run(
               (api) =>
                 api.createCorrection(work.organisation.slug, {
@@ -79,15 +88,16 @@ export function Pending({ work }: { work: MyWorkContext }) {
                   ...(draft.action === 'check_in'
                     ? { proposedCheckIn: draft.time }
                     : { proposedCheckOut: draft.time }),
-                  clientRequestId: requestIdRef.current,
+                  clientRequestId,
                 }),
               { invalidate: ['my-corrections', 'corrections', 'my-work', 'dashboard-analytics'], success: 'Sent for review' },
             )
             if (result.ok) {
               localStorage.removeItem(key)
-              requestIdRef.current = crypto.randomUUID()
               setDraft(null)
             }
+          } catch {
+            setDraftError('Could not safely save the request identifier. Your draft was not cleared; retry when storage is available.')
           } finally {
             inFlight.current = false
           }
@@ -98,6 +108,7 @@ export function Pending({ work }: { work: MyWorkContext }) {
       <Link className="text-link" href="/employee/history">
         View requests
       </Link>
+      {draftError && <p role="alert" className="error">{draftError}</p>}
     </div>
   )
 }
@@ -328,6 +339,14 @@ export function Clock({
     if (!navigator.onLine) {
       location.cancel()
       try {
+        const scope = { userId: session.user.id, organisationId: work.organisation.id, employeeId: work.employee.id }
+        const permit = DATA_SOURCE === 'api' ? readPermit() : null
+        if (permit && scopeKey(permit) === scopeKey(scope) && permit.date === shiftDate) {
+          await captureOffline(scope, action, shiftDate)
+          setError('Offline. Your time is saved for employer review. Open the offline clock to record another time for this shift.')
+          setPhase('')
+          return
+        }
         if (readDraft(key)) {
           setError(
             'An earlier time is already waiting on this device. Reconnect and send it for review before recording another offline time.',
@@ -342,6 +361,7 @@ export function Clock({
             date: shiftDate,
             time: localTime(at, tz),
             action,
+            clientRequestId: crypto.randomUUID(),
           } satisfies AttendanceDraft),
         )
         setVersion((v) => v + 1)

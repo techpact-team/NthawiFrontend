@@ -32,6 +32,7 @@ import {
 } from 'lucide-react'
 import { Brand } from './brand'
 import { pendingKeysForSignOut } from '@/lib/attendance/drafts'
+import { hasOfflineDrafts, purgeOfflineDrafts } from '@/public/offline-store.mjs'
 import { LOCAL_SIGN_OUT, useApiAction, useNotifications } from '@/lib/api/hooks'
 import { useAuthSession } from '@/lib/api/session'
 import { DATA_SOURCE } from '@/lib/api/client'
@@ -108,8 +109,9 @@ export function SignOut() {
       disabled={pending}
       onClick={async () => {
         const drafts = pendingKeysForSignOut(session)
+        const offlineDrafts = await hasOfflineDrafts(session.user.id).catch(() => true)
         if (
-          drafts.length &&
+          (drafts.length || offlineDrafts) &&
           !window.confirm(
             'There is unsent attendance on this device. Sign out and clear your pending time?',
           )
@@ -121,6 +123,9 @@ export function SignOut() {
         const confirmed = response?.ok === true || Boolean(response && isUnauthenticatedError(response.error))
         if (!confirmed) localStorage.setItem(LOCAL_SIGN_OUT, '1')
         for (const key of drafts) localStorage.removeItem(key)
+        await purgeOfflineDrafts(session.user.id).catch(() => {
+          window.alert('Could not clear all offline storage. Clear Nthawi site data before sharing this device.')
+        })
         localStorage.removeItem(`nthawi.selectedOrg:${session.user.id}`)
         await auth.clearAuthenticated()
         window.location.replace(confirmed ? '/sign-in' : '/sign-in?local-sign-out=1')
@@ -186,6 +191,7 @@ export function Shell({
     )
   }
 
+  const initials = session.user.fullName.split(' ').map((n) => n[0]).slice(0, 2).join('')
   const employeeMemberships = session.memberships.filter((m) => m.employeeId)
   const member =
     area === 'employee'
@@ -337,7 +343,7 @@ export function Shell({
                 <Link
                   href={`${base}/notifications`}
                   className="quick-trigger"
-                  aria-label={`Notifications (${unreadNotifications} unread)`}
+                  aria-label={unreadNotifications > 0 ? `${unreadNotifications} unread notifications` : 'Notifications'}
                   title="Notifications"
                 >
                   <Bell size={16} />
@@ -353,13 +359,8 @@ export function Shell({
                 owner={owner}
               />
               <details className="profile-menu">
-                <summary aria-label="Account menu">
-                  {session.user.fullName
-                    .split(' ')
-                    .map((n) => n[0])
-                    .slice(0, 2)
-                    .join('')}
-                </summary>
+                {/* The accessible name starts with the visible initials (WCAG 2.5.3). */}
+                <summary aria-label={`${initials} account menu`}>{initials}</summary>
                 <div>
                   <strong>{session.user.fullName}</strong>
                   <small>{session.user.email}</small>
