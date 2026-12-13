@@ -14,9 +14,16 @@ Backend pair: NthawiBackend `main` `aabb12c18f5c2822cf93397b8b26bc0fe020194c` (P
 | Demo specs `phase41`, `workflows`, `phase44-responsive`, `phase44-accessibility` | 59 pass, then the 11 failures re-run: the new dashboard sweep 10/10 after two test fixes (wrong chart label; measuring the bottom sheet mid-animation) and `phase41` employee PWA overflow pass (its first failure was `net::ERR_NETWORK_IO_SUSPENDED`: the machine entered Modern Standby) |
 | Responsive evidence | `captureEvidence` at 320×640, 360×740, 375×667, 390×844, 414×896, 768×1024, 1024×768, 1440×900, 1920×1080 and 844×390: dashboard toolbar, filter panel and charts, employee dialog, offline attendance shell, device card. Not committed |
 
-Not run locally: the full `pnpm test` and `pnpm test:live` suites and `pnpm test:admin` (left to CI on the PR); real iPhone Safari (still a release blocker).
+Full suites: `pnpm test` 151/151 in CI run 49111631528 (d5cd5e7); `pnpm test:live` and `pnpm test:admin` locally, see below. Not run: real iPhone Safari (still a release blocker).
 
 **PR #5 CI run 49098916611 (3faaac6): `pnpm test` 149 passed, 2 failed.** The employee-dialog sweep at 1024×768 and 1920×1080 measured the close button at 43.83 and 43.96 px. The button is a fixed 44 px; the test read its box during the dialog's 100 ms `zoom-in-95` opening animation, which the slower runner exposed. This was reproduced locally with animations slowed 20× through the DevTools protocol: 41.89 px mid-zoom, exactly 44 px once settled. Fix: the dialog and filter-panel checks wait for finite animations with the existing `settleAnimations` helper before measuring. Repeated three times at all 10 sizes: 60/60 pass. No product change.
+
+**PR #5 CI run 49111631528 (d5cd5e7): `pnpm test` 151 passed; `pnpm test:live` 47 passed, 1 skipped, 1 failed.** The live journey's supervisor step still looked for the dashboard's always-visible Workplace select, which this change moved into the Filters panel. The demo copy of that check had been updated; the live copy had not. The check now opens the panel and asserts that Main Gate is offered and Kanengo Annex is not, through both the select and the search. Against the real `aabb12c` pilot API locally:
+- the journey passes (54 s);
+- the rest of `pnpm test:live`: 47 passed, plus the existing skip;
+- `pnpm test:admin`: 2/2.
+
+The local live journey needs `NTHAWI_LIVE_FRONTEND_URL` and `NTHAWI_API_ORIGIN` set to the frontend origin the API allows (here 3189) and the API's own origin. Otherwise its direct API calls send the default `localhost:3000` origin and get 403.
 
 
 Executed locally on 2026-12-12 (Windows 11, Node 22.23.5, pnpm 10.28.2, Playwright browsers chromium-1255, firefox-1572, webkit-2388).
