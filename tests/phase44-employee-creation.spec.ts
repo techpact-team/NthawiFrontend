@@ -5,7 +5,15 @@ import { newOwner, sql } from './live-helpers'
  * Phase 44 live regression for the reported employee creation failure
  * ("Refresh the page to see the latest information"). Runs against the real
  * backend candidate, database and Mailpit configured for test:live.
+ *
+ * The backend image defaults to the free pilot (EMPLOYEE_LIMIT_ENFORCED unset),
+ * which is how CI starts it: creation must then continue past the plan's
+ * former limit. When the API under test runs with EMPLOYEE_LIMIT_ENFORCED=true,
+ * set NTHAWI_LIVE_EMPLOYEE_LIMIT_ENFORCED=true to check the genuine allowance
+ * refusal instead. The subscription the backend reports must match either way.
  */
+const enforced = process.env.NTHAWI_LIVE_EMPLOYEE_LIMIT_ENFORCED === 'true'
+
 test('employee creation reports duplicate, lost-response and allowance outcomes truthfully', async ({ browser, request }) => {
   test.setTimeout(240_000)
   const suffix = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
@@ -69,17 +77,49 @@ test('employee creation reports duplicate, lost-response and allowance outcomes 
   expect(retried.postDataJSON().clientRequestId).toBe(lost.postDataJSON().clientRequestId)
   expect(employees(second)).toBe(1)
 
-  // 4. Third employee fills the Micro allowance; the directory shows it.
+  // 4. Third employee reaches the Micro plan's limit of 3; the directory shows it.
   dialog = await openForm('Tadala Kumwenda', `third-${suffix}@nthawi.test`)
   await dialog.getByRole('button', { name: 'Create invitation' }).click()
   await expect(dialog.getByText('Tadala Kumwenda has been saved.')).toBeVisible()
   expect(employees()).toBe(3)
+  // Leave the page first: creation refetches the subscription there, and that
+  // response must not be mistaken for the fresh page's read below.
+  await page.goto('about:blank')
+  const reported = page.waitForResponse(r =>
+    r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(`/organisations/${slug}/subscription`))
+    .then(r => r.json())
   await page.goto(`/workspace/${slug}/employees`)
+  expect((await reported).employeeLimitEnforced).toBe(enforced)
   const allowance = page.getByRole('region', { name: 'Employee allowance' })
+
+  if (!enforced) {
+    // 5. Pilot: no allowance gauge or upgrade prompt, and the backend creates
+    //    the fourth and fifth employees beyond the former Micro limit.
+    await expect(allowance).toContainText('Free pilot')
+    await expect(allowance).toContainText('3 active or invited')
+    await expect(allowance).not.toContainText('allowance is full')
+    await expect(allowance.getByRole('link')).toHaveCount(0)
+    for (const [name, email] of [['Yamikani Banda', `fourth-${suffix}@nthawi.test`], ['Kondwani Tembo', `fifth-${suffix}@nthawi.test`]]) {
+      dialog = await openForm(name, email)
+      await dialog.getByRole('button', { name: 'Create invitation' }).click()
+      // The confirmation carries the backend-generated identifier.
+      await expect(dialog.getByRole('status').filter({ hasText: `${name} has been saved.` })).toContainText(/Employee ID: \S+/)
+      expect(employees(email)).toBe(1)
+    }
+    expect(employees()).toBe(5)
+    // The directory and the count refresh after creation without a reload.
+    await dialog.getByRole('button', { name: 'Done' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(allowance).toContainText('5 active or invited')
+    await expect(page.getByRole('link', { name: 'Kondwani Tembo' }).first()).toBeVisible()
+    await context.close()
+    return
+  }
+
+  // 5. Enforced: the directory shows the full allowance and a fourth employee
+  //    gets the backend's actual reason, with the entries kept.
   await expect(allowance).toContainText('3 / 3 employees')
   await expect(allowance).toContainText('allowance is full')
-
-  // 5. The reported failure: a fourth employee now gets the actual reason.
   const fourth = `fourth-${suffix}@nthawi.test`
   dialog = await openForm('Yamikani Banda', fourth)
   await dialog.getByRole('button', { name: 'Create invitation' }).click()

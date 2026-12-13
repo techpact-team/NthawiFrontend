@@ -797,6 +797,7 @@ export interface components {
     "trialEndsAt": string | null;
     "currentPeriodEnd": string | null;
     "activeEmployees": number;
+    "employeeLimitEnforced": boolean;
   };
     "PaymentResponse": {
     "id": string;

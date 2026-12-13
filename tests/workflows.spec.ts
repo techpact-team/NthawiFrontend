@@ -179,11 +179,19 @@ test('owner navigation, filters, tenant switch and resumable setup', async ({ pa
   await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible()
   const period = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Attendance over the selected period' }) })
   await expect(period.getByRole('table')).toBeVisible()
-  // Phase 41 moved the reporting-period controls to the dashboard header.
+  // The dashboard header has one search bar; the reporting-period and scope
+  // controls open on demand from its filter button.
   const dashboardFilters = page.getByRole('group', { name: 'Dashboard filters' })
-  await expect(dashboardFilters.getByRole('combobox', { name: 'Workplace', exact: true })).toBeVisible()
-  await expect(dashboardFilters.getByLabel('From', { exact: true })).toBeVisible()
-  await expect(dashboardFilters.getByLabel('Through', { exact: true })).toBeVisible()
+  await expect(dashboardFilters.getByRole('combobox', { name: 'Search employees or workplaces' })).toBeVisible()
+  await expect(page.getByLabel('Start date', { exact: true })).toHaveCount(0)
+  await dashboardFilters.getByRole('button', { name: /^Filters/ }).click()
+  const filterPanel = page.getByRole('dialog', { name: 'Filters' })
+  await expect(filterPanel.getByRole('combobox', { name: 'Workplace', exact: true })).toBeVisible()
+  await expect(filterPanel.getByRole('combobox', { name: 'Employee', exact: true })).toBeVisible()
+  await expect(filterPanel.getByLabel('Start date', { exact: true })).toBeVisible()
+  await expect(filterPanel.getByLabel('End date', { exact: true })).toBeVisible()
+  await filterPanel.getByRole('button', { name: 'Close filters' }).click()
+  await expect(filterPanel).toBeHidden()
   await expect(page.getByLabel('Trend interval')).toBeVisible()
   await expect(period.getByText(/Arrival mix:/)).toHaveCount(0)
   await captureEvidence(page, 'attendance', period)
@@ -339,9 +347,18 @@ test('owner creates an invited employee and exports attendance', async ({ page }
 test('supervisor scope and responsive navigation', async ({ page }) => {
   await role(page, 'Supervisor')
   await expect(page.getByRole('heading', { name: 'Supervisor overview' })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Workplace', exact: true })).not.toContainText(
+  // Neither the filters nor the search reach a workplace outside the supervisor's scope.
+  const dashboardFilters = page.getByRole('group', { name: 'Dashboard filters' })
+  await dashboardFilters.getByRole('button', { name: /^Filters/ }).click()
+  const filterPanel = page.getByRole('dialog', { name: 'Filters' })
+  await expect(filterPanel.getByRole('combobox', { name: 'Workplace', exact: true })).not.toContainText(
     'Area 3 Shop',
   )
+  await filterPanel.getByRole('button', { name: 'Close filters' }).click()
+  const search = dashboardFilters.getByRole('combobox', { name: 'Search employees or workplaces' })
+  await search.fill('Area 3')
+  await expect(page.getByRole('option', { name: /Area 3 Shop/ })).toHaveCount(0)
+  await search.fill('')
   for (const width of [320, 360, 390, 414, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 })
     await noOverflow(page)

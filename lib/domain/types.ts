@@ -448,6 +448,13 @@ export interface Subscription {
   trialEndsAt: ISODateTime | null
   currentPeriodEnd: ISODateTime | null
   activeEmployees: number
+  /**
+   * Whether the plan employee limit applies when creating or reactivating
+   * employees, as the API reports it. False while the limit is suspended for
+   * the free pilot. Null when the API does not report it; the plan limit is
+   * then shown, and the server remains the authority either way.
+   */
+  employeeLimitEnforced: boolean | null
 }
 
 export type PaymentMethod = 'bank_transfer' | 'mobile_money_manual'

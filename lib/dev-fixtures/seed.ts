@@ -42,7 +42,7 @@ export interface Store {
   attempts: AttendanceAttempt[]
   corrections: CorrectionRequest[]
   notifications: AppNotification[]
-  subscriptions: Omit<Subscription, 'activeEmployees'>[]
+  subscriptions: Omit<Subscription, 'activeEmployees' | 'employeeLimitEnforced'>[]
   payments: Payment[]
   tenants: Tenant[]
   tickets: SupportTicket[]

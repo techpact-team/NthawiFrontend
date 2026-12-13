@@ -150,3 +150,103 @@ for (const viewport of viewports) {
     })
   })
 }
+
+/*
+ * Mobile refinement sweep: the dashboard search toolbar, its filter panel and
+ * charts, the employee dialog and the offline attendance shell at every target
+ * width, in portrait and landscape.
+ */
+const sweep = [
+  { width: 320, height: 640 }, { width: 360, height: 740 }, { width: 375, height: 667 }, { width: 390, height: 844 },
+  { width: 414, height: 896 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1440, height: 900 },
+  { width: 1920, height: 1080 }, { width: 844, height: 390 },
+]
+const charts = ['Workforce statuses', 'Employees by workplace', 'Attendance by shift',
+  'Attendance, punctuality and absenteeism trends', 'Working hours by workplace', 'Working hours by employee']
+
+for (const size of sweep) {
+  // Evidence files are named <view>-<orientation>-<width>.png.
+  const tag = size.width > size.height ? 'landscape' : 'portrait'
+  test.describe(`mobile refinement ${size.width}x${size.height}`, () => {
+    test.use({ viewport: size })
+
+    test('dashboard search, filter panel and charts fit', async ({ page }) => {
+      await role(page, 'Organisation owner')
+      await page.goto(`${base}/dashboard`)
+      const toolbar = page.getByRole('group', { name: 'Dashboard filters' })
+      await expect(toolbar.getByRole('combobox', { name: 'Search employees or workplaces' })).toBeVisible()
+      // Filter fields stay out of the page until the panel is opened.
+      await expect(page.getByLabel('Start date')).toHaveCount(0)
+      await noPageOverflow(page, 'dashboard')
+      await insideViewport(page, '[aria-label="Dashboard filters"] .toolbar-bar', 'search toolbar')
+      for (const name of charts) {
+        const chart = page.getByRole('region', { name, exact: true })
+        await chart.scrollIntoViewIfNeeded()
+        const box = await chart.evaluate(el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, w: innerWidth } })
+        expect(box.left, `${name} ${JSON.stringify(box)}`).toBeGreaterThanOrEqual(0)
+        expect(box.right, `${name} ${JSON.stringify(box)}`).toBeLessThanOrEqual(box.w)
+      }
+      const analytics = page.locator('.analytics-card').first().locator('xpath=..')
+      await analytics.scrollIntoViewIfNeeded()
+      await captureEvidence(page, `dashboard-charts-${tag}`, analytics)
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await captureEvidence(page, `dashboard-toolbar-${tag}`)
+
+      await toolbar.getByRole('button', { name: /^Filters/ }).click()
+      const panel = page.getByRole('dialog', { name: 'Filters' })
+      await expect(panel.getByLabel('Start date')).toBeVisible()
+      // Measure the settled panel, not the bottom sheet mid slide-in.
+      await panel.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)))
+      await noPageOverflow(page, 'filter panel')
+      const frame = await panel.evaluate(el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: innerWidth, h: innerHeight } })
+      expect(frame.left, `filter panel ${JSON.stringify(frame)}`).toBeGreaterThanOrEqual(0)
+      expect(frame.right, `filter panel ${JSON.stringify(frame)}`).toBeLessThanOrEqual(frame.w)
+      expect(frame.top, `filter panel ${JSON.stringify(frame)}`).toBeGreaterThanOrEqual(0)
+      expect(frame.bottom, `filter panel ${JSON.stringify(frame)}`).toBeLessThanOrEqual(frame.h + 1)
+      for (const name of ['Close filters', 'Clear all', 'Apply filters']) {
+        const control = panel.getByRole('button', { name, exact: true })
+        await control.scrollIntoViewIfNeeded()
+        await expect(control, name).toBeInViewport()
+        const box = await control.boundingBox()
+        expect(box!.height, `${name} height`).toBeGreaterThanOrEqual(size.width < 768 ? 44 : 32)
+      }
+      await captureEvidence(page, `dashboard-filters-${tag}`)
+      await panel.getByRole('button', { name: 'Close filters' }).click()
+      await expect(panel).toBeHidden()
+    })
+
+    test('employee dialog keeps its heading, close button and actions reachable', async ({ page }) => {
+      await role(page, 'Organisation owner')
+      await page.goto(`${base}/employees`)
+      await page.getByRole('button', { name: 'Add employee', exact: true }).click()
+      const dialog = page.getByRole('dialog')
+      const heading = dialog.getByRole('heading', { name: 'Add employee' })
+      await expect(heading).toBeInViewport({ ratio: 1 })
+      await insideViewport(page, '[role="dialog"]', 'employee dialog')
+      const close = dialog.getByRole('button', { name: 'Close' })
+      const closeBox = await close.boundingBox()
+      expect(closeBox!.width).toBeGreaterThanOrEqual(44)
+      expect(closeBox!.height).toBeGreaterThanOrEqual(44)
+      // The body scrolls under a fixed heading rather than pushing it off screen.
+      await dialog.getByLabel('Position').focus()
+      const submit = dialog.getByRole('button', { name: 'Create invitation' })
+      await submit.scrollIntoViewIfNeeded()
+      await expect(submit).toBeInViewport()
+      await expect(heading).toBeInViewport({ ratio: 1 })
+      await noPageOverflow(page, 'employee dialog')
+      await captureEvidence(page, `employee-dialog-${tag}`)
+      await close.click()
+      await expect(dialog).toBeHidden()
+    })
+
+    test('offline attendance shell explains readiness and fits', async ({ page }) => {
+      await page.goto('/offline-attendance.html')
+      await expect(page.locator('h1').first()).toBeVisible()
+      await expect(page.locator('#readiness')).toBeVisible()
+      await expect(page.locator('#problem')).toBeVisible()
+      await noPageOverflow(page, 'offline attendance shell')
+      await insideViewport(page, '#readiness', 'readiness indicator')
+      await captureEvidence(page, `offline-attendance-${tag}`)
+    })
+  })
+}
