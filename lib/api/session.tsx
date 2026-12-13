@@ -14,7 +14,13 @@ import { mutate } from 'swr'
 import { isTransientNetworkError, isUnauthenticatedError } from '@/lib/api/errors'
 import { clearCache, clearTenantCache, LOCAL_SIGN_OUT, QueryIdentity, SESSION_CHANGE, useSession } from '@/lib/api/hooks'
 import type { Session } from '@/lib/domain/types'
-import { clearPermit, readPermit } from '@/public/offline-store.mjs'
+import {
+  clearOfflineStatus,
+  clearPermit,
+  noteOfflineStatus,
+  offlineReadiness,
+  readPermit,
+} from '@/public/offline-store.mjs'
 import { clearCreationRequests } from '@/lib/api/employee-request'
 
 export type SessionStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'unavailable'
@@ -78,9 +84,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const session = status === 'authenticated' ? query.data! : null
   useEffect(() => {
     const permit = readPermit()
-    if (!permit) return
-    if (status === 'unauthenticated' || (session && (session.user.id !== permit.userId ||
-      !session.memberships.some(m => m.organisationId === permit.organisationId && m.employeeId === permit.employeeId)))) clearPermit()
+    if (permit && (status === 'unauthenticated' || (session && (session.user.id !== permit.userId ||
+      !session.memberships.some(m => m.organisationId === permit.organisationId && m.employeeId === permit.employeeId))))) clearPermit()
+    // The public offline shell cannot see the account. Record only that this
+    // device's account has no employee profile, so the shell explains that
+    // offline capture is for employees instead of reporting a missing shift.
+    if (!session) return
+    if (!session.memberships.some(m => m.employeeId)) noteOfflineStatus('employer')
+    else if (offlineReadiness().state === 'employer') clearOfflineStatus()
   }, [status, session])
 
   const selectedOrgSlug = useMemo(() => {

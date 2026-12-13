@@ -1,7 +1,21 @@
-import { captureOffline, listBatches, readPermit } from './offline-store.mjs'
+import { captureOffline, listBatches, offlineReadiness } from './offline-store.mjs'
 const byId = id => document.getElementById(id)
 const arrival = byId('arrival'), departure = byId('departure')
+const HOUR = 3_600_000
+const KEPT = 'Existing saved times are not deleted.'
+// Guidance for each reason capture is unavailable. The shell never sees the
+// account: these come from non-identifying reason codes the app recorded.
+const GUIDANCE = {
+  signed_out: 'You are signed out on this device. Reconnect, sign in to your employee account and prepare your shift before using offline attendance.',
+  employer: 'Offline attendance is only for employees using their own prepared device. Employer tools, such as dashboards and attendance reviews, need an internet connection. Reconnect to continue.',
+  not_prepared: `No current shift has been prepared on this device. Reconnect, sign in and choose “Prepare offline attendance” on your Home page. ${KEPT}`,
+  no_shift: `No current shift has been prepared on this device: no planned shift was available when Nthawi last checked. Ask your employer to check your schedule. ${KEPT}`,
+  failed: `No current shift has been prepared on this device: the last preparation did not finish. Reconnect and choose “Prepare offline attendance” again. ${KEPT}`,
+  disabled: `Offline capture is turned off on this device. Reconnect and choose “Prepare offline attendance” to turn it on. ${KEPT}`,
+  unavailable: 'Local storage is unavailable on this device, so offline attendance cannot be used. Note your time and ask your employer to review it when connected.',
+}
 let busy = false
+let guidanceShown = false
 function connection() {
   byId('connection').textContent = navigator.onLine
     ? 'A network may be available. Return to Nthawi to verify or synchronize attendance.'
@@ -10,33 +24,56 @@ function connection() {
 function error(message) {
   byId('problem').textContent = message || ''
   byId('problem').hidden = !message
+  guidanceShown = false
+}
+function guidance(message) {
+  error(message)
+  guidanceShown = true
+}
+function readiness(text, tone) {
+  byId('readiness').textContent = text
+  byId('readiness').dataset.tone = tone
 }
 async function render() {
   connection()
-  const p = readPermit()
+  const state = offlineReadiness()
+  const p = state.state === 'ready' ? state.permit : null
   byId('prepared').hidden = !p
+  byId('return').textContent = state.state === 'employer' ? 'Return to Nthawi' : 'Return to Nthawi and synchronize'
   if (!p) {
-    error('No current shift has been prepared on this device. Reconnect, sign in and prepare your shift. Existing saved times are not deleted.')
+    readiness('Not ready for offline capture', state.state === 'expired' || state.state === 'failed' ? 'warn' : 'off')
+    guidance(state.state === 'expired'
+      ? `Your offline preparation for ${state.date} has expired. Reconnect, sign in and prepare your current shift. ${KEPT}`
+      : GUIDANCE[state.state] ?? GUIDANCE.not_prepared)
     return
   }
+  // A shift prepared in another tab replaces the guidance, never a capture error.
+  if (guidanceShown) error('')
   try {
     const batches = await listBatches(p)
     const b = batches.find(row => row.date === p.date)
     const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: p.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     byId('shift').textContent = `${p.date} · ${fmt.format(p.start)} – ${fmt.format(p.end)} (last prepared schedule)`
-    const outside = Date.now() < p.start - 2 * 3_600_000 || Date.now() > p.end + 6 * 3_600_000
+    const now = Date.now()
+    const early = now < p.start - 2 * HOUR
+    const outside = early || now > p.end + 6 * HOUR
+    readiness(early ? `Prepared · saving opens at ${fmt.format(p.start - 2 * HOUR)}` : 'Ready: shift prepared on this device', early ? 'off' : 'ready')
+    byId('window').hidden = !early
+    byId('window').textContent = early ? 'Saving opens two hours before the shift starts.' : ''
     arrival.disabled = busy || outside || Boolean(p.checkInRecorded || b?.checkIn || b?.checkOut || b?.sealed)
     departure.disabled = busy || outside || Boolean(b?.checkOut || b?.sealed) || !(p.checkInRecorded || b?.checkIn)
     byId('saved').textContent = [b?.checkIn && `Arrival ${b.checkIn.time}`, b?.checkOut && `Departure ${b.checkOut.time}`].filter(Boolean).join(' · ') + (b ? ' — saved locally, awaiting review submission.' : '')
   } catch {
     arrival.disabled = departure.disabled = true
+    readiness('Not ready for offline capture', 'warn')
     error('Local attendance storage is unavailable. Note your time and ask your employer to review it when connected.')
   }
 }
 async function capture(action) {
   if (busy) return
-  const p = readPermit()
-  if (!p) return void render()
+  const state = offlineReadiness()
+  if (state.state !== 'ready') return void render()
+  const p = state.permit
   busy = true
   arrival.disabled = departure.disabled = true
   error('')

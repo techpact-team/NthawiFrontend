@@ -6,6 +6,8 @@ The frontend work is implemented, paired with the published backend release and 
 1. **Physical-device validation**, none performed. Highest priority: **real iPhone Safari location capture** (P9–P11 and the procedure in PHYSICAL-DEVICE-TESTS § iPhone location timestamps). Emulated WebKit reports location timestamps in microseconds; the frontend now normalizes them, but whether real Safari does the same is unverified.
 2. Production deployment needs explicit authorisation, and the Caddy/production response headers must be checked for the CSP (§ 8).
 
+**Update 2026-12-13 (`feat/mobile-ui-refinement`, not merged).** The pair advances to backend `aabb12c` (PR #6, pilot employee limits) and `ghcr.io/techpact-team/nthawibackend-api@sha256:83caae9cec9e81642fa4be06f78d7abc3d2a82b276adcc5a03088bac2b88a960`. During the pilot the backend reports `employeeLimitEnforced: false`. The frontend then hides the allowance gauge and upgrade prompts, and creation beyond the former plan limit was verified against the real image. Genuine 409 allowance errors still show their reason when enforcement is on. The blockers above are unchanged. Merging to `main` deploys automatically while `NTHAWI_CD_ENABLED` is on, so the merge itself needs deployment authorisation.
+
 Companion documents:
 - [FRONTEND-TRACKER.md](FRONTEND-TRACKER.md): per-task status
 - [FRONTEND-TEST-RESULTS.md](FRONTEND-TEST-RESULTS.md): evidence

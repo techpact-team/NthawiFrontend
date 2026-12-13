@@ -18,6 +18,16 @@ export function scopeKey(scope: OfflineScope): string
 export function preparePermit(input: OfflineShift, storage?: Storage, now?: number): OfflinePermit
 export function readPermit(storage?: Storage, now?: number): OfflinePermit | null
 export function clearPermit(storage?: Storage): void
+export function grantOfflineConsent(scope: OfflineScope, storage?: Storage): void
+export function hasOfflineConsent(scope: OfflineScope, storage?: Storage): boolean
+export type OfflineStatusReason = 'employer' | 'no_shift' | 'failed' | 'disabled'
+export function noteOfflineStatus(reason: OfflineStatusReason, storage?: Storage, now?: number): void
+export function clearOfflineStatus(storage?: Storage): void
+export type OfflineReadiness =
+  | { state: 'ready'; permit: OfflinePermit }
+  | { state: 'expired'; date: string }
+  | { state: 'signed_out' | 'employer' | 'not_prepared' | 'unavailable' | OfflineStatusReason }
+export function offlineReadiness(storage?: Storage, now?: number): OfflineReadiness
 export function appendCapture(p: OfflinePermit, prior: OfflineBatch | undefined, action: 'check_in' | 'check_out', now: number, id: string): OfflineBatch
 export function readyToSync(batch: OfflineBatch, now?: number, manual?: boolean): boolean
 export function correctionBody(batch: OfflineBatch): { date: string; type: 'connection_failed'; reason: string; proposedCheckIn?: string; proposedCheckOut?: string; clientRequestId: string }

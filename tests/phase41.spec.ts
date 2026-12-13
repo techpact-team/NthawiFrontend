@@ -15,7 +15,7 @@ test('Phase 41 owner dashboard displays analytics charts and responds to filters
   await role(page, 'Organisation owner')
   await expect(page.getByRole('region', { name: 'Workforce status' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Employees by workplace' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Attendance overview' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Attendance by shift' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Attendance, punctuality and absenteeism trends' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Working hours by workplace' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Working hours by employee' })).toBeVisible()
@@ -31,7 +31,7 @@ test('Phase 41 owner dashboard displays analytics charts and responds to filters
   for (const name of [
     'Workforce statuses',
     'Employees by workplace',
-    'Attendance overview',
+    'Attendance by shift',
     'Attendance, punctuality and absenteeism trends',
     'Working hours by workplace',
     'Working hours by employee',
@@ -72,7 +72,18 @@ test('Phase 41 owner dashboard displays analytics charts and responds to filters
   await page.setViewportSize(originalViewport)
   await expect(trendSurface).toBeVisible()
 
-  const workplace = page.getByRole('group', { name: 'Dashboard filters' }).getByRole('combobox', { name: 'Workplace', exact: true })
+  // Filters open on demand from the search bar; they are not permanently shown.
+  const filters = page.getByRole('group', { name: 'Dashboard filters' })
+  await expect(page.getByLabel('Start date', { exact: true })).toHaveCount(0)
+  async function applyWorkplace(value: string) {
+    await filters.getByRole('button', { name: /^Filters/ }).click()
+    const panel = page.getByRole('dialog', { name: 'Filters' })
+    const workplace = panel.getByRole('combobox', { name: 'Workplace', exact: true })
+    await workplace.selectOption(value)
+    await expect(workplace).toHaveValue(value)
+    await panel.getByRole('button', { name: 'Apply filters' }).click()
+    await expect(panel).toBeHidden()
+  }
   const workplaceTable = distribution.getByRole('table')
   async function showWorkplaceData() {
     if (!(await workplaceTable.isVisible())) {
@@ -84,18 +95,56 @@ test('Phase 41 owner dashboard displays analytics charts and responds to filters
   await expect(workplaceTable.getByRole('row', { name: /Kanengo Warehouse/ })).toBeVisible()
   await expect(workplaceTable.getByRole('row', { name: /Area 3 Shop/ })).toBeVisible()
 
-  await workplace.selectOption('wp_area3')
-  await expect(workplace).toHaveValue('wp_area3')
+  await applyWorkplace('wp_area3')
+  await expect(filters.getByRole('button', { name: 'Filters, 1 applied' })).toBeVisible()
+  const chip = filters.getByRole('button', { name: 'Remove workplace filter: Area 3 Shop' })
+  await expect(chip).toBeVisible()
   await expect(total).toHaveText('6')
   await showWorkplaceData()
   await expect(workplaceTable.locator('tbody tr')).toHaveCount(1)
   await expect(workplaceTable.getByRole('row', { name: /Area 3 Shop/ })).toBeVisible()
   await expect(workplaceTable.getByRole('row', { name: /Kanengo Warehouse/ })).toHaveCount(0)
-  await workplace.selectOption('')
+  // Removing the chip restores the whole organisation.
+  await chip.click()
   await expect(total).toHaveText('13')
+  await expect(filters.getByRole('button', { name: 'Filters', exact: true })).toBeVisible()
   await showWorkplaceData()
   await expect(workplaceTable.locator('tbody tr')).toHaveCount(2)
   await expect(workplaceTable.getByRole('row', { name: /Kanengo Warehouse/ })).toBeVisible()
+
+  // Search finds workplaces by name and employees by name or employee ID, and
+  // choosing a result applies the same dashboard scope as the filters.
+  const search = filters.getByRole('combobox', { name: 'Search employees or workplaces' })
+  await search.fill('area 3')
+  await page.getByRole('option', { name: /Area 3 Shop/ }).click()
+  await expect(total).toHaveText('6')
+  await expect(search).toHaveValue('')
+  await search.fill('CH-005')
+  await expect(page.getByRole('listbox', { name: 'Matching employees and workplaces' }).getByRole('option')).toHaveCount(1)
+  await search.press('Enter')
+  await expect(filters.getByRole('button', { name: /^Remove employee filter: / })).toBeVisible()
+  await expect(filters.getByRole('button', { name: 'Filters, 2 applied' })).toBeVisible()
+  await search.fill('no such person')
+  await expect(filters.getByText('No employees or workplaces match “no such person”.').first()).toBeVisible()
+  await search.press('Escape')
+  await filters.getByRole('button', { name: 'Clear all filters' }).click()
+  await expect(total).toHaveText('13')
+
+  // An invalid period cannot be applied; the server-side limit is explained.
+  await filters.getByRole('button', { name: /^Filters/ }).click()
+  const panel = page.getByRole('dialog', { name: 'Filters' })
+  await panel.getByLabel('Start date', { exact: true }).fill('2026-12-09')
+  await panel.getByLabel('End date', { exact: true }).fill('2026-12-01')
+  await expect(panel.getByRole('alert')).toHaveText('The start date must be on or before the end date.')
+  await expect(panel.getByRole('button', { name: 'Apply filters' })).toBeDisabled()
+  await panel.getByRole('button', { name: 'Clear all' }).click()
+  await expect(panel.getByRole('button', { name: 'Apply filters' })).toBeEnabled()
+  await panel.getByLabel('Start date', { exact: true }).fill('2026-12-01')
+  await panel.getByRole('button', { name: 'Apply filters' }).click()
+  await expect(filters.getByRole('button', { name: 'Reset the period to last 7 days' })).toBeVisible()
+  await expect(filters.getByRole('button', { name: 'Filters, 1 applied' })).toBeVisible()
+  // The analytics request uses the applied period.
+  await expect(analytics).toContainText('2026-12-01 to 2026-12-09')
 })
 
 test('Phase 41 employee lifecycle handles deactivate, reactivate, code preservation, and permanent removal', async ({ page }) => {

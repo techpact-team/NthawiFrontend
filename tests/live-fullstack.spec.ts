@@ -88,7 +88,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect(swRes.status()).toBe(200)
   const serviceWorker = await swRes.text()
   expect(serviceWorker).toContain("url.pathname.startsWith('/api/v1/')")
-  expect(serviceWorker).toContain("const cacheName = 'nthawi-public-v8'")
+  expect(serviceWorker).toContain("const cacheName = 'nthawi-public-v9'")
   await expect.poll(() => ownerPage.evaluate(() => Boolean(navigator.serviceWorker?.controller))).toBe(true)
   const cachedPublicPaths = await ownerPage.evaluate(async () =>
     (await Promise.all((await caches.keys()).map(async (name) =>
@@ -890,9 +890,22 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await supPage.getByLabel('Password').fill(password)
   await supPage.getByRole('button', { name: 'Sign in' }).click()
   await expect(supPage.getByRole('heading', { name: 'Supervisor overview' })).toBeVisible()
-  await expect(supPage.getByRole('combobox', { name: 'Workplace', exact: true })).not.toContainText(
-    'Kanengo Annex',
-  )
+  // Neither the dashboard filters nor its search reach a workplace outside the
+  // supervisor's scope; the assigned workplace stays reachable through both.
+  const supFilters = supPage.getByRole('group', { name: 'Dashboard filters' })
+  await supFilters.getByRole('button', { name: /^Filters/ }).click()
+  const supPanel = supPage.getByRole('dialog', { name: 'Filters' })
+  const supWorkplace = supPanel.getByRole('combobox', { name: 'Workplace', exact: true })
+  await expect(supWorkplace).toContainText('Main Gate')
+  await expect(supWorkplace).not.toContainText('Kanengo Annex')
+  await supPanel.getByRole('button', { name: 'Close filters' }).click()
+  const supSearch = supFilters.getByRole('combobox', { name: 'Search employees or workplaces' })
+  const supMatches = supPage.getByRole('listbox', { name: 'Matching employees and workplaces' })
+  await supSearch.fill('Main Gate')
+  await expect(supMatches.getByRole('option', { name: /Main Gate/ })).toHaveCount(1)
+  await supSearch.fill('Kanengo')
+  await expect(supMatches.getByRole('option', { name: /Kanengo Annex/ })).toHaveCount(0)
+  await supSearch.fill('')
 
   // Supervisor blocked from owner-only sections
   await supPage.goto(`/workspace/${orgSlug}/settings`)

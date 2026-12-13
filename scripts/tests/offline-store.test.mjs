@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import vm from 'node:vm'
-import { preparePermit, readPermit, clearPermit, scopeKey, appendCapture, readyToSync, correctionBody, classifyFailure, withFailure } from '../../public/offline-store.mjs'
+import { preparePermit, readPermit, clearPermit, scopeKey, appendCapture, readyToSync, correctionBody, classifyFailure, withFailure, offlineReadiness, noteOfflineStatus, clearOfflineStatus, grantOfflineConsent, hasOfflineConsent } from '../../public/offline-store.mjs'
 const now = Date.parse('2026-12-10T05:00:00Z')
 const id = '4c6b3347-d721-4c55-adcf-190cbf3d2b18'
 function setup() {
@@ -87,4 +87,60 @@ test('worker caches public shell only and routes offline employee navigation to 
   function dispatch(path,method='GET',mode='navigate'){let p; handlers.fetch({request:{method,mode,url:`https://nthawi.test${path}`},respondWith:value=>{p=value}}); return p}
   assert.equal(await dispatch('/employee/home'),'/offline-attendance.html'); assert.equal(await dispatch('/employee/clock'),'/offline-attendance.html')
   assert.equal(await dispatch('/sign-in'),'/offline.html'); assert.equal(dispatch('/api/v1/auth/me'),undefined); assert.equal(dispatch('/api/v1/organisations','POST'),undefined)
+})
+test('readiness explains why capture is unavailable without granting it', () => {
+  const { p, storage } = setup()
+  assert.deepEqual(offlineReadiness(storage, now), { state: 'ready', permit: p })
+  // Expired preparation is reported with its date only; capture stays refused.
+  assert.deepEqual(offlineReadiness(storage, p.expiresAt + 1), { state: 'expired', date: '2026-12-10' })
+  assert.equal(readPermit(storage, p.expiresAt + 1), null)
+  // Sign-out wins over every other reason.
+  storage.setItem('nthawi.signed-out', '1')
+  assert.deepEqual(offlineReadiness(storage, now), { state: 'signed_out' })
+  storage.removeItem('nthawi.signed-out')
+  clearPermit(storage)
+  assert.deepEqual(offlineReadiness(storage, now), { state: 'not_prepared' })
+  for (const reason of ['no_shift', 'failed', 'disabled']) {
+    noteOfflineStatus(reason, storage, now)
+    assert.deepEqual(offlineReadiness(storage, now), { state: reason })
+  }
+  // An employer account is explained even if an old expired permit remains.
+  storage.setItem('nthawi.offline-permit.v1', JSON.stringify(p))
+  noteOfflineStatus('employer', storage, now)
+  assert.deepEqual(offlineReadiness(storage, p.expiresAt + 1), { state: 'employer' })
+  clearOfflineStatus(storage)
+  assert.deepEqual(offlineReadiness(storage, p.expiresAt + 1), { state: 'expired', date: '2026-12-10' })
+  assert.throws(() => noteOfflineStatus('verified', storage, now), /Unknown offline status/)
+  // Only a reason code and a time are stored: no identifiers, names or shift data.
+  noteOfflineStatus('failed', storage, now)
+  assert.deepEqual(JSON.parse(storage.getItem('nthawi.offline-status.v1')), { reason: 'failed', at: now })
+  // A corrupt status or storage failure never produces a ready state.
+  storage.setItem('nthawi.offline-status.v1', '{oops')
+  clearPermit(storage)
+  storage.setItem('nthawi.offline-status.v1', '{oops')
+  assert.deepEqual(offlineReadiness(storage, now), { state: 'not_prepared' })
+  const broken = { getItem: () => { throw Error('denied') }, setItem() {}, removeItem() {} }
+  assert.deepEqual(offlineReadiness(broken, now), { state: 'unavailable' })
+})
+test('consent to keep preparation current is per scope and cleared with the permit', () => {
+  const { p, storage } = setup()
+  const scope = { userId: 'u', organisationId: 'o', employeeId: 'e' }
+  assert.equal(hasOfflineConsent(scope, storage), false)
+  grantOfflineConsent(scope, storage)
+  assert.equal(hasOfflineConsent(scope, storage), true)
+  // Another account, organisation or employee on the same device never inherits it.
+  assert.equal(hasOfflineConsent({ ...scope, userId: 'other' }, storage), false)
+  assert.equal(hasOfflineConsent({ ...scope, organisationId: 'other' }, storage), false)
+  assert.equal(hasOfflineConsent({ ...scope, employeeId: 'other' }, storage), false)
+  storage.setItem('nthawi.signed-out', '1')
+  assert.equal(hasOfflineConsent(scope, storage), false)
+  storage.removeItem('nthawi.signed-out')
+  // Every path that clears the permit (sign-in, sign-out, switch, mismatch,
+  // disable, completed synchronization) also clears consent and reasons.
+  noteOfflineStatus('failed', storage, now)
+  clearPermit(storage)
+  assert.equal(hasOfflineConsent(scope, storage), false)
+  assert.equal(storage.getItem('nthawi.offline-status.v1'), null)
+  assert.equal(readPermit(storage, now), null)
+  assert.ok(p)
 })

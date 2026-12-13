@@ -195,6 +195,8 @@ export function createSampleApi(): NthawiApi {
       ...base,
       activeEmployees: employeesOf(organisationId).filter((item) => item.status !== 'deactivated')
         .length,
+      // This development adapter never enforces plan limits, so it reports them as suspended.
+      employeeLimitEnforced: false,
     }
   }
 

@@ -15,3 +15,9 @@ button:disabled { color: #535750; background: #e5e8e3; border-color: #c6cbc4; cu
 button:focus-visible, a:focus-visible { outline: 3px solid #b78521; outline-offset: 3px; }
 #problem { color: #962c2c; }
 .small { font-size: 13px; color: #565951; }
+.readiness { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 4px 12px; border: 1px solid #c6cbc4; border-radius: 999px; background: white; color: #3f433d; font-size: 14px; font-weight: 600; }
+.readiness::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #8a8f86; }
+.readiness[data-tone="ready"] { border-color: #9cc9b2; background: #e7f1eb; color: #0b5236; }
+.readiness[data-tone="ready"]::before { background: #0f6b47; }
+.readiness[data-tone="warn"] { border-color: #d6aa5e; background: #fff3d6; color: #6b4a0c; }
+.readiness[data-tone="warn"]::before { background: #a16207; }

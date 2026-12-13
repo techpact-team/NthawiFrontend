@@ -52,6 +52,11 @@ export function mapSubscription(sub: SubscriptionResponse): Subscription {
     trialEndsAt: sub.trialEndsAt,
     currentPeriodEnd: sub.currentPeriodEnd,
     activeEmployees: sub.activeEmployees,
+    // Read only what the server states; never infer the pilot on the client.
+    employeeLimitEnforced:
+      'employeeLimitEnforced' in sub && typeof sub.employeeLimitEnforced === 'boolean'
+        ? sub.employeeLimitEnforced
+        : null,
   }
 }
 

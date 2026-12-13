@@ -24,6 +24,8 @@ export type ChartConfig = Record<
 
 type ChartContextProps = {
   config: ChartConfig
+  /** True after a tap outside the chart, a scroll or Escape: hides a touch tooltip that Recharts would keep open. */
+  dismissed: boolean
 }
 
 const ChartContext = React.createContext<ChartContextProps | null>(null)
@@ -57,10 +59,38 @@ function ChartContainer({
 }) {
   const uniqueId = React.useId()
   const chartId = `chart-${id ?? uniqueId.replace(/:/g, "")}`
+  const frame = React.useRef<HTMLDivElement>(null)
+  const [dismissed, setDismissed] = React.useState(false)
+
+  React.useEffect(() => {
+    // On touch screens Recharts keeps the last tooltip open after the finger
+    // lifts. Close it when the user taps elsewhere, scrolls or presses Escape.
+    const outside = (event: PointerEvent) => {
+      if (!frame.current?.contains(event.target as Node)) setDismissed(true)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDismissed(true)
+    }
+    const scrolled = () => setDismissed(true)
+    document.addEventListener("pointerdown", outside)
+    document.addEventListener("keydown", escape)
+    window.addEventListener("scroll", scrolled, { passive: true })
+    return () => {
+      document.removeEventListener("pointerdown", outside)
+      document.removeEventListener("keydown", escape)
+      window.removeEventListener("scroll", scrolled)
+    }
+  }, [])
+
+  const engage = () => setDismissed(false)
 
   return (
-    <ChartContext.Provider value={{ config }}>
+    <ChartContext.Provider value={{ config, dismissed }}>
       <div
+        ref={frame}
+        onPointerDown={engage}
+        onPointerMove={dismissed ? engage : undefined}
+        onFocus={engage}
         data-slot="chart"
         data-chart={chartId}
         className={cn(
@@ -113,7 +143,86 @@ ${colorConfig
   )
 }
 
-const ChartTooltip = RechartsPrimitive.Tooltip
+/**
+ * Recharts tooltip with Nthawi defaults: it stays inside the chart box (so it
+ * never leaves a narrow viewport), moves without animation and can be dismissed
+ * on touch screens.
+ */
+function ChartTooltip(
+  props: React.ComponentProps<typeof RechartsPrimitive.Tooltip>
+) {
+  const context = React.useContext(ChartContext)
+  return (
+    <RechartsPrimitive.Tooltip
+      allowEscapeViewBox={{ x: false, y: false }}
+      isAnimationActive={false}
+      wrapperStyle={{ outline: "none", zIndex: 5 }}
+      {...props}
+      active={context?.dismissed ? false : props.active}
+    />
+  )
+}
+
+export type ChartTooltipRow = {
+  key: string
+  label: React.ReactNode
+  value: React.ReactNode
+  color?: string
+  indicator?: "dot" | "line"
+}
+
+/** One compact tooltip layout for every chart: value first, label muted, columns aligned. */
+function ChartTooltipCard({
+  title,
+  rows,
+  note,
+  className,
+}: {
+  title?: React.ReactNode
+  rows: ChartTooltipRow[]
+  note?: React.ReactNode
+  className?: string
+}) {
+  return (
+    <div
+      data-slot="chart-tooltip"
+      className={cn(
+        "grid w-max max-w-[min(16rem,calc(100vw-2rem))] min-w-36 gap-1.5 rounded-lg border border-border bg-popover px-3 py-2 text-xs leading-snug text-popover-foreground shadow-md",
+        className
+      )}
+    >
+      {title ? (
+        <div className="font-medium break-words text-foreground">{title}</div>
+      ) : null}
+      {rows.length > 0 && (
+        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+          {rows.map((row) => (
+            <React.Fragment key={row.key}>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "shrink-0",
+                  row.indicator === "line"
+                    ? "h-0.5 w-3 rounded-full"
+                    : "h-2.5 w-2.5 rounded-[2px]",
+                  !row.color && "invisible"
+                )}
+                style={row.color ? { backgroundColor: row.color } : undefined}
+              />
+              <span className="min-w-0 break-words text-muted-foreground">
+                {row.label}
+              </span>
+              <span className="text-right font-semibold whitespace-nowrap text-foreground tabular-nums">
+                {row.value}
+              </span>
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+      {note ? <div className="text-muted-foreground">{note}</div> : null}
+    </div>
+  )
+}
 
 function ChartTooltipContent({
   active,
@@ -129,6 +238,7 @@ function ChartTooltipContent({
   color,
   nameKey,
   labelKey,
+  valueFormatter,
 }: React.ComponentProps<typeof RechartsPrimitive.Tooltip> &
   React.ComponentProps<"div"> & {
     hideLabel?: boolean
@@ -136,6 +246,16 @@ function ChartTooltipContent({
     indicator?: "line" | "dot" | "dashed"
     nameKey?: string
     labelKey?: string
+    /** Formats each value with its unit, for example "7 shifts" or "0h 06m". */
+    valueFormatter?: (
+      value: TooltipValueType | undefined,
+      item: NonNullable<
+        RechartsPrimitive.DefaultTooltipContentProps<
+          TooltipValueType,
+          TooltipNameType
+        >["payload"]
+      >[number]
+    ) => React.ReactNode
   } & Omit<
     RechartsPrimitive.DefaultTooltipContentProps<
       TooltipValueType,
@@ -185,87 +305,35 @@ function ChartTooltipContent({
     return null
   }
 
-  const nestLabel = payload.length === 1 && indicator !== "dot"
+  const rows: ChartTooltipRow[] = payload
+    .filter((item) => item.type !== "none")
+    .map((item, index) => {
+      const key = `${nameKey ?? item.name ?? item.dataKey ?? "value"}`
+      const itemConfig = getPayloadConfigFromPayload(config, item, key)
+      const raw = item.value
+      const value =
+        formatter && raw !== undefined && item.name
+          ? formatter(raw, item.name, item, index, item.payload)
+          : valueFormatter
+            ? valueFormatter(raw, item)
+            : raw == null
+              ? "—"
+              : typeof raw === "number"
+                ? raw.toLocaleString()
+                : String(raw)
+      return {
+        key: `${key}-${index}`,
+        label: itemConfig?.label ?? item.name,
+        value,
+        color: hideIndicator
+          ? undefined
+          : (color ?? item.payload?.fill ?? item.color),
+        indicator: indicator === "dot" ? "dot" : "line",
+      }
+    })
 
   return (
-    <div
-      className={cn(
-        "grid min-w-32 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl",
-        className
-      )}
-    >
-      {!nestLabel ? tooltipLabel : null}
-      <div className="grid gap-1.5">
-        {payload
-          .filter((item) => item.type !== "none")
-          .map((item, index) => {
-            const key = `${nameKey ?? item.name ?? item.dataKey ?? "value"}`
-            const itemConfig = getPayloadConfigFromPayload(config, item, key)
-            const indicatorColor = color ?? item.payload?.fill ?? item.color
-
-            return (
-              <div
-                key={index}
-                className={cn(
-                  "flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground",
-                  indicator === "dot" && "items-center"
-                )}
-              >
-                {formatter && item?.value !== undefined && item.name ? (
-                  formatter(item.value, item.name, item, index, item.payload)
-                ) : (
-                  <>
-                    {itemConfig?.icon ? (
-                      <itemConfig.icon />
-                    ) : (
-                      !hideIndicator && (
-                        <div
-                          className={cn(
-                            "shrink-0 rounded-[2px] border-(--color-border) bg-(--color-bg)",
-                            {
-                              "h-2.5 w-2.5": indicator === "dot",
-                              "w-1": indicator === "line",
-                              "w-0 border-[1.5px] border-dashed bg-transparent":
-                                indicator === "dashed",
-                              "my-0.5": nestLabel && indicator === "dashed",
-                            }
-                          )}
-                          style={
-                            {
-                              "--color-bg": indicatorColor,
-                              "--color-border": indicatorColor,
-                            } as React.CSSProperties
-                          }
-                        />
-                      )
-                    )}
-                    <div
-                      className={cn(
-                        "flex flex-1 justify-between leading-none",
-                        nestLabel ? "items-end" : "items-center"
-                      )}
-                    >
-                      <div className="grid gap-1.5">
-                        {nestLabel ? tooltipLabel : null}
-                        <span className="text-muted-foreground">
-                          {itemConfig?.label ?? item.name}
-                        </span>
-                      </div>
-                      {item.value != null && (
-                        <span className="font-mono font-medium text-foreground tabular-nums">
-                          {typeof item.value === "number"
-                            ? item.value.toLocaleString()
-                            : String(item.value)}
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            )
-          })}
-      </div>
-    </div>
+    <ChartTooltipCard title={tooltipLabel} rows={rows} className={className} />
   )
 }
 
@@ -365,6 +433,7 @@ function getPayloadConfigFromPayload(
 export {
   ChartContainer,
   ChartTooltip,
+  ChartTooltipCard,
   ChartTooltipContent,
   ChartLegend,
   ChartLegendContent,

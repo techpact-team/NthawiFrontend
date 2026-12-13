@@ -477,6 +477,43 @@ test('employers must confirm rejection and revocation, and revocation sends its 
   expect(reviews[1]).toEqual({ decision: 'revoke', reason: 'lost' })
 })
 
+test('employee device card uses a shield shortcut, a copyable Device ID and a labelled revoke at every width', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await mockOwnerApi(page)
+  await page.goto('/workspace/chitsime/employees/emp-3')
+  const card = page.locator('section.device-section')
+  await expect(card.getByRole('heading', { name: 'Attendance device' })).toBeVisible()
+  // The wrapped text link is gone; an icon link with an accessible name replaces it.
+  await expect(card.getByText(/Attendance Security settings/)).toHaveCount(0)
+  const settings = card.getByRole('link', { name: 'Attendance security settings' })
+  await expect(settings).toHaveAttribute('href', '/workspace/chitsime/settings')
+  const copy = card.getByRole('button', { name: 'Copy Attendance Device ID' })
+  // A consequential action keeps its visible text label.
+  const revoke = card.getByRole('button', { name: 'Revoke credential' })
+  await expect(revoke).toHaveText('Revoke credential')
+  await copy.click()
+  await expect(card.getByRole('status').filter({ hasText: 'Copied' })).toHaveCount(1)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('10000000-0000-4000-8000-000000000002')
+  for (const [width, height] of [[320, 640], [360, 740], [375, 667], [390, 844], [414, 896], [768, 1024], [1024, 768], [1440, 900], [1920, 1080], [844, 390]]) {
+    await page.setViewportSize({ width, height })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px device card`).toBeLessThanOrEqual(width)
+    for (const [name, control] of [['settings', settings], ['copy', copy], ['revoke', revoke]] as const) {
+      await control.scrollIntoViewIfNeeded()
+      const box = await control.boundingBox()
+      expect(box, `${width}px ${name}`).not.toBeNull()
+      expect(box!.width, `${width}px ${name} width`).toBeGreaterThanOrEqual(44)
+      expect(box!.height, `${width}px ${name} height`).toBeGreaterThanOrEqual(44)
+      expect(box!.x + box!.width, `${width}px ${name} right edge`).toBeLessThanOrEqual(width)
+    }
+    // The long ID wraps inside the card instead of widening it.
+    const wraps = await card.evaluate(el => el.querySelector('.device-id-value code')!.getBoundingClientRect().right
+      <= el.getBoundingClientRect().right + 0.5)
+    expect(wraps, `${width}px Device ID inside the card`).toBe(true)
+    await card.scrollIntoViewIfNeeded()
+    await captureEvidence(page, `device-card-${width > height ? 'landscape' : 'portrait'}`, card)
+  }
+})
+
 test('device details show backend IDs and lifecycle timestamps', async ({ page }) => {
   await mockOwnerApi(page)
   await page.goto('/workspace/chitsime/settings')
