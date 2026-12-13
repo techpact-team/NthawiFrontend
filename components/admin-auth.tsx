@@ -2,7 +2,6 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { Copy } from 'lucide-react'
@@ -10,6 +9,7 @@ import { Brand } from './brand'
 import { Form, Wait } from './work-ui'
 import { DATA_SOURCE, getApi } from '@/lib/api/client'
 import { ApiHttpError, describeError, isTransientNetworkError } from '@/lib/api/errors'
+import { stripUrlToken } from '@/lib/security/strip-url-token'
 import type { PlatformAdminActivated, PlatformAdminEnrolment } from '@/lib/domain/types'
 import { formatDateTime } from '@/lib/time'
 
@@ -31,7 +31,6 @@ function adminInvitationErrorMessage(error: unknown) {
 }
 
 export function AdminActivate({ token }: { token: string }) {
-  const router = useRouter()
   const [activeToken] = useState(() => token.trim())
   const [enrolment, setEnrolment] = useState<PlatformAdminEnrolment | null>(null)
   const [activated, setActivated] = useState<PlatformAdminActivated | null>(null)
@@ -50,9 +49,8 @@ export function AdminActivate({ token }: { token: string }) {
   )
 
   useEffect(() => {
-    if (!preview.data || !window.location.search.includes('token=')) return
-    router.replace(window.location.pathname, { scroll: false })
-  }, [preview.data, router])
+    if (preview.data) stripUrlToken()
+  }, [preview.data])
 
   useEffect(() => {
     if (!enrolment?.otpauthUri) return
@@ -311,14 +309,12 @@ export function AdminForgotPassword() {
 }
 
 export function AdminResetPassword({ token }: { token: string }) {
-  const router = useRouter()
   const [activeToken] = useState(() => token.trim())
   const [done, setDone] = useState(false)
 
   useEffect(() => {
-    if (!activeToken || !window.location.search.includes('token=')) return
-    router.replace(window.location.pathname, { scroll: false })
-  }, [activeToken, router])
+    if (activeToken) stripUrlToken()
+  }, [activeToken])
 
   const tokenError =
     DATA_SOURCE === 'api' && activeToken && !ADMIN_TOKEN_PATTERN.test(activeToken)
