@@ -16,6 +16,8 @@ Backend pair: NthawiBackend `main` `aabb12c18f5c2822cf93397b8b26bc0fe020194c` (P
 
 Not run locally: the full `pnpm test` and `pnpm test:live` suites and `pnpm test:admin` (left to CI on the PR); real iPhone Safari (still a release blocker).
 
+**PR #5 CI run 49098916611 (3faaac6): `pnpm test` 149 passed, 2 failed.** The employee-dialog sweep at 1024×768 and 1920×1080 measured the close button at 43.83 and 43.96 px. The button is a fixed 44 px; the test read its box during the dialog's 100 ms `zoom-in-95` opening animation, which the slower runner exposed. This was reproduced locally with animations slowed 20× through the DevTools protocol: 41.89 px mid-zoom, exactly 44 px once settled. Fix: the dialog and filter-panel checks wait for finite animations with the existing `settleAnimations` helper before measuring. Repeated three times at all 10 sizes: 60/60 pass. No product change.
+
 
 Executed locally on 2026-12-12 (Windows 11, Node 22.23.5, pnpm 10.28.2, Playwright browsers chromium-1255, firefox-1572, webkit-2388).
 

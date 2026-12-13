@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { captureEvidence } from './release-evidence'
+import { settleAnimations } from './axe-settle'
 
 /*
  * Desktop and landscape layouts at full viewport size (width and height):
@@ -196,7 +197,7 @@ for (const size of sweep) {
       const panel = page.getByRole('dialog', { name: 'Filters' })
       await expect(panel.getByLabel('Start date')).toBeVisible()
       // Measure the settled panel, not the bottom sheet mid slide-in.
-      await panel.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)))
+      await settleAnimations(page)
       await noPageOverflow(page, 'filter panel')
       const frame = await panel.evaluate(el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: innerWidth, h: innerHeight } })
       expect(frame.left, `filter panel ${JSON.stringify(frame)}`).toBeGreaterThanOrEqual(0)
@@ -222,6 +223,9 @@ for (const size of sweep) {
       const dialog = page.getByRole('dialog')
       const heading = dialog.getByRole('heading', { name: 'Add employee' })
       await expect(heading).toBeInViewport({ ratio: 1 })
+      // Measure the settled frame: mid zoom-in (scale 0.95 to 1) the 44px close
+      // button reads 43.8px, as a slow CI runner showed.
+      await settleAnimations(page)
       await insideViewport(page, '[role="dialog"]', 'employee dialog')
       const close = dialog.getByRole('button', { name: 'Close' })
       const closeBox = await close.boundingBox()
