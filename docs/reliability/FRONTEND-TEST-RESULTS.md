@@ -1,5 +1,31 @@
 # Frontend test results: Phase 44 candidate
 
+## Mobile UI refinement and pilot employee limits (`feat/mobile-ui-refinement`, 2026-12-13)
+
+Backend pair: NthawiBackend `main` `aabb12c18f5c2822cf93397b8b26bc0fe020194c` (PR #6, adds `SubscriptionResponse.employeeLimitEnforced`), image `ghcr.io/techpact-team/nthawibackend-api@sha256:83caae9cec9e81642fa4be06f78d7abc3d2a82b276adcc5a03088bac2b88a960`. The digest was checked three ways: `imagetools inspect …:sha-aabb12c…`, the backend publish log (run 49007441417), and the RepoDigest of the locally pulled image. Contract files are byte-identical to `aabb12c` (OpenAPI `09fe7b7c…7df2`, types `397eb834…4185`); the only schema change is the new required boolean.
+
+| Gate | Result |
+|---|---|
+| `pnpm lint`, `pnpm typecheck`, `pnpm build` | Pass |
+| `node --test scripts/tests/offline-store.test.mjs` | 9/9 (2 new: readiness states; consent scoping and clearing) |
+| Live, **real backend** (`aabb12c` image, isolated compose project `fepilot`, pilot API with `EMPLOYEE_LIMIT_ENFORCED` unset) | `phase44-employee-creation`: pass. Micro plan (former limit 3): 4th and 5th employees created (201), database count 5, allowance shows "Free pilot · 5 active or invited", no upgrade prompt, the list refreshes without reload |
+| Live, real backend, enforced API (`EMPLOYEE_LIMIT_ENFORCED=true`, `NTHAWI_LIVE_EMPLOYEE_LIMIT_ENFORCED=true`) | Same spec: pass. 4th employee gets the backend's 409 "Your employee allowance has been reached" with "Review subscription"; entries kept; nothing created |
+| Mocked live-config specs (`contract-v1-ui`, `phase38-device-onboarding`) | contract-v1-ui 13 pass + 1 pre-existing skip (incl. new pilot/enforced allowance UI test, mocked, not release evidence); phase38 13/13 (incl. new device-card test at 10 sizes) |
+| Demo specs `phase41`, `workflows`, `phase44-responsive`, `phase44-accessibility` | 59 pass, then the 11 failures re-run: the new dashboard sweep 10/10 after two test fixes (wrong chart label; measuring the bottom sheet mid-animation) and `phase41` employee PWA overflow pass (its first failure was `net::ERR_NETWORK_IO_SUSPENDED`: the machine entered Modern Standby) |
+| Responsive evidence | `captureEvidence` at 320×640, 360×740, 375×667, 390×844, 414×896, 768×1024, 1024×768, 1440×900, 1920×1080 and 844×390: dashboard toolbar, filter panel and charts, employee dialog, offline attendance shell, device card. Not committed |
+
+Full suites: `pnpm test` 151/151 in CI run 49111631528 (d5cd5e7); `pnpm test:live` and `pnpm test:admin` locally, see below. Not run: real iPhone Safari (still a release blocker).
+
+**PR #5 CI run 49098916611 (3faaac6): `pnpm test` 149 passed, 2 failed.** The employee-dialog sweep at 1024×768 and 1920×1080 measured the close button at 43.83 and 43.96 px. The button is a fixed 44 px; the test read its box during the dialog's 100 ms `zoom-in-95` opening animation, which the slower runner exposed. This was reproduced locally with animations slowed 20× through the DevTools protocol: 41.89 px mid-zoom, exactly 44 px once settled. Fix: the dialog and filter-panel checks wait for finite animations with the existing `settleAnimations` helper before measuring. Repeated three times at all 10 sizes: 60/60 pass. No product change.
+
+**PR #5 CI run 49111631528 (d5cd5e7): `pnpm test` 151 passed; `pnpm test:live` 47 passed, 1 skipped, 1 failed.** The live journey's supervisor step still looked for the dashboard's always-visible Workplace select, which this change moved into the Filters panel. The demo copy of that check had been updated; the live copy had not. The check now opens the panel and asserts that Main Gate is offered and Kanengo Annex is not, through both the select and the search. Against the real `aabb12c` pilot API locally:
+- the journey passes (54 s);
+- the rest of `pnpm test:live`: 47 passed, plus the existing skip;
+- `pnpm test:admin`: 2/2.
+
+The local live journey needs `NTHAWI_LIVE_FRONTEND_URL` and `NTHAWI_API_ORIGIN` set to the frontend origin the API allows (here 3189) and the API's own origin. Otherwise its direct API calls send the default `localhost:3000` origin and get 403.
+
+
 Executed locally on 2026-12-12 (Windows 11, Node 22.23.5, pnpm 10.28.2, Playwright browsers chromium-1255, firefox-1572, webkit-2388).
 
 - **Frontend:** branch `release/phase44-frontend-reliability`, based on `origin/main` `3d6fee8`.

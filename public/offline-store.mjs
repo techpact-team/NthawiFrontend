@@ -4,6 +4,11 @@
 const DB = 'nthawi-offline-v1'
 const STORE = 'review-batches'
 const PERMIT = 'nthawi.offline-permit.v1'
+// The scope whose employee agreed to keep offline preparation current on this device.
+const CONSENT = 'nthawi.offline-consent.v1'
+// Why the last preparation produced no permit. A reason code and a time only.
+const STATUS = 'nthawi.offline-status.v1'
+const STATUS_REASONS = ['employer', 'no_shift', 'failed', 'disabled']
 const SIGNED_OUT = 'nthawi.signed-out'
 const HOUR = 3_600_000
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/
@@ -52,8 +57,60 @@ export function readPermit(storage = localStorage, now = Date.now()) {
   } catch { return null }
 }
 
+/** Removes the permit, the consent to keep it current, and any recorded reason. */
 export function clearPermit(storage = localStorage) {
-  try { storage.removeItem(PERMIT) } catch { /* storage disabled */ }
+  try {
+    storage.removeItem(PERMIT)
+    storage.removeItem(CONSENT)
+    storage.removeItem(STATUS)
+  } catch { /* storage disabled */ }
+}
+
+export function grantOfflineConsent(scope, storage = localStorage) {
+  if (!validScope(scope)) return
+  try { storage.setItem(CONSENT, scopeKey(scope)) } catch { /* storage disabled */ }
+}
+
+export function hasOfflineConsent(scope, storage = localStorage) {
+  try { return validScope(scope) && !storage.getItem(SIGNED_OUT) && storage.getItem(CONSENT) === scopeKey(scope) }
+  catch { return false }
+}
+
+export function noteOfflineStatus(reason, storage = localStorage, now = Date.now()) {
+  if (!STATUS_REASONS.includes(reason)) throw Error('Unknown offline status.')
+  try { storage.setItem(STATUS, JSON.stringify({ reason, at: now })) } catch { /* storage disabled */ }
+}
+
+export function clearOfflineStatus(storage = localStorage) {
+  try { storage.removeItem(STATUS) } catch { /* storage disabled */ }
+}
+
+function readStatus(storage) {
+  try {
+    const s = JSON.parse(storage.getItem(STATUS) || 'null')
+    return s && STATUS_REASONS.includes(s.reason) && Number.isFinite(s.at) ? s : null
+  } catch { return null }
+}
+
+/**
+ * Why offline capture is or is not available on this device, for guidance
+ * only. It never grants capture: captureOffline still requires a valid permit.
+ * @returns {{ state: 'ready', permit: object } | { state: 'expired', date: string } |
+ *   { state: 'signed_out' | 'employer' | 'no_shift' | 'failed' | 'disabled' | 'not_prepared' | 'unavailable' }}
+ */
+export function offlineReadiness(storage = localStorage, now = Date.now()) {
+  try {
+    if (storage.getItem(SIGNED_OUT)) return { state: 'signed_out' }
+    const permit = readPermit(storage, now)
+    if (permit) return { state: 'ready', permit }
+    const status = readStatus(storage)
+    if (status?.reason === 'employer') return { state: 'employer' }
+    let raw = null
+    try { raw = JSON.parse(storage.getItem(PERMIT) || 'null') } catch { raw = null }
+    if (raw && validScope(raw) && dayPattern.test(raw.date) && Number.isFinite(raw.expiresAt) && raw.expiresAt < now)
+      return { state: 'expired', date: raw.date }
+    return { state: status?.reason ?? 'not_prepared' }
+  } catch { return { state: 'unavailable' } }
 }
 
 function clock(instant, timezone) {
@@ -255,6 +312,9 @@ export async function acknowledgeBatch(scope, id) {
     const r = store.get(id)
     r.onsuccess = () => {
       if (r.result?.scope === scopeKey(scope)) {
+        // The synchronized shift must not be captured again. Clearing the
+        // consent as well stops automatic preparation from re-arming it; the
+        // employee prepares the next shift explicitly.
         const p = readPermit()
         if (p && scopeKey(p) === scopeKey(scope) && p.date === r.result.date) clearPermit()
         store.delete(id)

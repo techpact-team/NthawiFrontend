@@ -41,7 +41,16 @@ import type {
   VerificationStatus,
   Workplace,
 } from '@/lib/domain/types'
-import { addDays, formatDate, formatDuration, formatTime, localDate, startOfWeek } from '@/lib/time'
+import {
+  addDays,
+  formatDate,
+  formatDuration,
+  formatTime,
+  isValidRange,
+  localDate,
+  startOfWeek,
+} from '@/lib/time'
+import { DashboardToolbar } from './dashboard-toolbar'
 import { useShell } from './shell'
 import {
   badge,
@@ -114,22 +123,6 @@ function mapServerRecordsToRows(
       verification: serverVerification(record),
     }
   })
-}
-
-function isValidRange(from: string, to: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return false
-  const start = new Date(`${from}T00:00:00Z`)
-  const end = new Date(`${to}T00:00:00Z`)
-  if (
-    !Number.isFinite(start.getTime()) ||
-    !Number.isFinite(end.getTime()) ||
-    start.toISOString().slice(0, 10) !== from ||
-    end.toISOString().slice(0, 10) !== to
-  ) {
-    return false
-  }
-  const diffDays = (end.getTime() - start.getTime()) / 86_400_000
-  return diffDays >= 0 && diffDays <= 366
 }
 
 export function useRoster() {
@@ -638,25 +631,32 @@ function LiveAttendanceView({ page }: { page: string }) {
           </Link>
         </p>
       )}
-      <div className="filters" role="group" aria-label={dashboard ? 'Dashboard filters' : 'Filters'}>
-        <Filter
-          label="Workplace"
-          value={wp}
-          set={setWp}
-          all="All workplaces"
-          options={workplaces.map((w) => [w.id, w.name])}
+      {dashboard ? (
+        <DashboardToolbar
+          scope={{ workplaceId: wp, employeeId: emp, range: selected }}
+          defaultRange={{ from: addDays(today, 1 - defaultDays), to: today }}
+          defaultLabel={`Last ${defaultDays} days`}
+          today={today}
+          employees={employees}
+          workplaces={workplaces}
+          onChange={(next) => {
+            setWp(next.workplaceId)
+            setEmp(next.employeeId)
+            setRange(next.range)
+          }}
         />
-        {dashboard && (
+      ) : (
+        <div className="filters" role="group" aria-label="Filters">
           <Filter
-            label="Employee"
-            all="All employees"
-            options={employees.map((e) => [e.id, e.fullName])}
-            value={emp}
-            set={setEmp}
+            label="Workplace"
+            value={wp}
+            set={setWp}
+            all="All workplaces"
+            options={workplaces.map((w) => [w.id, w.name])}
           />
-        )}
-        {!live && <Range from={from} to={to} today={today} setRange={setRange} />}
-      </div>
+          {!live && <Range from={from} to={to} today={today} setRange={setRange} />}
+        </div>
+      )}
       {dashboard && (
         <Panel title="Workforce and attendance analytics">
           <DashboardAnalyticsPanel
@@ -934,25 +934,39 @@ function SampleAttendanceView({ page }: { page: string }) {
           </Link>
         </p>
       )}
-      <div className="filters" role="group" aria-label={dashboard ? 'Dashboard filters' : 'Filters'}>
-        <Filter
-          label="Workplace"
-          value={wp}
-          set={setWp}
-          all="All workplaces"
-          options={book.workplaces.data!.map((w) => [w.id, w.name])}
+      {dashboard ? (
+        <DashboardToolbar
+          scope={{
+            workplaceId: wp,
+            employeeId: emp,
+            range:
+              book.from === addDays(today, -6) && book.to === today
+                ? null
+                : { from: book.from, to: book.to },
+          }}
+          defaultRange={{ from: addDays(today, -6), to: today }}
+          defaultLabel="Last 7 days"
+          today={today}
+          employees={book.employees.data!}
+          workplaces={book.workplaces.data!}
+          onChange={(next) => {
+            setWp(next.workplaceId)
+            setEmp(next.employeeId)
+            book.setRange(next.range)
+          }}
         />
-        {dashboard && (
+      ) : (
+        <div className="filters" role="group" aria-label="Filters">
           <Filter
-            label="Employee"
-            all="All employees"
-            options={book.employees.data!.map((e) => [e.id, e.fullName])}
-            value={emp}
-            set={setEmp}
+            label="Workplace"
+            value={wp}
+            set={setWp}
+            all="All workplaces"
+            options={book.workplaces.data!.map((w) => [w.id, w.name])}
           />
-        )}
-        {!live && <Range {...book} />}
-      </div>
+          {!live && <Range {...book} />}
+        </div>
+      )}
       {dashboard && (
         <Panel title="Workforce and attendance analytics">
           <DashboardAnalyticsPanel

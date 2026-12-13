@@ -107,7 +107,9 @@ export function SubscriptionView() {
   if (waiting(sub, org, plans, payments)) return <Wait queries={[sub, org, plans, payments]} />
   const timezone = org.data!.timezone
   const s = sub.data!,
-    current = plans.data!.find((p) => p.id === s.planId)
+    current = plans.data!.find((p) => p.id === s.planId),
+    // Only the server's own statement turns the allowance off.
+    pilot = s.employeeLimitEnforced === false
   return (
     <>
       <Heading
@@ -117,10 +119,11 @@ export function SubscriptionView() {
       <Metrics
         items={[
           ['Current plan', current?.name || s.planId],
-          ['Employees', `${s.activeEmployees} / ${current?.maxEmployees ?? 'Unlimited'}`],
+          ['Employees', pilot ? String(s.activeEmployees) : `${s.activeEmployees} / ${current?.maxEmployees ?? 'Unlimited'}`],
           ['Status', human(s.status)],
         ]}
       />
+      {pilot && <p className="caption">Free pilot: employee limits are not applied, so you can add employees without changing plan.</p>}
       <Panel title="Billing dates">
         <p>
            Trial ends: {s.trialEndsAt ? formatDate(localDate(s.trialEndsAt, timezone), 'numeric') : '—'} · Renewal:{' '}

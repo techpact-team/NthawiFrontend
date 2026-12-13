@@ -293,6 +293,14 @@ function EmployeeAllowance({ slug, base }: { slug: string; base: string }) {
   const plans = usePlans()
   const data = subscription.data
   const plan = plans.data?.find(p => p.id === data?.planId)
+  // The server says the limit is suspended for the pilot: no allowance or upgrade prompt.
+  if (data?.employeeLimitEnforced === false) return <section className="employee-allowance" aria-label="Employee allowance">
+    <div className="row allowance-summary">
+      <strong>Free pilot</strong>
+      <span>{data.activeEmployees} active or invited</span>
+    </div>
+    <p className="caption">Employee limits are not applied during the pilot.</p>
+  </section>
   if (!data || !plan) return <p className="caption" role="status">{subscription.error || plans.error
     ? 'Employee allowance could not be loaded. The server will check it when you save.'
     : 'Checking employee allowance…'}</p>

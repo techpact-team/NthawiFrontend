@@ -193,12 +193,41 @@ function ModalFrame({
       >
         {triggerContent ?? label}
       </DialogTrigger>
-      <DialogContent className="work-modal max-h-[85dvh] overflow-y-auto sm:max-w-lg">
-        <DialogTitle>{title}</DialogTitle>
-        {open && children(() => setOpen(false))}
+      <DialogContent ref={fitVisibleViewport} className="work-modal sm:max-w-lg">
+        {/* The heading and close button stay put; only the body scrolls. */}
+        <div className="work-modal-head">
+          <DialogTitle>{title}</DialogTitle>
+        </div>
+        <div className="work-modal-body">{open && children(() => setOpen(false))}</div>
       </DialogContent>
     </Dialog>
   )
+}
+
+/**
+ * Keeps a dialog inside the part of the screen that is actually visible. With
+ * an on-screen keyboard open, mobile browsers shrink the visual viewport but
+ * not the layout viewport, so a dialog centred on the layout viewport can sit
+ * behind the keyboard. The CSS uses these values to centre and cap the dialog.
+ */
+function fitVisibleViewport(frame: HTMLDivElement | null) {
+  const viewport = frame ? window.visualViewport : null
+  if (!frame || !viewport) return
+  const update = (event?: Event) => {
+    frame.style.setProperty('--visible-height', `${viewport.height}px`)
+    frame.style.setProperty('--visible-top', `${viewport.offsetTop}px`)
+    const field = document.activeElement
+    if (event?.type === 'resize' && field instanceof HTMLElement && frame.contains(field)) {
+      field.scrollIntoView({ block: 'nearest' })
+    }
+  }
+  update()
+  viewport.addEventListener('resize', update)
+  viewport.addEventListener('scroll', update)
+  return () => {
+    viewport.removeEventListener('resize', update)
+    viewport.removeEventListener('scroll', update)
+  }
 }
 
 export function Modal(props: ModalProps) {

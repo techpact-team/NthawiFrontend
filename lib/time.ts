@@ -109,6 +109,23 @@ export function startOfMonth(date: ISODate): ISODate {
   return `${date.slice(0, 7)}-01`
 }
 
+/** A reporting period of real calendar dates, in order, spanning at most 366 days. */
+export function isValidRange(from: string, to: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return false
+  const start = new Date(`${from}T00:00:00Z`)
+  const end = new Date(`${to}T00:00:00Z`)
+  if (
+    !Number.isFinite(start.getTime()) ||
+    !Number.isFinite(end.getTime()) ||
+    start.toISOString().slice(0, 10) !== from ||
+    end.toISOString().slice(0, 10) !== to
+  ) {
+    return false
+  }
+  const diffDays = (end.getTime() - start.getTime()) / 86_400_000
+  return diffDays >= 0 && diffDays <= 366
+}
+
 export function eachDate(from: ISODate, to: ISODate): ISODate[] {
   const dates: ISODate[] = []
   for (let cursor = from; cursor <= to; cursor = addDays(cursor, 1)) dates.push(cursor)

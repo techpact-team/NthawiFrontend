@@ -3,7 +3,8 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Copy, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react'
+import { Check, Copy, RefreshCw, ShieldCheck, ShieldOff, Smartphone, X } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import {
   personalSecurity,
   registerCredential,
@@ -160,14 +161,49 @@ function when(value: string | null | undefined, timezone: string) {
   return value ? <time dateTime={value}>{formatDateTime(value, timezone)}</time> : '—'
 }
 
+/** Copies a long identifier instead of asking people to select wrapped text. */
+function CopyValue({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), 2000)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+  return (
+    <>
+      <button
+        type="button"
+        className="copy-value"
+        aria-label={label}
+        title={label}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value)
+            setCopied(true)
+          } catch {
+            setCopied(false)
+          }
+        }}
+      >
+        {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+      </button>
+      <span className="sr-only" role="status">{copied ? 'Copied' : ''}</span>
+    </>
+  )
+}
+
 /** Employer-facing device details (includes backend-issued reference ID for review). */
 export function DeviceFacts({ credential, timezone }: { credential: PersonalCredential; timezone: string }) {
+  const deviceId = credential.attendanceDeviceId ?? credential.id
   return (
     <dl className="device-facts">
       <dt>Attendance status</dt>
       <dd><Status value={credential.status} /></dd>
       <dt>Nthawi Attendance Device ID</dt>
-      <dd><code>{credential.attendanceDeviceId ?? credential.id}</code></dd>
+      <dd className="device-id-value">
+        <code>{deviceId}</code>
+        <CopyValue value={deviceId} label="Copy Attendance Device ID" />
+      </dd>
       <dt>Device registration date</dt>
       <dd>{when(credential.createdAt, timezone)}</dd>
       <dt>Approval status</dt>
@@ -231,7 +267,16 @@ function EmployeeDeviceFacts({
   )
 }
 
-export function RevokeDevice({ slug, credential, name }: { slug: string; credential: PersonalCredential; name: string }) {
+/**
+ * Revocation is consequential. Review tables show it as a compact, titled icon
+ * action; the device card keeps the text label visible at every width.
+ */
+export function RevokeDevice({ slug, credential, name, labelled = false }: {
+  slug: string
+  credential: PersonalCredential
+  name: string
+  labelled?: boolean
+}) {
   const { run, pending } = useApiAction()
   const [reason, setReason] = useState<RevocationReason>('employer_decision')
   const reasons: [RevocationReason, string][] = [
@@ -241,9 +286,9 @@ export function RevokeDevice({ slug, credential, name }: { slug: string; credent
     ['employer_decision', 'Employer decision'],
   ]
   return (
-    <Modal label="Revoke credential" triggerClassName="btn outline icon-action"
-      triggerContent={<><span className="action-icon" aria-hidden="true"><ShieldCheck size={16} /></span><span className="action-label">Revoke credential</span></>}
-      triggerLabel="Revoke credential" triggerTitle="Revoke credential">
+    <Modal label="Revoke credential" triggerClassName={labelled ? 'btn outline danger-btn' : 'btn outline icon-action'}
+      triggerContent={<><span className="action-icon" aria-hidden="true"><ShieldOff size={16} /></span><span className={labelled ? undefined : 'action-label'}>Revoke credential</span></>}
+      triggerLabel={labelled ? undefined : 'Revoke credential'} triggerTitle={labelled ? undefined : 'Revoke credential'}>
       {(close) => (
         <div className="form">
           <p>Revoke the attendance credential for {name}? They will need a supervised replacement before recording attendance again.</p>
@@ -366,6 +411,27 @@ export function RegistrationCodeDialog({ slug, employeeId, name, replacementRequ
   )
 }
 
+/** A secondary shortcut, so an icon with a tooltip and an accessible name. */
+function SecuritySettingsLink({ slug }: { slug: string }) {
+  const label = 'Attendance security settings'
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Link
+            className="icon-link"
+            href={`/workspace/${encodeURIComponent(slug)}/settings`}
+            aria-label={label}
+          />
+        }
+      >
+        <ShieldCheck size={19} aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 /**
  * Employer-facing attendance device status and actions.
  */
@@ -376,7 +442,7 @@ export function EmployerDeviceSection({ employeeId, employeeName, timezone, repl
   replacementRequestedAt?: string | null
   compact?: boolean
 }) {
-  const { slug, member } = useShell()
+  const { slug, member, owner } = useShell()
   const keys = useCredentialDirectory(slug, DATA_SOURCE === 'api')
   const ownRecord = member?.employeeId === employeeId
   const rows = (keys.data ?? []).filter((key) => key.employeeId === employeeId)
@@ -385,7 +451,11 @@ export function EmployerDeviceSection({ employeeId, employeeName, timezone, repl
   const replacementRequested = Boolean(replacementRequestedAt)
   const canIssueCode = !current || current.status === 'rejected' ||
     (replacementRequested && (current.status === 'approved' || current.status === 'revoked'))
-  const heading = <h3>Attendance device</h3>
+  // Settings is an owner-only page, so only owners get the shortcut.
+  const heading = <div className="device-section-head">
+    <h3>Attendance device</h3>
+    {owner && !compact && <SecuritySettingsLink slug={slug} />}
+  </div>
   const intro = <p>
     Nthawi issues the Attendance Device ID after the employee verifies their device. Incomplete attendance setup stays visible
     here and in the employee’s dashboard.
@@ -423,16 +493,13 @@ export function EmployerDeviceSection({ employeeId, employeeName, timezone, repl
                 submit={() => personalSecurity.review(slug, current.id, 'reject')}
                 refresh={['credential-directory', 'my-credentials', 'device-status', 'my-work', 'employees', 'audit-logs', 'security-indicators']} />
             </>}
-            {current?.status === 'approved' && <RevokeDevice slug={slug} credential={current} name={employeeName} />}
+            {current?.status === 'approved' && <RevokeDevice labelled slug={slug} credential={current} name={employeeName} />}
           </> : <p className="caption">Independent review required. Another authorised employer must approve or revoke this device.</p>}
           {current?.status === 'pending' && <Action compact icon={<X size={16} />} label="Cancel registration"
             success="Registration cancelled"
             confirm={`Cancel the pending registration for ${employeeName}? An approved device stays active.`}
             submit={() => personalSecurity.cancelRegistrationCode(slug, employeeId)}
             refresh={['credential-directory', 'my-credentials', 'device-status', 'my-work', 'employees']} />}
-          <Link className="text-link" href={`/workspace/${encodeURIComponent(slug)}/settings`}>
-            Attendance Security settings →
-          </Link>
         </div>
       </>}
   </section>

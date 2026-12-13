@@ -90,7 +90,7 @@ test('production service worker caches only public assets and API responses rema
     ))).flat()
     return { names, paths }
   })
-  expect(cached.names).toContain('nthawi-public-v8')
+  expect(cached.names).toContain('nthawi-public-v9')
   expect(cached.paths).toEqual(expect.arrayContaining([
     '/offline.html', '/offline.js', '/nthawi.svg', '/nthawi-192.png', '/nthawi-512.png',
     '/offline-attendance.html', '/offline-attendance.css', '/offline-attendance.mjs', '/offline-store.mjs',
@@ -1373,7 +1373,7 @@ test('Phase 41 owner dashboard analytics renders KPIs, 6 charts, filters, empty/
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByRole('region', { name: 'Workforce status' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Employees by workplace' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Attendance overview' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Attendance by shift' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Attendance, punctuality and absenteeism trends' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Working hours by workplace' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Working hours by employee' })).toBeVisible()
@@ -1381,7 +1381,10 @@ test('Phase 41 owner dashboard analytics renders KPIs, 6 charts, filters, empty/
   const trendInterval = page.getByRole('combobox', { name: 'Trend interval', exact: true })
   await trendInterval.selectOption('weekly')
   await expect(trendInterval).toHaveValue('weekly')
-  await page.getByRole('group', { name: 'Dashboard filters' }).getByRole('combobox', { name: 'Workplace', exact: true }).selectOption('wp-1')
+  await page.getByRole('group', { name: 'Dashboard filters' }).getByRole('button', { name: /^Filters/ }).click()
+  const filterPanel = page.getByRole('dialog', { name: 'Filters' })
+  await filterPanel.getByRole('combobox', { name: 'Workplace', exact: true }).selectOption('wp-1')
+  await filterPanel.getByRole('button', { name: 'Apply filters' }).click()
   await expect.poll(() => analyticsQueries).toBeGreaterThanOrEqual(3)
 
   await page.goto('/workspace/chitsime/employees/emp-2')
@@ -1397,6 +1400,84 @@ test('Phase 41 owner dashboard analytics renders KPIs, 6 charts, filters, empty/
   await confirmRemoval.click()
   await expect(page).toHaveURL(/\/workspace\/chitsime\/employees$/)
   await expect.poll(() => employeeRemoved).toBe(true)
+})
+
+test('employee allowance follows the server pilot switch and an enforced limit keeps its reason and entries', async ({ page }) => {
+  // UI coverage over mocked responses, not release evidence: creation beyond
+  // the former limit is proven against the real backend in
+  // phase44-employee-creation.spec.ts.
+  let enforced = false
+  const posts: unknown[] = []
+  const staff = ['Thandiwe Phiri', 'Chikondi Mwale', 'Tadala Kumwenda'].map((fullName, i) => ({
+    id: `emp-${i + 2}`, organisationId: 'org-1', employeeCode: `EMP-000${i + 2}`, fullName, email: `staff${i + 2}@test.mw`,
+    position: 'Cashier', role: 'employee', status: 'active', createdAt: '2026-11-01T08:00:00Z', workplaceId: null, scheduleId: null,
+    supervisedWorkplaceIds: [],
+  }))
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname.replace('/api/v1', '')
+    if (path === '/auth/me') {
+      return route.fulfill(json(200, {
+        user: { id: 'usr-own', fullName: 'Linda Chirwa', email: 'linda@test.mw', phone: null },
+        platformAdmin: false,
+        memberships: [{ organisationId: 'org-1', organisationSlug: 'chitsime', organisationName: 'Chitsime', role: 'owner' }],
+      }))
+    }
+    if (path === '/organisations/chitsime') {
+      return route.fulfill(json(200, {
+        id: 'org-1', slug: 'chitsime', name: 'Chitsime', contactEmail: 'hello@test.mw', timezone: 'Africa/Blantyre',
+        onboardingStep: 'done', settings: { pinLength: 5, allowPinEntry: true, minGpsAccuracyMeters: 50, notifyLateArrivals: true, notifyMissedCheckouts: true, notifyCorrectionRequests: true, dailySummaryEmail: false },
+        createdAt: '2026-11-01T08:00:00Z',
+      }))
+    }
+    if (path === '/organisations/chitsime/subscription') {
+      return route.fulfill(json(200, {
+        organisationId: 'org-1', planId: 'micro', status: 'trialing', trialEndsAt: '2026-12-26T08:00:00Z', currentPeriodEnd: null,
+        activeEmployees: 3, employeeLimitEnforced: enforced,
+      }))
+    }
+    if (path === '/plans') {
+      return route.fulfill(json(200, [
+        { id: 'micro', name: 'Micro', minEmployees: 1, maxEmployees: 3, monthlyPrice: 5000 },
+        { id: 'starter', name: 'Starter', minEmployees: 4, maxEmployees: 10, monthlyPrice: 12500 },
+      ]))
+    }
+    if (path === '/organisations/chitsime/employees' && req.method() === 'POST') {
+      posts.push(req.postDataJSON())
+      return route.fulfill(json(409, { success: false, error: { code: 'EMPLOYEE_LIMIT_REACHED', message: 'Employee limit reached for the current plan.' } }))
+    }
+    if (path === '/organisations/chitsime/employees') return route.fulfill(json(200, staff))
+    return route.fulfill(json(200, []))
+  })
+
+  // Pilot: no allowance gauge, upgrade prompt or limit on the subscription page.
+  await page.goto('/workspace/chitsime/employees')
+  const allowance = page.getByRole('region', { name: 'Employee allowance' })
+  await expect(allowance).toContainText('Free pilot')
+  await expect(allowance).toContainText('3 active or invited')
+  await expect(allowance.getByRole('progressbar')).toHaveCount(0)
+  await expect(allowance.getByRole('link')).toHaveCount(0)
+  await page.goto('/workspace/chitsime/subscription')
+  await expect(page.getByText('Free pilot: employee limits are not applied')).toBeVisible()
+  await expect(page.getByText('3 / 3')).toHaveCount(0)
+
+  // Enforced: the gauge returns and a refused creation keeps the reason and entries.
+  enforced = true
+  await page.goto('/workspace/chitsime/employees')
+  await expect(allowance).toContainText('3 / 3 employees')
+  await expect(allowance).toContainText('allowance is full')
+  await page.getByRole('button', { name: 'Add employee' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Full name').fill('Yamikani Banda')
+  await dialog.getByLabel('Email address').fill('yamikani@test.mw')
+  await dialog.getByLabel('Position').fill('Cashier')
+  await dialog.getByRole('button', { name: 'Create invitation' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Your employee allowance has been reached')
+  await expect(dialog.getByRole('alert').getByRole('link', { name: 'Review subscription' })).toHaveAttribute('href', '/workspace/chitsime/subscription')
+  await expect(dialog.getByLabel('Full name')).toHaveValue('Yamikani Banda')
+  await expect(dialog.getByLabel('Email address')).toHaveValue('yamikani@test.mw')
+  await expect(dialog.getByText('has been saved')).toHaveCount(0)
+  expect(posts).toHaveLength(1)
 })
 
 

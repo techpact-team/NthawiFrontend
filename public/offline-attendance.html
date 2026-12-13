@@ -14,11 +14,13 @@
   <main>
     <header><img src="/nthawi.svg" alt="" width="40" height="40"><strong>Nthawi</strong></header>
     <h1>Offline attendance</h1>
+    <p class="readiness" id="readiness" data-tone="off">Checking offline readiness…</p>
     <p class="notice" id="connection" role="status">Checking this device…</p>
     <p>Times saved here are unverified device times. Your employer must review them after you reconnect. This is not a verified clock-in or clock-out.</p>
     <section id="prepared" hidden aria-labelledby="shift-heading">
       <h2 id="shift-heading">Prepared shift</h2>
       <p id="shift"></p>
+      <p class="small" id="window" hidden></p>
       <div class="actions">
         <button type="button" id="arrival">Save arrival</button>
         <button type="button" id="departure">Save departure</button>
@@ -26,7 +28,7 @@
       <p id="saved" role="status" aria-live="polite"></p>
     </section>
     <p id="problem" role="alert" hidden></p>
-    <a class="return" href="/employee/home">Return to Nthawi and synchronize</a>
+    <a class="return" id="return" href="/employee/home">Return to Nthawi and synchronize</a>
     <p class="small">Use offline attendance only on your own prepared device. Do not share this device while offline capture is enabled.</p>
   </main>
 </body>
