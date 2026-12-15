@@ -225,8 +225,11 @@
 /* Copilot: a quiet, independent chat surface using the Nthawi theme. */
 [data-slot="dialog-content"].nthawi-copilot-panel {
   top: auto; left: auto; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); translate: none;
-  width: min(480px, calc(100vw - 36px)); max-width: 100%;
-  height: min(740px, calc(100dvh - 36px)); max-height: calc(100dvh - 36px);
+  /* The generic dialog animates its geometry. Keep this docked panel stable
+     when a live viewport resize crosses the full-screen mobile breakpoint. */
+  box-sizing: border-box; transition: none; animation: none; transform: none; scale: none;
+  width: min(480px, calc(100vw - 36px)); max-width: min(480px, calc(100vw - 36px));
+  height: min(740px, calc(100dvh - 36px)); max-height: min(740px, calc(100dvh - 36px));
   display: flex; flex-direction: column; gap: 0; border-radius: 22px;
   padding: 0; overflow: hidden; background: var(--card); color: var(--foreground);
   border: 1px solid var(--border); box-shadow: 0 22px 70px rgb(14 38 25 / 22%);

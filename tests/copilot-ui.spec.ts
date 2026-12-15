@@ -90,12 +90,27 @@ test('Copilot previews actions, confirms or cancels explicitly, and keeps retrie
     await expect(dialog.getByText('Registered employee. Invitation email queued.')).toBeVisible()
     expect(confirmed).toBe(1)
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-    await page.setViewportSize({width:1440,height:900})
-    const desktopPanel=await dialog.boundingBox()
-    expect(desktopPanel).not.toBeNull()
-    expect(desktopPanel!.width).toBeLessThanOrEqual(480)
-    expect(desktopPanel!.x).toBeGreaterThan(900)
-    expect(desktopPanel!.y+desktopPanel!.height).toBeLessThanOrEqual(900)
+    // Check both sides of the responsive breakpoint in the same open chat.
+    // Poll the browser's applied geometry rather than sampling mid-resize.
+    for(const viewport of [{width:1440,height:900},{width:320,height:640},{width:768,height:700},{width:1440,height:900}]) {
+      await page.setViewportSize(viewport)
+      const mobile=viewport.width<=640
+      await expect.poll(async()=>{
+        const box=await dialog.boundingBox()
+        if(!box)return false
+        const expectedWidth=mobile?viewport.width:Math.min(480,viewport.width-36)
+        const expectedHeight=mobile?viewport.height:Math.min(740,viewport.height-36)
+        return Math.abs(box.width-expectedWidth)<0.5
+          && Math.abs(box.height-expectedHeight)<0.5
+          && box.x>=0 && box.y>=0
+          && box.x+box.width<=viewport.width+0.5
+          && box.y+box.height<=viewport.height+0.5
+          && (mobile || Math.abs(box.x+box.width-(viewport.width-18))<0.5)
+      }).toBe(true)
+      await expect(dialog).toHaveCSS('transition-duration','0s')
+      await expect(input).toBeVisible()
+      await expect(dialog.getByRole('button',{name:'Send message'})).toBeVisible()
+    }
     await send('Check rate limit')
     await expect(dialog.getByRole('alert')).toContainText('Copilot is busy within the shared minute allowance. Try again in about a minute.')
     await expect(input).toBeEnabled()
