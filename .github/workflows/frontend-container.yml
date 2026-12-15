@@ -18,14 +18,10 @@ env:
   # Exact backend source revision for the checked-in API contract.
   # Advance this pin and generated contract files together.
   # See docs/contracts/v1/source-release.txt for the matching contract hashes.
-  # Pilot release: NthawiBackend main merge commit of PR #6, which adds
-  # SubscriptionResponse.employeeLimitEnforced (the pilot employee-limit switch).
-  BACKEND_REF: 'aabb12c18f5c2822cf93397b8b26bc0fe020194c'
-  # Immutable image published by the verified backend workflow for BACKEND_REF
-  # (tag sha-aabb12c18f5c2822cf93397b8b26bc0fe020194c, backend run 49007441417).
-  # Used only for main/tag releases; the release step re-resolves the tag and
-  # refuses to run unless it still names this digest.
-  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:83caae9cec9e81642fa4be06f78d7abc3d2a82b276adcc5a03088bac2b88a960'
+  # Copilot backend PR #8 merged and verified on main (run 49578727328).
+  BACKEND_REF: '82e4817a0c9706b637c85e2a6e8d17406dbafa2e'
+  # Exact immutable release published by the verified backend main workflow.
+  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:b2bcedf4b9475324d4853fe9d8612154d20b6cff3637f1e13fc08f5470d8b40f'
 
 jobs:
   verify:

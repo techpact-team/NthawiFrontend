@@ -45,6 +45,7 @@ import {
   type NavEntry,
   type AppArea,
 } from '@/lib/navigation'
+import { Copilot } from './copilot'
 import { QuickActions } from './quick-actions'
 import type { Membership, Session } from '@/lib/domain/types'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -350,6 +351,7 @@ export function Shell({
                   {unreadNotifications > 0 && <span>{unreadNotifications}</span>}
                 </Link>
               )}
+              {area !== 'platform' && DATA_SOURCE === 'api' && <Copilot key={session.user.id + ':' + effectiveSlug} organisation={effectiveSlug || undefined} organisationName={member?.organisationName} owner={owner} />}
               <QuickActions
                 key={`${base}:${sub}`}
                 area={area}

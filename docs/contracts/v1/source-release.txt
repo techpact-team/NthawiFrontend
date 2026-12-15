@@ -1,8 +1,8 @@
-Contract: Nthawi API v1 - pilot employee-limit release
+Contract: Nthawi API v1 - Copilot pilot release
 Backend repository: https://github.com/techpact-team/NthawiBackend
-Backend release: main merge commit of NthawiBackend PR #6; image ghcr.io/techpact-team/nthawibackend-api@sha256:83caae9cec9e81642fa4be06f78d7abc3d2a82b276adcc5a03088bac2b88a960 (tag sha-aabb12c18f5c2822cf93397b8b26bc0fe020194c, run 49007441417)
+Backend release: main merge commit of PR #8; image ghcr.io/techpact-team/nthawibackend-api@sha256:b2bcedf4b9475324d4853fe9d8612154d20b6cff3637f1e13fc08f5470d8b40f (tag sha-82e4817a0c9706b637c85e2a6e8d17406dbafa2e, run 49578727328)
 Backend branch: main
-Backend commit: aabb12c18f5c2822cf93397b8b26bc0fe020194c (contract change: SubscriptionResponse.employeeLimitEnforced, a required boolean)
-Snapshot synchronized: 2026-12-12
-OpenAPI SHA-256: 09fe7b7ce42218cfe86fd52048e715ae5ed1eb0ee1efb88bd90253ad9e957df2
-Generated types SHA-256: 397eb834597bd0adb773613b79d68c406951c70177e9cacf7c7045c7f3cd4185
+Backend commit: 82e4817a0c9706b637c85e2a6e8d17406dbafa2e
+Snapshot synchronized: 2026-12-15
+OpenAPI SHA-256: 0b6c1e659bdcf7e138cd502d3a8a5bc4df94511087866692101c1927428c0b4b
+Generated types SHA-256: 3fc3a2eede9dd9ca982213e82637d771448f1fa5bb69f288753c7abcffd1f42a
