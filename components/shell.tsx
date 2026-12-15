@@ -351,7 +351,7 @@ export function Shell({
                   {unreadNotifications > 0 && <span>{unreadNotifications}</span>}
                 </Link>
               )}
-              {area !== 'platform' && DATA_SOURCE === 'api' && <Copilot key={session.user.id + ':' + effectiveSlug} organisation={effectiveSlug || undefined} owner={owner} />}
+              {area !== 'platform' && DATA_SOURCE === 'api' && <Copilot key={session.user.id + ':' + effectiveSlug} organisation={effectiveSlug || undefined} organisationName={member?.organisationName} owner={owner} />}
               <QuickActions
                 key={`${base}:${sub}`}
                 area={area}

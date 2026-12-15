@@ -6,6 +6,8 @@ import { AccountSecurityPanel } from '@/components/account'
 import { Brand } from '@/components/brand'
 import { Empty, Form, Heading, human, Modal, Panel } from '@/components/work-ui'
 import { describeError } from '@/lib/api/errors'
+import { Copilot } from '@/components/copilot'
+import { DATA_SOURCE } from '@/lib/api/client'
 import { SignOut } from '@/components/shell'
 import { useAuthSession } from '@/lib/api/session'
 
@@ -60,6 +62,7 @@ export default function WorkspacesPage() {
           note="Choose a workspace to open or create a new organisation."
         >
           <div className="row">
+            {DATA_SOURCE === 'api' && !session.platformAdmin && <Copilot key={session.user.id} owner={false} />}
             <Modal label="Create organisation" title="Create a new organisation">
               {(done) => (
                 <Form

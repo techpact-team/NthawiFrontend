@@ -6,27 +6,36 @@ import { Sparkles, Send, Plus } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogDescription } from '@/components/ui/dialog'
 import { useSWRConfig } from 'swr'
 import { useAuthSession } from '@/lib/api/session'
+import { getApiClient } from '@/lib/api/client'
+import { ApiHttpError } from '@/lib/api/errors'
+import type { components } from '@/docs/contracts/v1/api-types'
 
-type Reply = { text: string; confirmationToken?: string; preview?: string[]; workspaceSlug?: string }
+type Reply = components['schemas']['CopilotReply']
+type MessageBody = components['schemas']['CopilotMessageInput'] | components['schemas']['CopilotDecisionInput']
 type Message = { role: 'user' | 'assistant'; text: string }
 type Decision = { token: string; preview: string[] }
 
-// Temporary pilot transport for the candidate contract. No provider key or direct
-// Groq call is present in the browser. Move to generated transport after release pinning.
-async function request(path: 'status' | 'message' | 'confirm' | 'cancel', body?: object, signal?: AbortSignal) {
-  const response = await fetch('/api/v1/copilot/' + path, {
-    method: body ? 'POST' : 'GET', credentials: 'include', cache: 'no-store', signal,
-    headers: body ? { 'Content-Type': 'application/json', 'X-Nthawi-Request': '1' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  if (!response.ok) {
-    if (response.status === 429) throw Error('The free pilot usage allowance has been reached. Try again later.')
-    if (response.status === 401) throw Error('Please sign in again.')
-    if (response.status === 403) throw Error('This operation is not permitted.')
-    if (response.status === 409) throw Error('This action is no longer pending. Check the workspace before trying again.')
+// Use the same generated, authenticated transport as other Nthawi services.
+async function request(path: 'status' | 'message' | 'confirm' | 'cancel', body?: MessageBody, signal?: AbortSignal) {
+  const api = getApiClient()
+  const options = { signal, timeoutMs: 33000 }
+  try {
+    if (path === 'status') return await api.request('/copilot/status', 'get', options)
+    if (path === 'message' && body && 'message' in body) return await api.request('/copilot/message', 'post', { ...options, body })
+    if (body && 'confirmationToken' in body) {
+      if (path === 'confirm') return await api.request('/copilot/confirm', 'post', { ...options, body })
+      if (path === 'cancel') return await api.request('/copilot/cancel', 'post', { ...options, body })
+    }
+    throw Error('Invalid assistant request.')
+  } catch (failure) {
+    if (failure instanceof ApiHttpError) {
+      if (failure.status === 429) throw Error('The free pilot usage allowance has been reached. Try again later.')
+      if (failure.status === 401) throw Error('Please sign in again.')
+      if (failure.status === 403) throw Error('This operation is not permitted.')
+      if (failure.status === 409) throw Error('This action is no longer pending. Check the workspace before trying again.')
+    }
     throw Error('Copilot could not complete the request. Check the workspace before retrying an action.')
   }
-  return response.json() as Promise<unknown>
 }
 function replyOf(value: unknown): Reply {
   if (!value || typeof value !== 'object' || !('text' in value) || typeof value.text !== 'string') throw Error('Invalid assistant response.')
@@ -35,7 +44,7 @@ function replyOf(value: unknown): Reply {
   return reply
 }
 
-export function Copilot({ organisation, owner }: { organisation?: string; owner: boolean }) {
+export function Copilot({ organisation, organisationName, owner }: { organisation?: string; organisationName?: string; owner: boolean }) {
   const [enabled, setEnabled] = useState(false)
   const [open, setOpen] = useState(false)
   const [online, setOnline] = useState(true)
@@ -68,7 +77,7 @@ export function Copilot({ organisation, owner }: { organisation?: string; owner:
     }
   }, [])
 
-  async function run(path: 'message' | 'confirm' | 'cancel', body: object) {
+  async function run(path: 'message' | 'confirm' | 'cancel', body: MessageBody) {
     if (!online || busy.current) return
     busy.current = true
     setPending(true)
@@ -83,7 +92,7 @@ export function Copilot({ organisation, owner }: { organisation?: string; owner:
       setDecision(reply.confirmationToken && reply.preview ? { token: reply.confirmationToken, preview: reply.preview } : null)
       if (path === 'confirm') {
         await auth.refresh().catch(() => {})
-        await mutate(() => true, undefined, { revalidate: true }).catch(() => {})
+        if (organisation) await mutate(key => Array.isArray(key) && key.includes(organisation)).catch(() => {})
         if (reply.workspaceSlug) setCreatedWorkspace(reply.workspaceSlug)
       }
     } catch (failure) {
@@ -100,21 +109,22 @@ export function Copilot({ organisation, owner }: { organisation?: string; owner:
 
   function send(text: string) {
     if (!text.trim() || busy.current || decision || !online) return
-    const context = messages.slice(-6).map(m => m.role + ': ' + m.text).join('\n').slice(-1600)
+    // Never automatically send retrieved employee records or attendance results back to the model.
+    const context = messages.filter(m => m.role === 'user').slice(-6).map(m => m.text).join('\n').slice(-1600)
     setMessages(previous => [...previous, { role: 'user', text }])
     setInput('')
     void run('message', { message: text.trim().slice(0, 1500), ...(organisation ? { organisation } : {}), ...(context ? { context } : {}) })
   }
 
   if (!enabled) return null
-  const suggestions = owner ? ['Add and invite employees', 'Create a working schedule', 'Create a workspace', 'Summarize attendance'] : ['How do I use Nthawi?', 'Summarize my attendance']
+  const suggestions = !organisation ? ['Create a workspace', 'How do I use Nthawi?'] : owner ? ['Add and invite employees', 'Create a working schedule', 'Create a workspace', 'Summarize attendance'] : ['How do I use Nthawi?', 'Summarize my attendance']
   return (
     <Dialog open={open} onOpenChange={next => { if (!busy.current) setOpen(next) }}>
       <DialogTrigger className="quick-trigger" aria-label="Open Nthawi Copilot" title="Nthawi Copilot"><Sparkles size={18} /></DialogTrigger>
       <DialogContent className="nthawi-copilot-panel">
         <div className="nthawi-copilot-heading">
           <DialogTitle><Sparkles size={18} /> Nthawi Copilot</DialogTitle>
-          <DialogDescription>Free pilot · Use fictional employee information only.</DialogDescription>
+          <DialogDescription>Free pilot · {organisationName || 'Workspace setup'} · Use fictional employee information only.</DialogDescription>
         </div>
         <div className="nthawi-copilot-log" role="log" aria-live="polite">
           {!messages.length && <div className="nthawi-copilot-welcome">
@@ -131,7 +141,7 @@ export function Copilot({ organisation, owner }: { organisation?: string; owner:
               <button className="btn outline" disabled={pending || !online} onClick={() => void run('cancel', { confirmationToken: decision.token })}>Cancel</button>
             </div>
           </section>}
-          {createdWorkspace && <button className="btn outline" disabled={pending} onClick={() => router.push('/workspace/' + encodeURIComponent(createdWorkspace) + '/dashboard')}>Open created workspace</button>}
+          {createdWorkspace && <button className="btn outline" disabled={pending} onClick={async () => { await auth.selectOrganisation(createdWorkspace); router.push('/workspace/' + encodeURIComponent(createdWorkspace) + '/dashboard') }}>Open created workspace</button>}
           {pending && <p role="status">Working on your request…</p>}
           {error && <p role="alert">{error}</p>}
           {!online && <p role="status">Copilot requires an internet connection. Offline attendance remains available.</p>}
