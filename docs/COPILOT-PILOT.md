@@ -5,3 +5,7 @@ The assistant is available in the authenticated header and workspace selection s
 Backend release: 82e4817a0c9706b637c85e2a6e8d17406dbafa2e, image ghcr.io/techpact-team/nthawibackend-api@sha256:b2bcedf4b9475324d4853fe9d8612154d20b6cff3637f1e13fc08f5470d8b40f. Generated contract snapshots and the shared typed API transport match this release exactly. The backend publication was verified in run 49578727328. Non-release CI builds the pinned source; main release CI verifies the exact immutable image. Copilot remains disabled by default. Complete frontend verification and coordinate production configuration before enabling the pilot.
 
 Browser tests use controlled Copilot responses without spending API credits. Backend integration tests exercise the actual transactions with a mocked provider. A live Groq tool-call test using an isolated database and Mailpit is required before enabling the pilot. Use synthetic data until privacy review is complete.
+
+## Web proxy verification
+
+The ordinary web application's explicit API route allowlist must include only `copilot/status`, `copilot/message`, `copilot/confirm`, and `copilot/cancel`. The backend enforces session authentication and the pilot-user allowlist. CI checks the real same-origin proxy with authenticated and unauthenticated requests, with AI disabled and without provider credits. An unknown Copilot route remains blocked. The separate mocked UI test does not replace this proxy regression check.
