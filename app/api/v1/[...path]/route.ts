@@ -31,6 +31,8 @@ const SAFE_SEGMENT = /^[A-Za-z0-9._~-]+$/
 
 const ALLOWED_ROUTE_PATTERNS: readonly RegExp[] = [
   /^health\/(live|ready)$/,
+  // Exact Copilot operations; authentication and the pilot allowlist remain in the API.
+  /^copilot\/(status|message|confirm|cancel)$/,
   /^plans$/,
   /^auth\/(register|login|me|logout|deactivate|forgot-password|reset-password|verify-email|invitation|accept-invitation)$/,
   /^organisations$/,

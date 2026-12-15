@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { newOwner } from './live-helpers'
+import { CLIENT_REVISION } from '../lib/api/revision'
 
 // Real authenticated application shell; controlled Copilot responses deliberately
 // avoid using paid or free provider credits in CI. Backend mutation tests run separately.
@@ -56,6 +57,34 @@ test('Copilot previews actions, confirms or cancels explicitly, and keeps retrie
     await expect(input).toBeDisabled()
   } finally {
     await context.setOffline(false)
+    await context.close()
+  }
+})
+
+// Do not intercept these requests: the real frontend proxy must reach the
+// backend's authentication and disabled-by-default Copilot policy.
+test('all Copilot endpoints reach the real backend through the ordinary web proxy',async({browser,request})=>{
+  test.setTimeout(180_000)
+  const unauthenticated=await request.get('/api/v1/copilot/status')
+  expect(unauthenticated.status()).toBe(401)
+  const {context,page}=await newOwner(browser,request,'copilot-proxy-'+Date.now())
+  try {
+    const origin=new URL(page.url()).origin
+    const url=(path:string)=>origin+'/api/v1/copilot/'+path
+    const status=await context.request.get(url('status'))
+    expect(status.status()).toBe(200)
+    expect(await status.json()).toEqual({enabled:false})
+    const headers={'Origin':origin,'X-Nthawi-Request':'1','X-Nthawi-Client':CLIENT_REVISION}
+    for(const [path,data] of [
+      ['message',{message:'Hello'}],
+      ['confirm',{confirmationToken:'test-token'}],
+      ['cancel',{confirmationToken:'test-token'}],
+    ] as const){
+      const response=await context.request.post(url(path),{headers,data})
+      expect(response.status(),path).toBe(503)
+    }
+    expect((await context.request.get(url('unknown'))).status()).toBe(404)
+  } finally {
     await context.close()
   }
 })
