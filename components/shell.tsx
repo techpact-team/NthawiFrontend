@@ -351,7 +351,6 @@ export function Shell({
                   {unreadNotifications > 0 && <span>{unreadNotifications}</span>}
                 </Link>
               )}
-              {area !== 'platform' && DATA_SOURCE === 'api' && <Copilot key={session.user.id + ':' + effectiveSlug} organisation={effectiveSlug || undefined} organisationName={member?.organisationName} owner={owner} />}
               <QuickActions
                 key={`${base}:${sub}`}
                 area={area}
@@ -421,6 +420,7 @@ export function Shell({
             {children}
           </main>
         </div>
+        {area !== 'platform' && DATA_SOURCE === 'api' && !session.platformAdmin && <Copilot key={session.user.id + ':' + effectiveSlug} organisation={effectiveSlug || undefined} organisationName={member?.organisationName} owner={owner} />}
         {area === 'employee' && (
           <nav className="bottom-nav" aria-label="Employee navigation">
             {entries.map(menuLink)}
