@@ -117,3 +117,15 @@ test('all Copilot endpoints reach the real backend through the ordinary web prox
     await context.close()
   }
 })
+
+// The deployed frontend is a self-hosted standalone build, not a Vercel project.
+test('self-hosted frontend does not request the Vercel Analytics script', async ({ page }) => {
+  const analyticsRequests: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/_vercel/insights/')) analyticsRequests.push(request.url())
+  })
+  await page.goto('/sign-in', { waitUntil: 'load' })
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+  await expect(page.locator('script[src*="/_vercel/insights/"]')).toHaveCount(0)
+  expect(analyticsRequests).toEqual([])
+})

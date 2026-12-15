@@ -13,3 +13,7 @@ The ordinary web application's explicit API route allowlist must include only `c
 ## Floating launcher
 
 The launcher is independent of the header and stays within the viewport on desktop and mobile. In the employee area it sits above the fixed bottom navigation. It never grants access merely by being visible. The browser tests check the floating position, visible text, unavailable/retry behavior and the real disabled-account response. No provider request is made before the server reports that the account is authorised.
+
+## Self-hosted analytics cleanup
+
+Do not mount Vercel Web Analytics in the self-hosted application root. The VPS does not serve Vercel's analytics script, and authenticated Nthawi pages should not initiate unconfigured third-party telemetry. The browser regression verifies that the standalone sign-in page does not request `/_vercel/insights/`.
