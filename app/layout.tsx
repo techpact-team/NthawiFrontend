@@ -1,4 +1,3 @@
-import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
 import { connection } from 'next/server'
@@ -81,7 +80,6 @@ export default async function RootLayout({
           </SessionProvider>
         </TooltipProvider>
         <Toaster theme="light" position="top-center" />
-        {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>
   )

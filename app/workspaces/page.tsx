@@ -62,7 +62,6 @@ export default function WorkspacesPage() {
           note="Choose a workspace to open or create a new organisation."
         >
           <div className="row">
-            {DATA_SOURCE === 'api' && !session.platformAdmin && <Copilot key={session.user.id} owner={false} />}
             <Modal label="Create organisation" title="Create a new organisation">
               {(done) => (
                 <Form
@@ -133,6 +132,7 @@ export default function WorkspacesPage() {
 
         <AccountSecurityPanel />
       </main>
+      {DATA_SOURCE === 'api' && !session.platformAdmin && <Copilot key={session.user.id} owner={false} />}
     </div>
   )
 }

@@ -242,3 +242,45 @@
 .nthawi-copilot-composer { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .nthawi-copilot-composer textarea { flex: 1; min-width: 0; resize: none; border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 25%, transparent); border-radius: 10px; padding: 10px; font: inherit; background: transparent; }
 .nthawi-copilot-composer button { flex-shrink: 0; min-height: 44px; min-width: 44px; }
+
+/* Floating assistant launcher stays separate from the header and below modal overlays. */
+[data-slot="dialog-trigger"].nthawi-copilot-launcher {
+  position: fixed; z-index: 40; right: max(24px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom)); display: inline-flex;
+  align-items: center; justify-content: center; gap: 10px; min-height: 52px;
+  max-width: calc(100vw - 32px); padding: 12px 20px; border-radius: 999px;
+  border: 1px solid var(--primary); background: var(--primary); color: var(--primary-foreground);
+  font: inherit; font-weight: 700; line-height: 1.25; cursor: pointer;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 20%); white-space: nowrap;
+}
+.nthawi-copilot-launcher svg { flex-shrink: 0; }
+[data-slot="dialog-trigger"].nthawi-copilot-launcher:hover { background: var(--primary-hover); }
+[data-slot="dialog-trigger"].nthawi-copilot-launcher:focus-visible {
+  outline: 3px solid var(--ring); outline-offset: 3px;
+}
+.employee-shell [data-slot="dialog-trigger"].nthawi-copilot-launcher {
+  bottom: calc(104px + env(safe-area-inset-bottom));
+}
+.shell:has(.nthawi-copilot-launcher) .workspace-content,
+.account-page:has(.nthawi-copilot-launcher) .workspace-content,
+.employee-shell:has(.nthawi-copilot-launcher) .workspace-content {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}
+.nthawi-copilot-availability {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+  padding: 16px; border: 1px solid var(--border); border-radius: 12px;
+  color: var(--foreground); overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  [data-slot="dialog-trigger"].nthawi-copilot-launcher {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    min-height: 48px; gap: 8px; padding: 11px 16px; font-size: 14px;
+  }
+  .employee-shell [data-slot="dialog-trigger"].nthawi-copilot-launcher {
+    bottom: calc(104px + env(safe-area-inset-bottom));
+  }
+}
+@media print {
+  .nthawi-copilot-launcher, .nthawi-copilot-panel { display: none !important; }
+}

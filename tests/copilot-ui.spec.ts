@@ -10,7 +10,13 @@ test('Copilot previews actions, confirms or cancels explicitly, and keeps retrie
   try {
     await page.setViewportSize({width:390,height:844})
     await page.goto('about:blank')
-    await page.route('**/api/v1/copilot/status',route=>route.fulfill({json:{enabled:true}}))
+    let availabilityChecks=0
+    await page.route('**/api/v1/copilot/status',route=>{
+      availabilityChecks++
+      return availabilityChecks===1
+        ? route.fulfill({status:503,json:{success:false,error:{code:'UNAVAILABLE',message:'Unavailable'},message:'Unavailable'}})
+        : route.fulfill({json:{enabled:true}})
+    })
     let messages=0,confirmed=0,cancelled=0
     await page.route('**/api/v1/copilot/message',async route=>{
       const body=route.request().postDataJSON()
@@ -31,8 +37,22 @@ test('Copilot previews actions, confirms or cancels explicitly, and keeps retrie
       await route.fulfill({json:{text:'Cancelled. No proposed changes were made.'}})
     })
     await page.goto('/workspace/'+slug+'/dashboard')
-    await page.getByRole('button',{name:'Open Nthawi Copilot'}).click()
+    const launcher=page.getByRole('button',{name:'Ask Nthawi Copilot',exact:true})
+    await expect(launcher).toBeVisible()
+    await expect(launcher).toHaveCSS('position','fixed')
+    await expect(launcher).toHaveText('Ask Nthawi Copilot')
+    expect(await launcher.evaluate(el=>!!el.closest('header'))).toBe(false)
+    const bounds=await launcher.boundingBox()
+    expect(bounds).not.toBeNull()
+    expect(bounds!.x).toBeGreaterThanOrEqual(0)
+    expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(390)
+    expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(844)
+    expect(844-(bounds!.y+bounds!.height)).toBeLessThan(60)
+    await launcher.click()
     const dialog=page.getByRole('dialog')
+    await expect(dialog.getByText('Could not check Copilot availability.')).toBeVisible()
+    await expect(dialog.getByRole('textbox',{name:'Ask Nthawi Copilot'})).toHaveCount(0)
+    await dialog.getByRole('button',{name:'Check again'}).click()
     const input=dialog.getByRole('textbox',{name:'Ask Nthawi Copilot'})
     async function send(text:string){
       await input.fill(text)
@@ -74,6 +94,15 @@ test('all Copilot endpoints reach the real backend through the ordinary web prox
     const status=await context.request.get(url('status'))
     expect(status.status()).toBe(200)
     expect(await status.json()).toEqual({enabled:false})
+    const launcher=page.getByRole('button',{name:'Ask Nthawi Copilot',exact:true})
+    await expect(launcher).toBeVisible()
+    await expect(launcher).toHaveCSS('position','fixed')
+    await launcher.click()
+    const panel=page.getByRole('dialog')
+    await expect(panel.getByText('Copilot is not enabled for your account yet.')).toBeVisible()
+    await expect(panel.getByRole('textbox',{name:'Ask Nthawi Copilot'})).toHaveCount(0)
+    await panel.getByRole('button',{name:'Close',exact:true}).click()
+    await expect(panel).not.toBeVisible()
     const headers={'Origin':origin,'X-Nthawi-Request':'1','X-Nthawi-Client':CLIENT_REVISION}
     for(const [path,data] of [
       ['message',{message:'Hello'}],
@@ -87,4 +116,16 @@ test('all Copilot endpoints reach the real backend through the ordinary web prox
   } finally {
     await context.close()
   }
+})
+
+// The deployed frontend is a self-hosted standalone build, not a Vercel project.
+test('self-hosted frontend does not request the Vercel Analytics script', async ({ page }) => {
+  const analyticsRequests: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/_vercel/insights/')) analyticsRequests.push(request.url())
+  })
+  await page.goto('/sign-in', { waitUntil: 'load' })
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+  await expect(page.locator('script[src*="/_vercel/insights/"]')).toHaveCount(0)
+  expect(analyticsRequests).toEqual([])
 })

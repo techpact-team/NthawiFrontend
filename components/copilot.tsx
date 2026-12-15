@@ -14,6 +14,7 @@ type Reply = components['schemas']['CopilotReply']
 type MessageBody = components['schemas']['CopilotMessageInput'] | components['schemas']['CopilotDecisionInput']
 type Message = { role: 'user' | 'assistant'; text: string }
 type Decision = { token: string; preview: string[] }
+type Availability = 'checking' | 'ready' | 'restricted' | 'unavailable'
 
 // Use the same generated, authenticated transport as other Nthawi services.
 async function request(path: 'status' | 'message' | 'confirm' | 'cancel', body?: MessageBody, signal?: AbortSignal) {
@@ -45,7 +46,8 @@ function replyOf(value: unknown): Reply {
 }
 
 export function Copilot({ organisation, organisationName, owner }: { organisation?: string; organisationName?: string; owner: boolean }) {
-  const [enabled, setEnabled] = useState(false)
+  const [availability, setAvailability] = useState<Availability>('checking')
+  const [availabilityError, setAvailabilityError] = useState('')
   const [open, setOpen] = useState(false)
   const [online, setOnline] = useState(true)
   const [messages, setMessages] = useState<Message[]>([])
@@ -55,6 +57,7 @@ export function Copilot({ organisation, organisationName, owner }: { organisatio
   const [error, setError] = useState('')
   const [createdWorkspace, setCreatedWorkspace] = useState('')
   const requestRef = useRef<AbortController | null>(null)
+  const availabilityRef = useRef<AbortController | null>(null)
   const busy = useRef(false)
   const router = useRouter()
   const { mutate } = useSWRConfig()
@@ -65,20 +68,46 @@ export function Copilot({ organisation, organisationName, owner }: { organisatio
     update()
     window.addEventListener('online', update)
     window.addEventListener('offline', update)
-    const controller = new AbortController()
-    request('status', undefined, controller.signal).then(value => {
-      if (!controller.signal.aborted) setEnabled(Boolean(value && typeof value === 'object' && 'enabled' in value && value.enabled === true))
-    }).catch(() => {})
     return () => {
-      controller.abort()
+      availabilityRef.current?.abort()
       requestRef.current?.abort()
       window.removeEventListener('online', update)
       window.removeEventListener('offline', update)
     }
   }, [])
 
+  async function checkAvailability() {
+    availabilityRef.current?.abort()
+    const controller = new AbortController()
+    availabilityRef.current = controller
+    setAvailability('checking')
+    setAvailabilityError('')
+    try {
+      if (!navigator.onLine) throw Error('Copilot requires an internet connection.')
+      const value = await request('status', undefined, controller.signal)
+      if (controller.signal.aborted) return
+      if (!value || typeof value !== 'object' || !('enabled' in value) || typeof value.enabled !== 'boolean') {
+        throw Error('Copilot returned an invalid availability response.')
+      }
+      setAvailability(value.enabled ? 'ready' : 'restricted')
+    } catch (failure) {
+      if (controller.signal.aborted) return
+      setAvailability('unavailable')
+      setAvailabilityError(failure instanceof Error ? failure.message : 'Please try again.')
+    } finally {
+      if (availabilityRef.current === controller) availabilityRef.current = null
+    }
+  }
+
+  function changeOpen(next: boolean) {
+    if (busy.current) return
+    setOpen(next)
+    if (next) void checkAvailability()
+    else availabilityRef.current?.abort()
+  }
+
   async function run(path: 'message' | 'confirm' | 'cancel', body: MessageBody) {
-    if (!online || busy.current) return
+    if (availability !== 'ready' || !online || busy.current) return
     busy.current = true
     setPending(true)
     setError('')
@@ -108,7 +137,7 @@ export function Copilot({ organisation, organisationName, owner }: { organisatio
   }
 
   function send(text: string) {
-    if (!text.trim() || busy.current || decision || !online) return
+    if (availability !== 'ready' || !text.trim() || busy.current || decision || !online) return
     // Never automatically send retrieved employee records or attendance results back to the model.
     const context = messages.filter(m => m.role === 'user').slice(-6).map(m => m.text).join('\n').slice(-1600)
     setMessages(previous => [...previous, { role: 'user', text }])
@@ -116,16 +145,31 @@ export function Copilot({ organisation, organisationName, owner }: { organisatio
     void run('message', { message: text.trim().slice(0, 1500), ...(organisation ? { organisation } : {}), ...(context ? { context } : {}) })
   }
 
-  if (!enabled) return null
   const suggestions = !organisation ? ['Create a workspace', 'How do I use Nthawi?'] : owner ? ['Add and invite employees', 'Create a working schedule', 'Create a workspace', 'Summarize attendance'] : ['How do I use Nthawi?', 'Summarize my attendance']
   return (
-    <Dialog open={open} onOpenChange={next => { if (!busy.current) setOpen(next) }}>
-      <DialogTrigger className="quick-trigger" aria-label="Open Nthawi Copilot" title="Nthawi Copilot"><Sparkles size={18} /></DialogTrigger>
+    <Dialog open={open} onOpenChange={changeOpen}>
+      <DialogTrigger className="nthawi-copilot-launcher" data-print-hide aria-label="Ask Nthawi Copilot">
+        <Sparkles size={20} aria-hidden="true" />
+        <span>Ask Nthawi Copilot</span>
+      </DialogTrigger>
       <DialogContent className="nthawi-copilot-panel">
         <div className="nthawi-copilot-heading">
           <DialogTitle><Sparkles size={18} /> Nthawi Copilot</DialogTitle>
           <DialogDescription>Free pilot · {organisationName || 'Workspace setup'} · Use fictional employee information only.</DialogDescription>
         </div>
+        {availability !== 'ready' ? (
+          <div className="nthawi-copilot-availability" aria-live="polite">
+            {availability === 'checking' ? (
+              <p role="status">Checking Copilot availability…</p>
+            ) : (
+              <>
+                <strong>{availability === 'restricted' ? 'Copilot is not enabled for your account yet.' : 'Could not check Copilot availability.'}</strong>
+                <p>{availability === 'restricted' ? 'Access is currently limited to authorised pilot accounts. Contact your administrator for access.' : availabilityError}</p>
+                <button type="button" className="btn outline" disabled={!online} onClick={() => void checkAvailability()}>Check again</button>
+              </>
+            )}
+          </div>
+        ) : <>
         <div className="nthawi-copilot-log" role="log" aria-live="polite">
           {!messages.length && <div className="nthawi-copilot-welcome">
             <strong>How can I help you today?</strong>
@@ -151,6 +195,7 @@ export function Copilot({ organisation, organisationName, owner }: { organisatio
           <textarea aria-label="Ask Nthawi Copilot" placeholder="Ask Nthawi anything…" rows={2} maxLength={1500} value={input} onChange={event => setInput(event.target.value)} disabled={pending || Boolean(decision) || !online} />
           <button type="submit" className="btn primary" aria-label="Send message" disabled={!input.trim() || pending || Boolean(decision) || !online}><Send size={18} /></button>
         </form>
+        </>}
       </DialogContent>
     </Dialog>
   )
