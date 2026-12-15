@@ -22,6 +22,7 @@ test('Copilot previews actions, confirms or cancels explicitly, and keeps retrie
       const body=route.request().postDataJSON()
       expect(body.organisation).toBe(slug)
       expect(body.context??'').not.toContain('PRIVATE_TEST_LOOKUP')
+      if(body.message==='Check rate limit')return route.fulfill({status:429,json:{success:false,error:{code:'RATE_LIMITED',message:'Copilot is busy within the shared minute allowance. Try again in about a minute.'},message:'Copilot is busy within the shared minute allowance. Try again in about a minute.'}})
       messages++
       if(messages===1)return route.fulfill({json:{text:'PRIVATE_TEST_LOOKUP'}})
       return route.fulfill({json:{text:'Review the proposal.',preview:['Register Synthetic Pilot Worker (pilot@nthawi.test); queue invitation email.'],confirmationToken:'test-confirmation-'+messages}})
@@ -95,6 +96,9 @@ test('Copilot previews actions, confirms or cancels explicitly, and keeps retrie
     expect(desktopPanel!.width).toBeLessThanOrEqual(480)
     expect(desktopPanel!.x).toBeGreaterThan(900)
     expect(desktopPanel!.y+desktopPanel!.height).toBeLessThanOrEqual(900)
+    await send('Check rate limit')
+    await expect(dialog.getByRole('alert')).toContainText('Copilot is busy within the shared minute allowance. Try again in about a minute.')
+    await expect(input).toBeEnabled()
     await context.setOffline(true)
     await expect(dialog.getByText('Copilot requires an internet connection.',{exact:false})).toBeVisible()
     await expect(input).toBeDisabled()

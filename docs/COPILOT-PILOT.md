@@ -21,3 +21,5 @@ Do not mount Vercel Web Analytics in the self-hosted application root. The VPS d
 ## Chat interface
 
 Desktop uses an inset, independently scrolling Copilot panel; small screens use a safe-area-aware full-height view. Suggested prompts populate the composer for review instead of sending immediately. Enter sends; Shift+Enter inserts a line break. The visible new-conversation control clears in-memory text only, and cannot reset a pending confirmation. Action previews, role checks, offline handling and server-enforced confirmation requirements remain unchanged. The published backend pin supports explicit all-user pilot mode; contract files are byte-identical to the earlier release. Synthetic-data guidance remains visible throughout the conversation.
+
+Rate-limit notices distinguish temporary shared minute limits, daily limits, oversized messages and upstream Groq throttling when supported by the backend. Older backends receive a generic temporary-throttling message. The UI never retries a rejected request automatically.

@@ -30,7 +30,12 @@ async function request(path: 'status' | 'message' | 'confirm' | 'cancel', body?:
     throw Error('Invalid assistant request.')
   } catch (failure) {
     if (failure instanceof ApiHttpError) {
-      if (failure.status === 429) throw Error('The free pilot usage allowance has been reached. Try again later.')
+      if (failure.status === 429) {
+        // Only display the fixed, non-sensitive rate-limit messages emitted by
+        // the API; older servers still receive a truthful generic fallback.
+        const known = /^(Copilot is busy within the shared minute allowance\. Try again in about a minute\.|The shared daily Copilot pilot allowance has been reached\. Try again after it resets\.|Your personal daily Copilot pilot allowance has been reached\. Try again after it resets\.|This request is too long for the pilot\. Shorten your message or start a new conversation\.|Groq is temporarily limiting Copilot requests\. Try again later\.|Groq is temporarily limiting Copilot requests\. Try again in about [1-9]\d{0,4} seconds\.)$/
+        throw Error(known.test(failure.message) ? failure.message : 'Copilot is temporarily rate limited. Try again in about a minute; daily limits may take longer to reset.')
+      }
       if (failure.status === 401) throw Error('Please sign in again.')
       if (failure.status === 403) throw Error('This operation is not permitted.')
       if (failure.status === 409) throw Error('This action is no longer pending. Check the workspace before trying again.')
