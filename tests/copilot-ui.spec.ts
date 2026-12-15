@@ -1,6 +1,26 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { newOwner } from './live-helpers'
 import { CLIENT_REVISION } from '../lib/api/revision'
+
+// Check actual clickable geometry, not just Playwright's CSS visibility. Include
+// the computed values in a failure so a layout regression is diagnosable.
+async function assertPanelFits(panel:Locator,width:number,height:number) {
+  const mobile=width<=640
+  const expectedWidth=mobile?width:Math.min(480,width-36)
+  const expectedHeight=mobile?height:Math.min(740,height-36)
+  await expect.poll(async()=>{
+    const box=await panel.boundingBox()
+    if(!box)return null
+    return {width:Math.round(box.width),height:Math.round(box.height),
+      left:Math.round(box.x),top:Math.round(box.y),
+      right:Math.round(box.x+box.width),bottom:Math.round(box.y+box.height)}
+  }).toEqual({width:expectedWidth,height:expectedHeight,
+    left:mobile?0:width-18-expectedWidth,top:mobile?0:height-18-expectedHeight,
+    right:mobile?width:width-18,bottom:mobile?height:height-18})
+  await expect(panel).toHaveCSS('position','fixed')
+  await expect(panel).toHaveCSS('transition-duration','0s')
+  await expect(panel.getByRole('button',{name:'Close',exact:true})).toBeInViewport({ratio:1})
+}
 
 // Real authenticated application shell; controlled Copilot responses deliberately
 // avoid using paid or free provider credits in CI. Backend mutation tests run separately.
@@ -57,11 +77,11 @@ test('Copilot previews actions, confirms or cancels explicitly, and keeps retrie
     const input=dialog.getByRole('textbox',{name:'Ask Nthawi Copilot'})
     await expect(dialog.getByRole('heading',{name:'How can I help you today?'})).toBeVisible()
     await expect(dialog.getByText('Use fictional employee information only.',{exact:false})).toBeVisible()
-    const mobilePanel=await dialog.boundingBox()
-    expect(mobilePanel).not.toBeNull()
-    expect(mobilePanel!.width).toBeLessThanOrEqual(390)
-    expect(mobilePanel!.height).toBeLessThanOrEqual(844)
-    await dialog.getByRole('button',{name:'Add employees',exact:false}).click()
+    await assertPanelFits(dialog,390,844)
+    const suggestion=dialog.getByRole('button',{name:'Add employees',exact:false})
+    await suggestion.scrollIntoViewIfNeeded()
+    await expect(suggestion).toBeInViewport({ratio:0.5})
+    await suggestion.click()
     await expect(input).toHaveValue('Add and invite employees')
     expect(messages).toBe(0)
     await dialog.getByRole('button',{name:'New conversation'}).click()
@@ -94,22 +114,9 @@ test('Copilot previews actions, confirms or cancels explicitly, and keeps retrie
     // Poll the browser's applied geometry rather than sampling mid-resize.
     for(const viewport of [{width:1440,height:900},{width:320,height:640},{width:768,height:700},{width:1440,height:900}]) {
       await page.setViewportSize(viewport)
-      const mobile=viewport.width<=640
-      await expect.poll(async()=>{
-        const box=await dialog.boundingBox()
-        if(!box)return false
-        const expectedWidth=mobile?viewport.width:Math.min(480,viewport.width-36)
-        const expectedHeight=mobile?viewport.height:Math.min(740,viewport.height-36)
-        return Math.abs(box.width-expectedWidth)<0.5
-          && Math.abs(box.height-expectedHeight)<0.5
-          && box.x>=0 && box.y>=0
-          && box.x+box.width<=viewport.width+0.5
-          && box.y+box.height<=viewport.height+0.5
-          && (mobile || Math.abs(box.x+box.width-(viewport.width-18))<0.5)
-      }).toBe(true)
-      await expect(dialog).toHaveCSS('transition-duration','0s')
+      await assertPanelFits(dialog,viewport.width,viewport.height)
       await expect(input).toBeVisible()
-      await expect(dialog.getByRole('button',{name:'Send message'})).toBeVisible()
+      await expect(dialog.getByRole('button',{name:'Send message'})).toBeInViewport({ratio:1})
     }
     await send('Check rate limit')
     await expect(dialog.getByRole('alert')).toContainText('Copilot is busy within the shared minute allowance. Try again in about a minute.')
@@ -143,6 +150,8 @@ test('all Copilot endpoints reach the real backend through the ordinary web prox
     const panel=page.getByRole('dialog')
     await expect(panel.getByText('Copilot is not enabled for your account yet.')).toBeVisible()
     await expect(panel.getByRole('textbox',{name:'Ask Nthawi Copilot'})).toHaveCount(0)
+    const viewport=page.viewportSize()!
+    await assertPanelFits(panel,viewport.width,viewport.height)
     await panel.getByRole('button',{name:'Close',exact:true}).click()
     await expect(panel).not.toBeVisible()
     const headers={'Origin':origin,'X-Nthawi-Request':'1','X-Nthawi-Client':CLIENT_REVISION}

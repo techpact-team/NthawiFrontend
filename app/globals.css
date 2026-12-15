@@ -223,17 +223,21 @@
 }
 
 /* Copilot: a quiet, independent chat surface using the Nthawi theme. */
-[data-slot="dialog-content"].nthawi-copilot-panel {
-  top: auto; left: auto; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); translate: none;
-  /* The generic dialog animates its geometry. Keep this docked panel stable
-     when a live viewport resize crosses the full-screen mobile breakpoint. */
-  box-sizing: border-box; transition: none; animation: none; transform: none; scale: none;
-  width: min(480px, calc(100vw - 36px)); max-width: min(480px, calc(100vw - 36px));
-  height: min(740px, calc(100dvh - 36px)); max-height: min(740px, calc(100dvh - 36px));
+.nthawi-copilot-backdrop {
+  position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / 18%);
+}
+.nthawi-copilot-panel[data-slot="dialog-content"] {
+  /* This popup has no generic centered-modal utilities or zoom animation.
+     All four edges are owned here, including on an open viewport resize. */
+  position: fixed; z-index: 51; box-sizing: border-box; margin: 0;
+  inset: auto max(18px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) auto;
+  width: min(480px, calc(100vw - 36px)); max-width: calc(100vw - 36px);
+  height: min(740px, calc(100dvh - 36px)); max-height: calc(100dvh - 36px);
+  transform: none; translate: none; scale: none; animation: none; transition: none;
   display: flex; flex-direction: column; gap: 0; border-radius: 22px;
   padding: 0; overflow: hidden; background: var(--card); color: var(--foreground);
   border: 1px solid var(--border); box-shadow: 0 22px 70px rgb(14 38 25 / 22%);
-  line-height: 1.5;
+  line-height: 1.5; font-size: 14px; outline: none;
 }
 .nthawi-copilot-panel * { min-width: 0; }
 .nthawi-copilot-heading {
@@ -361,7 +365,8 @@
 
 @media (max-width: 640px) {
   [data-slot="dialog-content"].nthawi-copilot-panel {
-    inset: 0; width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh;
+    inset: 0; width: 100%; max-width: 100%; height: 100%; max-height: 100%;
+    height: 100dvh; max-height: 100dvh;
     border-radius: 0; border: 0; padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
   }
@@ -392,5 +397,5 @@
   .nthawi-copilot-composer-note { display: none; }
 }
 @media print {
-  .nthawi-copilot-launcher, .nthawi-copilot-panel { display: none !important; }
+  .nthawi-copilot-launcher, .nthawi-copilot-panel, .nthawi-copilot-backdrop { display: none !important; }
 }

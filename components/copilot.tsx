@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Sparkles, Send, Plus, Building2, Users, CalendarDays, ClipboardList, HelpCircle, ShieldCheck, ChevronDown, XIcon } from 'lucide-react'
-import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogDescription, DialogClose } from '@/components/ui/dialog'
+import { Dialog, DialogTitle, DialogTrigger, DialogDescription, DialogClose } from '@/components/ui/dialog'
+import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { useSWRConfig } from 'swr'
 import { useAuthSession } from '@/lib/api/session'
 import { getApiClient } from '@/lib/api/client'
@@ -193,7 +194,10 @@ export function Copilot({ organisation, organisationName, owner }: { organisatio
         <Sparkles size={20} aria-hidden="true" />
         <span>Ask Nthawi Copilot</span>
       </DialogTrigger>
-      <DialogContent className="nthawi-copilot-panel" showCloseButton={false} data-print-hide>
+      {/* A dedicated docked popup avoids the shared modal's centered transforms. */}
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Backdrop className="nthawi-copilot-backdrop" data-print-hide />
+        <DialogPrimitive.Popup className="nthawi-copilot-panel" data-slot="dialog-content" data-print-hide>
         <header className="nthawi-copilot-heading">
           <div className="nthawi-copilot-avatar" aria-hidden="true"><Sparkles size={22} /></div>
           <div className="nthawi-copilot-identity">
@@ -275,7 +279,8 @@ export function Copilot({ organisation, organisationName, owner }: { organisatio
           </footer>
         </>}
         <div className="nthawi-copilot-privacy"><ShieldCheck size={14} aria-hidden="true" /><span>Use fictional employee information only. AI can make mistakes.</span></div>
-      </DialogContent>
+        </DialogPrimitive.Popup>
+      </DialogPrimitive.Portal>
     </Dialog>
   )
 }

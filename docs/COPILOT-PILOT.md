@@ -25,3 +25,5 @@ Desktop uses an inset, independently scrolling Copilot panel; small screens use 
 Rate-limit notices distinguish temporary shared minute limits, daily limits, oversized messages and upstream Groq throttling when supported by the backend. Older backends receive a generic temporary-throttling message. The UI never retries a rejected request automatically.
 
 The current backend pin includes the verified quota-accounting correction and explicit all-user access; generated contract hashes remain unchanged. Desktop panel sizing is fixed rather than animated during viewport changes.
+
+The Copilot popup now uses a dedicated Base UI portal/backdrop and popup without shared centered-dialog sizing or animation classes. The same focus management, modal semantics and access checks remain intact. Browser regressions check exact panel edges and actual viewport visibility of header controls, starter prompts and composer controls.
