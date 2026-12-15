@@ -1,8 +1,8 @@
 Contract: Nthawi API v1 - Copilot pilot release
 Backend repository: https://github.com/techpact-team/NthawiBackend
-Backend release: main merge commit of PR #8; image ghcr.io/techpact-team/nthawibackend-api@sha256:b2bcedf4b9475324d4853fe9d8612154d20b6cff3637f1e13fc08f5470d8b40f (tag sha-82e4817a0c9706b637c85e2a6e8d17406dbafa2e, run 49578727328)
+Backend release: main merge commit of PR #9; image ghcr.io/techpact-team/nthawibackend-api@sha256:cd63d9bbf16a86a0b49b5b884c78f0c23e6ca7558d5c6e3c76d9949ffd5b4e2c (tag sha-d72c637974e70a47639924db8ebc1955221c8fa6, run 49630887493)
 Backend branch: main
-Backend commit: 82e4817a0c9706b637c85e2a6e8d17406dbafa2e
+Backend commit: d72c637974e70a47639924db8ebc1955221c8fa6
 Snapshot synchronized: 2026-12-15
 OpenAPI SHA-256: 0b6c1e659bdcf7e138cd502d3a8a5bc4df94511087866692101c1927428c0b4b
 Generated types SHA-256: 3fc3a2eede9dd9ca982213e82637d771448f1fa5bb69f288753c7abcffd1f42a
