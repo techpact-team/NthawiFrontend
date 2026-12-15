@@ -221,3 +221,24 @@
     background: #ffffff !important;
   }
 }
+
+/* Copilot pilot: independent scroll and compact responsive composer. */
+[data-slot="dialog-content"].nthawi-copilot-panel {
+  top: 0; left: auto; right: 0; bottom: 0; translate: none;
+  width: min(100%, 440px); max-width: 100%; height: 100dvh; max-height: 100dvh;
+  display: flex; flex-direction: column; gap: 12px; border-radius: 0;
+  padding: 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); overflow: hidden;
+}
+.nthawi-copilot-heading { padding-right: 32px; flex-shrink: 0; }
+.nthawi-copilot-heading [data-slot="dialog-title"] { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.nthawi-copilot-log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; overscroll-behavior: contain; }
+.nthawi-copilot-welcome { display: grid; gap: 10px; }
+.nthawi-copilot-message { padding: 10px; border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 15%, transparent); border-radius: 12px; max-width: 95%; overflow-wrap: anywhere; }
+.nthawi-copilot-message.user { align-self: flex-end; background: color-mix(in srgb, currentColor 6%, transparent); }
+.nthawi-copilot-message p { white-space: pre-wrap; margin: 4px 0 0; }
+.nthawi-copilot-preview { border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 18%, transparent); border-radius: 12px; padding: 12px; overflow-wrap: anywhere; }
+.nthawi-copilot-preview ul { list-style: disc; padding-left: 20px; }
+.nthawi-copilot-preview li { margin: 6px 0; }
+.nthawi-copilot-composer { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.nthawi-copilot-composer textarea { flex: 1; min-width: 0; resize: none; border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 25%, transparent); border-radius: 10px; padding: 10px; font: inherit; background: transparent; }
+.nthawi-copilot-composer button { flex-shrink: 0; min-height: 44px; min-width: 44px; }
