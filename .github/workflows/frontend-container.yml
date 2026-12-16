@@ -18,10 +18,10 @@ env:
   # Exact backend source revision for the checked-in API contract.
   # Advance this pin and generated contract files together.
   # See docs/contracts/v1/source-release.txt for the matching contract hashes.
-  # Copilot backend PR #8 merged and verified on main (run 49578727328).
-  BACKEND_REF: '82e4817a0c9706b637c85e2a6e8d17406dbafa2e'
+  # Copilot backend PR #10 merged and verified on main (run 49636331114).
+  BACKEND_REF: 'de47072915b8e4f7b1dba8f9276d3d9b5ba92c7b'
   # Exact immutable release published by the verified backend main workflow.
-  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:b2bcedf4b9475324d4853fe9d8612154d20b6cff3637f1e13fc08f5470d8b40f'
+  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:e6182f1c842a862a5402d3f43c950c7f83aefcc7b4742422c2f097da65e23450'
 
 jobs:
   verify:

@@ -222,26 +222,122 @@
   }
 }
 
-/* Copilot pilot: independent scroll and compact responsive composer. */
-[data-slot="dialog-content"].nthawi-copilot-panel {
-  top: 0; left: auto; right: 0; bottom: 0; translate: none;
-  width: min(100%, 440px); max-width: 100%; height: 100dvh; max-height: 100dvh;
-  display: flex; flex-direction: column; gap: 12px; border-radius: 0;
-  padding: 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); overflow: hidden;
+/* Copilot: a quiet, independent chat surface using the Nthawi theme. */
+.nthawi-copilot-backdrop {
+  position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / 18%);
 }
-.nthawi-copilot-heading { padding-right: 32px; flex-shrink: 0; }
-.nthawi-copilot-heading [data-slot="dialog-title"] { display: flex; align-items: center; gap: 8px; font-weight: 700; }
-.nthawi-copilot-log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; overscroll-behavior: contain; }
-.nthawi-copilot-welcome { display: grid; gap: 10px; }
-.nthawi-copilot-message { padding: 10px; border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 15%, transparent); border-radius: 12px; max-width: 95%; overflow-wrap: anywhere; }
-.nthawi-copilot-message.user { align-self: flex-end; background: color-mix(in srgb, currentColor 6%, transparent); }
-.nthawi-copilot-message p { white-space: pre-wrap; margin: 4px 0 0; }
-.nthawi-copilot-preview { border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 18%, transparent); border-radius: 12px; padding: 12px; overflow-wrap: anywhere; }
-.nthawi-copilot-preview ul { list-style: disc; padding-left: 20px; }
+.nthawi-copilot-panel[data-slot="dialog-content"] {
+  /* This popup has no generic centered-modal utilities or zoom animation.
+     All four edges are owned here, including on an open viewport resize. */
+  position: fixed; z-index: 51; box-sizing: border-box; margin: 0;
+  inset: auto max(18px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) auto;
+  width: min(480px, calc(100vw - 36px)); max-width: calc(100vw - 36px);
+  height: min(740px, calc(100dvh - 36px)); max-height: calc(100dvh - 36px);
+  transform: none; translate: none; scale: none; animation: none; transition: none;
+  display: flex; flex-direction: column; gap: 0; border-radius: 22px;
+  padding: 0; overflow: hidden; background: var(--card); color: var(--foreground);
+  border: 1px solid var(--border); box-shadow: 0 22px 70px rgb(14 38 25 / 22%);
+  line-height: 1.5; font-size: 14px; outline: none;
+}
+.nthawi-copilot-panel * { min-width: 0; }
+.nthawi-copilot-heading {
+  display: flex; align-items: center; gap: 10px; padding: 17px 16px 12px;
+  flex-shrink: 0; background: var(--card);
+}
+.nthawi-copilot-avatar, .nthawi-copilot-welcome-mark {
+  display: grid; place-items: center; flex: none;
+  border-radius: 15px; color: var(--primary-foreground); background: var(--primary);
+}
+.nthawi-copilot-avatar { width: 43px; height: 43px; }
+.nthawi-copilot-identity { flex: 1; }
+.nthawi-copilot-heading [data-slot="dialog-title"] { font-size: 16px; line-height: 1.25; font-weight: 700; letter-spacing: -.025em; }
+.nthawi-copilot-heading [data-slot="dialog-description"] { font-size: 12px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nthawi-copilot-pilot { font-size: 10px; font-weight: 650; padding: 3px 7px; border-radius: 6px; color: var(--accent-foreground); background: var(--accent); }
+.nthawi-copilot-icon-button {
+  display: grid; place-items: center; width: 44px; height: 44px; flex: none;
+  color: var(--muted-foreground); border: 0; border-radius: 11px; background: transparent;
+}
+.nthawi-copilot-icon-button:hover:not(:disabled) { color: var(--foreground); background: var(--muted); }
+.nthawi-copilot-meta {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 0 18px 12px; color: var(--muted-foreground); font-size: 11px; flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+}
+.nthawi-copilot-presence { display: inline-flex; align-items: center; gap: 6px; }
+.nthawi-copilot-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted-foreground); }
+.nthawi-copilot-dot.ready { background: var(--success); }
+.nthawi-copilot-log {
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  display: flex; flex-direction: column; gap: 16px; padding: 22px 18px;
+  overscroll-behavior: contain; scrollbar-width: thin;
+  background: color-mix(in srgb, var(--background) 30%, var(--card));
+}
+.nthawi-copilot-log > * { flex-shrink: 0; }
+.nthawi-copilot-welcome { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: auto 0; }
+.nthawi-copilot-welcome-mark { width: 58px; height: 58px; border-radius: 19px; background: var(--accent); color: var(--accent-foreground); }
+.nthawi-copilot-welcome h2 { margin: 5px 0 0; font-size: clamp(23px, 4vw, 29px); line-height: 1.12; font-weight: 600; letter-spacing: -.045em; }
+.nthawi-copilot-welcome > p { color: var(--muted-foreground); font-size: 13px; max-width: 35ch; }
+.nthawi-copilot-suggestions-label { color: var(--muted-foreground); font-size: 11px; font-weight: 650; margin-top: 13px; letter-spacing: .06em; text-transform: uppercase; }
+.nthawi-copilot-suggestions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; width: 100%; }
+.nthawi-copilot-suggestion {
+  position: relative; text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 9px;
+  min-height: 103px; padding: 13px; border: 1px solid var(--border); background: var(--card);
+  border-radius: 13px; color: var(--foreground);
+}
+.nthawi-copilot-suggestion > svg:first-child { color: var(--primary); flex: none; }
+.nthawi-copilot-suggestion-arrow { position: absolute; top: 14px; right: 12px; transform: rotate(-90deg); color: var(--muted-foreground); }
+.nthawi-copilot-suggestion:hover:not(:disabled) { border-color: var(--ring); background: var(--accent); }
+.nthawi-copilot-suggestion strong { display: block; font-size: 13px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.nthawi-copilot-suggestion small { display: block; margin-top: 3px; color: var(--muted-foreground); font-size: 11px; line-height: 1.4; }
+.nthawi-copilot-message { display: flex; align-items: flex-start; gap: 9px; max-width: 100%; overflow-wrap: anywhere; }
+.nthawi-copilot-message-avatar {
+  flex: none; display: grid; place-items: center; width: 29px; height: 29px;
+  border-radius: 10px; background: var(--accent); color: var(--accent-foreground); margin-top: 2px;
+}
+.nthawi-copilot-message-body { min-width: 0; max-width: 100%; }
+.nthawi-copilot-message-body small { display: block; font-size: 11px; font-weight: 650; color: var(--muted-foreground); margin-bottom: 5px; }
+.nthawi-copilot-message-body p { margin: 0; white-space: pre-wrap; font-size: 14px; line-height: 1.65; }
+.nthawi-copilot-message.user { align-self: flex-end; max-width: 87%; }
+.nthawi-copilot-message.user .nthawi-copilot-message-body small { text-align: right; }
+.nthawi-copilot-message.user .nthawi-copilot-message-body p {
+  padding: 10px 14px; border-radius: 15px 15px 4px 15px;
+  background: var(--accent); color: var(--accent-foreground);
+}
+.nthawi-copilot-preview { border: 1px solid var(--border); border-radius: 15px; padding: 14px; background: var(--card); overflow-wrap: anywhere; }
+.nthawi-copilot-preview-heading { display: flex; gap: 9px; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.nthawi-copilot-preview-heading > svg { flex: none; color: var(--primary); }
+.nthawi-copilot-preview-heading strong { font-size: 14px; }
+.nthawi-copilot-preview-heading small { display: block; color: var(--muted-foreground); font-size: 11px; }
+.nthawi-copilot-preview ul { list-style: disc; padding: 0 0 0 18px; margin: 12px 0; font-size: 13px; }
 .nthawi-copilot-preview li { margin: 6px 0; }
-.nthawi-copilot-composer { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.nthawi-copilot-composer textarea { flex: 1; min-width: 0; resize: none; border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 25%, transparent); border-radius: 10px; padding: 10px; font: inherit; background: transparent; }
-.nthawi-copilot-composer button { flex-shrink: 0; min-height: 44px; min-width: 44px; }
+.nthawi-copilot-preview > p { color: var(--muted-foreground); font-size: 12px; margin-bottom: 12px; }
+.nthawi-copilot-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.nthawi-copilot-button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 44px; padding: 9px 15px; border-radius: 10px; font-weight: 650; font-size: 13px; border: 1px solid transparent; }
+.nthawi-copilot-button.primary-action, .nthawi-copilot-send { background: var(--primary); color: var(--primary-foreground); }
+.nthawi-copilot-button.primary-action:hover:not(:disabled), .nthawi-copilot-send:hover:not(:disabled) { background: var(--primary-hover); }
+.nthawi-copilot-button.secondary-action { background: var(--card); color: var(--foreground); border-color: var(--border); }
+.nthawi-copilot-button.secondary-action:hover:not(:disabled) { background: var(--muted); }
+.nthawi-copilot-pending { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--muted-foreground); }
+.nthawi-copilot-spinner { display: inline-block; flex: none; width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: nthawi-copilot-spin .9s linear infinite; }
+@keyframes nthawi-copilot-spin { to { transform: rotate(360deg); } }
+.nthawi-copilot-notice { padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; color: var(--foreground); background: var(--card); font-size: 13px; overflow-wrap: anywhere; }
+.nthawi-copilot-notice.error { border-color: color-mix(in srgb, var(--destructive), var(--border) 65%); color: var(--destructive); }
+.nthawi-copilot-footer { flex-shrink: 0; padding: 12px 14px 0; border-top: 1px solid var(--border); background: var(--card); }
+.nthawi-copilot-composer-note { font-size: 12px; color: var(--muted-foreground); margin: 0 0 8px; }
+.nthawi-copilot-composer { display: flex; flex-direction: column; border: 1px solid var(--input); border-radius: 15px; padding: 9px 9px 7px 12px; background: var(--card); }
+.nthawi-copilot-composer:focus-within { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring), transparent 83%); }
+.nthawi-copilot-composer textarea { width: 100%; min-height: 48px; max-height: 104px; resize: none; border: 0; padding: 4px 2px; font: inherit; font-size: 16px; line-height: 1.4; background: transparent; color: var(--foreground); }
+.nthawi-copilot-composer textarea:focus-visible { outline: none; }
+.nthawi-copilot-composer textarea::placeholder { color: var(--muted-foreground); }
+.nthawi-copilot-composer-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.nthawi-copilot-keyboard-hint { font-size: 10px; color: var(--muted-foreground); }
+.nthawi-copilot-send { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; flex: none; border: 0; border-radius: 12px; }
+.nthawi-copilot-privacy { display: flex; align-items: flex-start; justify-content: center; gap: 5px; padding: 10px 14px 13px; font-size: 10px; color: var(--muted-foreground); background: var(--card); flex-shrink: 0; }
+.nthawi-copilot-privacy > svg { flex: none; margin-top: 1px; }
+.nthawi-copilot-availability { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe center; align-items: center; text-align: center; gap: 12px; padding: 24px; overflow-wrap: anywhere; }
+.nthawi-copilot-state-icon { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 18px; color: var(--accent-foreground); background: var(--accent); flex: none; }
+.nthawi-copilot-availability strong { font-size: 16px; line-height: 1.35; }
+.nthawi-copilot-availability p { color: var(--muted-foreground); font-size: 13px; max-width: 35ch; }
 
 /* Floating assistant launcher stays separate from the header and below modal overlays. */
 [data-slot="dialog-trigger"].nthawi-copilot-launcher {
@@ -266,12 +362,20 @@
 .employee-shell:has(.nthawi-copilot-launcher) .workspace-content {
   padding-bottom: calc(88px + env(safe-area-inset-bottom));
 }
-.nthawi-copilot-availability {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
-  padding: 16px; border: 1px solid var(--border); border-radius: 12px;
-  color: var(--foreground); overflow-wrap: anywhere;
-}
+
 @media (max-width: 640px) {
+  [data-slot="dialog-content"].nthawi-copilot-panel {
+    inset: 0; width: 100%; max-width: 100%; height: 100%; max-height: 100%;
+    height: 100dvh; max-height: 100dvh;
+    border-radius: 0; border: 0; padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+  }
+  .nthawi-copilot-heading { padding: 11px 12px 9px; gap: 7px; }
+  .nthawi-copilot-meta { padding: 0 14px 9px; }
+  .nthawi-copilot-log { padding: 17px 14px; }
+  .nthawi-copilot-keyboard-hint { display: none; }
+  .nthawi-copilot-footer { padding: 9px 10px 0; }
+  .nthawi-copilot-privacy { padding: 8px 10px 10px; }
   [data-slot="dialog-trigger"].nthawi-copilot-launcher {
     right: max(12px, env(safe-area-inset-right));
     bottom: calc(12px + env(safe-area-inset-bottom));
@@ -281,6 +385,17 @@
     bottom: calc(104px + env(safe-area-inset-bottom));
   }
 }
+@media (max-width: 340px) {
+  .nthawi-copilot-pilot { display: none; }
+  .nthawi-copilot-suggestions { grid-template-columns: 1fr; }
+  .nthawi-copilot-suggestion { min-height: 80px; }
+}
+@media (max-height: 520px) {
+  .nthawi-copilot-meta { padding-bottom: 6px; }
+  .nthawi-copilot-heading { padding-top: 6px; padding-bottom: 6px; }
+  .nthawi-copilot-composer textarea { min-height: 32px; }
+  .nthawi-copilot-composer-note { display: none; }
+}
 @media print {
-  .nthawi-copilot-launcher, .nthawi-copilot-panel { display: none !important; }
+  .nthawi-copilot-launcher, .nthawi-copilot-panel, .nthawi-copilot-backdrop { display: none !important; }
 }
