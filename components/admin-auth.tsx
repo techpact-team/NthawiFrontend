@@ -49,8 +49,8 @@ export function AdminActivate({ token }: { token: string }) {
   )
 
   useEffect(() => {
-    if (preview.data) stripUrlToken()
-  }, [preview.data])
+    if (activeToken) stripUrlToken()
+  }, [activeToken])
 
   useEffect(() => {
     if (!enrolment?.otpauthUri) return

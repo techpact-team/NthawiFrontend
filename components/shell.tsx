@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import {
   Activity,
+  ArrowLeft,
   BadgeCheck,
   Bell,
   BookOpen,
@@ -122,7 +123,7 @@ export function SignOut() {
           ? await run((api) => api.signOut(), { onError: () => {} })
           : null
         const confirmed = response?.ok === true || Boolean(response && isUnauthenticatedError(response.error))
-        if (!confirmed) localStorage.setItem(LOCAL_SIGN_OUT, '1')
+        if (!confirmed) localStorage.setItem(LOCAL_SIGN_OUT, crypto.randomUUID())
         for (const key of drafts) localStorage.removeItem(key)
         await purgeOfflineDrafts(session.user.id).catch(() => {
           window.alert('Could not clear all offline storage. Clear Nthawi site data before sharing this device.')
@@ -204,6 +205,11 @@ export function Shell({
   const base =
     area === 'workspace' ? `/workspace/${encodeURIComponent(effectiveSlug)}` : `/${area}`
   const sub = path.slice(base.length + 1)
+  const parent = area === 'workspace' && /^(workplaces|employees|schedules)\//.test(sub)
+    ? sub.split('/')[0]
+    : area === 'employee' ? 'home' : 'dashboard'
+  const backTo = area === 'workspace' && sub === 'attendance/corrections' && params.has('request')
+    ? 'notifications' : parent
   const search = params.get('q')?.trim() || ''
 
   if (
@@ -397,6 +403,11 @@ export function Shell({
             </div>}
           </header>
           <main id="content" className="workspace-content" key={`${session.user.id}:${effectiveSlug}:${base}:${sub}`}>
+            {sub !== backTo && !(area === 'employee' && sub === 'clock') && (
+              <Link href={`${base}/${backTo}`} className="text-link return-link" data-print-hide>
+                <ArrowLeft size={16} aria-hidden /> Back to {backTo}
+              </Link>
+            )}
             {!(area === 'employee' && sub === 'profile') && <p className="workspace-label">
               <BadgeCheck size={14} />
               {name}

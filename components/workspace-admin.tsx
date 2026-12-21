@@ -207,7 +207,8 @@ export function Notifications() {
     [filter, setFilter] = useState('')
   if (waiting(q, org)) return <Wait queries={[q, org]} />
   const unreadCount = q.data!.filter((n) => !n.readAt).length
-  const items = q.data!.filter((n) => !filter || !n.readAt)
+  const items = q.data!.filter(n => filter === 'unread' ? !n.readAt
+    : filter === 'corrections' ? n.kind === 'correction_request' : true)
   return (
     <>
       <Heading
@@ -228,20 +229,22 @@ export function Notifications() {
           value={filter}
           set={setFilter}
           all="All notifications"
-          options={[['unread', 'Unread only']]}
+          options={[['unread', 'Unread only'], ['corrections', 'Attendance corrections']]}
         />
         {!items.length && <Empty>No notifications to show.</Empty>}
         {items.map((n) => (
-          <article className="list-item" key={n.id}>
-            <h3>{n.title}</h3>
+          <article className="inbox-item" data-unread={!n.readAt} key={n.id}>
+            <div>
+            <h3>{n.title.replace(/[._]/g, ' ')}</h3>
             <small>
               {formatDateTime(n.createdAt, org.data!.timezone)} · {n.readAt ? 'Read' : 'Unread'}
             </small>
-            <p>{n.body}</p>
+            {!n.body.includes('See the corresponding workspace record.') && <p>{n.body}</p>}
+            </div>
             <div className="row">
               {n.target && (
                 <Link className="text-link" href={`${base}/${n.target}`}>
-                  View details →
+                  {n.kind === 'correction_request' ? 'View correction →' : 'View details →'}
                 </Link>
               )}
               {!n.readAt && (

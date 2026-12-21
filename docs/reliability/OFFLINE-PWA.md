@@ -25,7 +25,7 @@ No endpoint was invented. If the backend later supports Model A, the sync engine
 | Device (WebAuthn) registration | No | |
 | Submitting saved times | On reconnection | As correction requests for employer review |
 
-## Service worker caching rules (`public/sw.js`, cache `nthawi-public-v9`)
+## Service worker caching rules (`public/sw.js`, cache `nthawi-public-v10`)
 
 | Resource | Behaviour |
 |---|---|
@@ -83,6 +83,7 @@ Background Sync is deliberately not used: it cannot authenticate the user, and i
 
 - Every read filters by the full scope key, so another account's drafts are never listed or submitted.
 - Sign-out (menu or account page) warns about unsent times, then purges the current user's drafts and permit. If purging fails, the user is told to clear site data.
+- Offline sign-out records a local marker and stops session restoration. The HttpOnly cookie may still be valid on the server. The app retries logout on reconnect, when the page reopens and before a new login. It clears the marker after successful revocation or an unauthenticated response. If the app stays closed, revocation waits until it reopens or the session expires.
 - Sign-in, sign-out and organisation switching clear the permit. A permit that no longer matches the session's memberships is cleared automatically.
 - If the server session cannot be confirmed, the sync engine asks the original employee to sign in again and keeps the drafts.
 

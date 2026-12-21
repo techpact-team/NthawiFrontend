@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from 'react'
 import { mutate } from 'swr'
+import { DATA_SOURCE } from './client'
+import { watchActivity, watchPendingSignOut } from './session-lifecycle'
 
 import { isTransientNetworkError, isUnauthenticatedError } from '@/lib/api/errors'
 import { clearCache, clearTenantCache, LOCAL_SIGN_OUT, QueryIdentity, SESSION_CHANGE, useSession } from '@/lib/api/hooks'
@@ -82,6 +84,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   const session = status === 'authenticated' ? query.data! : null
+  useEffect(watchPendingSignOut, [])
+  const ordinaryUser = session && !session.platformAdmin ? session.user.id : null
+  useEffect(() => {
+    if (!ordinaryUser || DATA_SOURCE !== 'api') return
+    return watchActivity(() => { void mutate(['session']) })
+  }, [ordinaryUser])
   useEffect(() => {
     const permit = readPermit()
     if (permit && (status === 'unauthenticated' || (session && (session.user.id !== permit.userId ||

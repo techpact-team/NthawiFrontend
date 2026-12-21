@@ -1,6 +1,8 @@
 'use client'
 
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { ChevronDown } from 'lucide-react'
 import type { CorrectionRequest, CorrectionType, Employee } from '@/lib/domain/types'
 import { formatDate, formatDateTime, formatTime } from '@/lib/time'
 import { invalidate, useCorrections, useEmployees, useOrganisation } from '@/lib/api/hooks'
@@ -164,44 +166,66 @@ export function CorrectionList({
   employees = [],
   timezone,
   review = false,
+  selected,
 }: {
   requests: CorrectionRequest[]
   employees?: Employee[]
   timezone: string
   review?: boolean
+  selected?: string | null
 }) {
   const { slug, session } = useShell()
+  const target = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (selected && target.current) {
+      target.current.open = true
+      target.current.scrollIntoView({ block: 'center' })
+      target.current.querySelector('summary')?.focus({ preventScroll: true })
+    }
+  }, [selected])
   if (!requests.length) return <Empty>No correction requests.</Empty>
   return (
-    <div>
+    <div className="review-list">
       {requests.map((r) => {
         const isSelf = Boolean(r.requestedBy && r.requestedBy === session.user.id)
         const requesterName = employees.find((e) => e.id === r.employeeId)?.fullName
-        const detailsLines = uniqueReasonLines(r.reason, r.supportingInfo)
+        const displayName = requesterName || (isSelf ? 'You' : 'Employee')
+        const detailsLines = uniqueReasonLines(r.reason, r.supportingInfo).map(line =>
+          line.startsWith('Offline ') ? line.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g,
+            value => Number.isFinite(Date.parse(value)) ? formatDateTime(value, timezone) : value) : line)
         return (
-          <details className="request" key={r.id}>
+          <details className="request" key={r.id} ref={selected === r.id ? target : undefined}>
             <summary>
-              {requesterName && `${requesterName} · `}<time dateTime={r.date}>{formatDate(r.date, 'numeric')}</time> · {human(r.type)} <Status value={r.status} />
+              <span className="review-person"><strong>{displayName}</strong>
+                <time dateTime={r.date}>{formatDate(r.date, 'numeric')}</time>
+              </span>
+              <span className="review-type">{human(r.type)}</span>
+              <Status value={r.status} />
+              <ChevronDown aria-hidden size={18} />
             </summary>
-            {detailsLines.map((line, index) => (
-              <p key={index}>{line}</p>
-            ))}
-            <dl className="facts">
-              <dt>Original in / out</dt>
-              <dd>
-                {formatTime(r.originalCheckInAt, timezone)} /{' '}
-                {formatTime(r.originalCheckOutAt, timezone)}
-              </dd>
-              <dt>Proposed in / out</dt>
-              <dd>
-                {r.proposedCheckIn || 'Unchanged'} / {r.proposedCheckOut || 'Unchanged'}
-              </dd>
-            </dl>
+            <div className="review-body">
+            <h3>Reason for the request</h3>
+            {detailsLines.map((line, index) => <p key={index}>{line}</p>)}
+            <table className="time-compare">
+              <caption>Shift times · {timezone.replaceAll('_', ' ')}</caption>
+              <thead><tr><th scope="col">Record</th><th scope="col">Check-in</th><th scope="col">Check-out</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Original</th>
+                  <td>{r.originalCheckInAt ? formatTime(r.originalCheckInAt, timezone) : 'Missing'}</td>
+                  <td>{r.originalCheckOutAt ? formatTime(r.originalCheckOutAt, timezone) : 'Missing'}</td>
+                </tr>
+                <tr><th scope="row">Proposed</th>
+                  <td>{r.proposedCheckIn || 'Unchanged'}</td>
+                  <td>{r.proposedCheckOut || 'Unchanged'}</td>
+                </tr>
+              </tbody>
+            </table>
             <ol className="history">
               {r.history.map((h, i) => (
                 <li key={i}>
                   <strong>{human(h.action)}</strong> ·{' '}
-                  {h.actorName === session.user.id ? session.user.fullName : h.actorName} ·{' '}
+                  {h.actorName === session.user.id ? session.user.fullName
+                    : /^[0-9a-f-]{36}$/i.test(h.actorName) ? (h.action === 'submitted' ? displayName : 'Reviewer') : h.actorName} ·{' '}
                   {formatDateTime(h.at, timezone)} {h.note && <p>{h.note}</p>}
                 </li>
               ))}
@@ -258,6 +282,7 @@ export function CorrectionList({
                       button="Record decision"
                       refresh={[
                         'corrections',
+                        'notifications',
                         'attendance',
                         'attendance-live',
                         'attendance-records',
@@ -274,6 +299,7 @@ export function CorrectionList({
                 </Modal>
               )
             )}
+            </div>
           </details>
         )
       })}
@@ -285,7 +311,12 @@ export function Corrections() {
     q = useCorrections(slug),
     employees = useEmployees(slug),
     org = useOrganisation(slug)
+  const selected = useSearchParams().get('request')
+  const [filter, setFilter] = useState('all')
   if (waiting(q, employees, org)) return <Wait queries={[q, employees, org]} />
+  const all = q.data!
+  const visible = all.filter(r => filter === 'all' || r.status === filter)
+    .sort((a,b) => Number(b.status === 'pending') - Number(a.status === 'pending'))
   return (
     <>
       <Heading
@@ -293,8 +324,16 @@ export function Corrections() {
         note="Compare the original record with the requested times before recording a decision."
       />
       <Panel title="Requests and decisions">
+        <div className="review-filters" role="group" aria-label="Filter correction requests">
+          {['all', 'pending', 'approved', 'rejected'].map(status =>
+            <button key={status} type="button" aria-pressed={filter === status} onClick={() => setFilter(status)}>
+              {human(status)} <span>{status === 'all' ? all.length : all.filter(r => r.status === status).length}</span>
+            </button>)}
+        </div>
+        {selected && !all.some(r => r.id === selected) && <p role="status">This request is no longer available.</p>}
         <CorrectionList
-          requests={q.data!}
+          selected={selected}
+          requests={visible}
           employees={employees.data!}
           timezone={org.data!.timezone}
           review

@@ -90,7 +90,7 @@ test('production service worker caches only public assets and API responses rema
     ))).flat()
     return { names, paths }
   })
-  expect(cached.names).toContain('nthawi-public-v9')
+  expect(cached.names).toContain('nthawi-public-v10')
   expect(cached.paths).toEqual(expect.arrayContaining([
     '/offline.html', '/offline.js', '/nthawi.svg', '/nthawi-192.png', '/nthawi-512.png',
     '/offline-attendance.html', '/offline-attendance.css', '/offline-attendance.mjs', '/offline-store.mjs',
@@ -105,8 +105,16 @@ test('production service worker caches only public assets and API responses rema
   expect(pageResponse.headers()['permissions-policy']).toContain('geolocation=(self)')
 })
 
-test('employee Profile has only Sign out and offline sign-out makes no server-revocation claim', async ({ page, context }) => {
+test('employee offline sign-out retries on reconnect and clears the pending marker', async ({ page, context }) => {
   let logoutCalls = 0
+  let droppedProbe = false
+  await page.route('**/sign-in', route => {
+    if (!droppedProbe && route.request().method() === 'HEAD') {
+      droppedProbe = true
+      return route.abort('failed')
+    }
+    return route.continue()
+  })
   await page.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path === '/auth/me') return route.fulfill(json(200, {
@@ -130,8 +138,13 @@ test('employee Profile has only Sign out and offline sign-out makes no server-re
 
   await context.setOffline(true)
   await content.getByRole('button', { name: 'Sign out' }).click()
-  await expect(page.getByText(/Signed out on this device\. Server sign-out could not be confirmed\./)).toBeVisible()
+  await expect(page.getByText(/Signed out on this device\. Server sign-out will finish/)).toBeVisible()
   expect(logoutCalls).toBe(0)
+  await context.setOffline(false)
+  await expect.poll(() => logoutCalls).toBe(1)
+  expect(droppedProbe).toBe(true)
+  await expect(page).toHaveURL(/\/sign-in$/)
+  expect(await page.evaluate(() => localStorage.getItem('nthawi.signed-out'))).toBeNull()
 })
 
 test('session provider distinguishes confirmed 401 from 503 service unavailable', async ({

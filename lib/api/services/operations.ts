@@ -39,7 +39,9 @@ export function mapNotification(item: NotificationResponse): AppNotification {
     body: item.body,
     createdAt: item.createdAt,
     readAt: item.readAt,
-    target: inferNotificationTarget(item.kind),
+    target: item.correctionId
+      ? `attendance/corrections?request=${encodeURIComponent(item.correctionId)}`
+      : inferNotificationTarget(item.kind),
     workplaceId: item.workplaceId ?? undefined,
   }
 }

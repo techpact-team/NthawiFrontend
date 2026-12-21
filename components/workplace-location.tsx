@@ -10,6 +10,7 @@ import type { Workplace, WorkplaceInput } from '@/lib/domain/types'
 import { getIssuedPin } from '@/lib/api/ephemeral-pins'
 import { MAP_STYLE_URL, SATELLITE_STYLE_URL } from '@/lib/config/map'
 import { circlePolygon, isValidLatitude, isValidLongitude } from '@/lib/geo'
+import { useApiAction } from '@/lib/api/hooks'
 import { Action, Panel } from './work-ui'
 import { useShell } from './shell'
 
@@ -370,6 +371,48 @@ function BoundaryMap({
     </>
   )
 }
+function RevealPin({ id, version }: { id: string; version: string }) {
+  const { slug } = useShell()
+  const { run, pending } = useApiAction()
+  const [result, setResult] = useState<{ pin: string | null } | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!result?.pin) return
+    const hide = () => setResult(null)
+    const timer = setTimeout(hide, 60_000)
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', hide)
+    }
+  }, [result])
+  if (result?.pin) return <div className="row">
+    <p>Current PIN: <strong>{result.pin}</strong></p>
+    <button type="button" className="btn outline" onClick={() => setResult(null)}>Hide PIN</button>
+  </div>
+  if (result) return <p role="status">This older PIN still works. Its digits cannot be displayed. If you lost it, regenerate only the PIN once to make future viewing available.</p>
+  return <form className="pin-reveal" onSubmit={async event => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const password = String(new FormData(form).get('password'))
+    form.reset()
+    setError('')
+    const reply = await run(api => api.revealWorkplacePin(slug, id, password), {
+      onError: error => setError(error instanceof Error && 'status' in error && error.status === 403
+        ? 'Check your account password and owner access.' : 'Unable to show the PIN. Try again later.'),
+    })
+    if (reply.ok) {
+      if (reply.data.updatedAt !== version) setError('Credentials changed. Refresh the workplace before continuing.')
+      else setResult(reply.data)
+    }
+  }}>
+    <p>Workplace PIN is hidden after creation. Confirm your account password to view the same PIN for one minute.</p>
+    <label className="field">Account password<input type="password" name="password" autoComplete="current-password" required maxLength={128} /></label>
+    {error && <p role="alert">{error}</p>}
+    <button type="submit" className="btn outline" disabled={pending}>{pending ? 'Checking…' : 'Show PIN'}</button>
+  </form>
+}
+
 export function Poster({ workplace: w }: { workplace: Workplace }) {
   const { slug } = useShell(),
     [image, setImage] = useState(''),
@@ -394,6 +437,7 @@ export function Poster({ workplace: w }: { workplace: Workplace }) {
   const visiblePin = getIssuedPin(w.id, w.credentials.updatedAt) ?? w.credentials.pin
   return (
     <Panel title="Workplace credentials">
+      <p>The QR code and PIN have no automatic expiry. Use the same codes until you replace them, delete the workplace or deactivate the last owner account.</p>
       <div className="poster" data-poster>
         <b>Nthawi / Time clock</b>
         <h2>{w.name}</h2>
@@ -439,15 +483,11 @@ export function Poster({ workplace: w }: { workplace: Workplace }) {
               Current PIN: <strong>{visiblePin}</strong>
             </p>
             <p className="caption">
-              Record this 5-digit PIN now. For security, the API only returns the PIN when a
-              workplace is created or credentials are rotated.
+              You can view this PIN again with your account password.
             </p>
           </>
         ) : (
-          <p>
-            Workplace PIN is hidden after creation for security. Rotate the PIN to issue a new
-            5-digit code.
-          </p>
+          <RevealPin key={w.credentials.updatedAt} id={w.id} version={w.credentials.updatedAt} />
         )}
         <div className="row">
           <Action

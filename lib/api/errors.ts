@@ -92,6 +92,7 @@ const contractCodes = [
   'EMPLOYEE_EMAIL_EXISTS',
   'EMPLOYEE_ID_CONFLICT',
   'EMPLOYEE_EMAIL_LOCKED',
+  'WORKPLACE_IN_USE',
   'WORKPLACE_UNAVAILABLE',
   'SCHEDULE_UNAVAILABLE',
   'EMPLOYEE_REQUEST_CONFLICT',
@@ -242,6 +243,11 @@ export const httpErrorCopy: Record<ApiHttpErrorCode, ErrorCopy> & {
       code: 'EMPLOYEE_EMAIL_LOCKED',
       title: 'Employee email cannot be changed',
       description: 'The email of an employee with an accepted invitation cannot be changed here.',
+    },
+    WORKPLACE_IN_USE: {
+      code: 'WORKPLACE_IN_USE',
+      title: 'Employees are still clocked in',
+      description: 'Close open attendance sessions before deleting this workplace.',
     },
     WORKPLACE_UNAVAILABLE: {
       code: 'WORKPLACE_UNAVAILABLE',

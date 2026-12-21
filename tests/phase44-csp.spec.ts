@@ -69,7 +69,17 @@ test('public, owner, map and employee pages raise no CSP violations', async ({ b
   await owner.page.getByRole('link', { name: 'Market Stall' }).click()
   await owner.page.getByRole('button', { name: 'View map' }).click()
   await expect(owner.page.locator('.map canvas')).toBeVisible()
-  await owner.page.waitForLoadState('networkidle')
+  // When the tile service is unreachable, Chromium can leave the MapLibre
+  // worker request open after the coordinate fallback has already appeared.
+  const fallback = owner.page.getByText('The map couldn’t load.', { exact: true })
+  await Promise.race([
+    owner.page.waitForLoadState('networkidle'),
+    fallback.waitFor({ state: 'visible' }),
+  ])
+  if (await fallback.isVisible()) {
+    await expect(owner.page.getByRole('img', { name: /Coordinate preview of the saved workplace/ })).toBeVisible()
+    await expect(owner.page.getByRole('link', { name: /View pin on OpenStreetMap/ })).toBeVisible()
+  }
   expect(await violations(owner.page), 'workplace map').toEqual([])
   await owner.context.close()
 
