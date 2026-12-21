@@ -106,6 +106,8 @@ export interface NthawiApi {
   getWorkplace(slug: string, id: ID): Promise<Workplace>
   createWorkplace(slug: string, input: WorkplaceInput): Promise<Workplace>
   updateWorkplace(slug: string, id: ID, input: WorkplaceInput): Promise<Workplace>
+  deleteWorkplace(slug: string, id: ID): Promise<void>
+  revealWorkplacePin(slug: string, id: ID, password: string): Promise<{ pin: string | null; updatedAt: string }>
   regenerateWorkplaceCredential(
     slug: string,
     id: ID,

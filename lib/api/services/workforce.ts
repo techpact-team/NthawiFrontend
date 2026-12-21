@@ -240,6 +240,16 @@ export const workforceService = {
     return mapWorkplace(row)
   },
 
+  async deleteWorkplace(org: string, id: ID): Promise<void> {
+    await getApiClient().request('/organisations/{org}/workplaces/{id}', 'delete', { pathParams: { org, id } })
+  },
+
+  async revealWorkplacePin(org: string, id: ID, password: string) {
+    return getApiClient().request('/organisations/{org}/workplaces/{id}/reveal-pin', 'post', {
+      pathParams: { org, id }, body: { password },
+    })
+  },
+
   async regenerateWorkplaceCredential(
     org: string,
     id: ID,

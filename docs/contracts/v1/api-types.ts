@@ -5,7 +5,7 @@ export interface components {
     "status": "ok";
   };
     "ApiErrorDetailResponse": {
-    "code": "INVALID_INPUT" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "TOO_LARGE" | "UNAVAILABLE" | "REQUEST_TIMEOUT" | "SERVER_ERROR" | "SESSION_EXPIRED" | "RECENT_LOGIN_REQUIRED" | "ATTENDANCE_VERIFICATION_FAILED" | "CREDENTIAL_PENDING" | "CREDENTIAL_REVOKED" | "INVALID_REGISTRATION_CODE" | "INVALID_REGISTRATION_RESPONSE" | "REGISTRATION_CHALLENGE_INVALID" | "SUPERVISED_REGISTRATION_REQUIRED" | "REPLACEMENT_REQUEST_REQUIRED" | "BACKUP_ELIGIBLE_CREDENTIAL" | "CREDENTIAL_STATE_CONFLICT" | "WORKPLACE_VERIFICATION_FAILED" | "STALE_LOCATION" | "INVITATION_EXPIRED" | "INVITATION_INVALID" | "INVITATION_REVOKED" | "INVITATION_ALREADY_USED" | "INACTIVE_EMPLOYEE" | "DEVICE_REGISTRATION_REQUIRED" | "CORRECTION_REQUEST_CONFLICT" | "CORRECTION_ALREADY_PENDING" | "NO_SHIFT_FOR_CORRECTION" | "EMPLOYEE_HAS_ACTIVE_DEPENDENCIES" | "PLATFORM_INVITATION_INVALID" | "PLATFORM_INVITATION_EXPIRED" | "PLATFORM_INVITATION_REVOKED" | "PLATFORM_INVITATION_ALREADY_USED" | "PLATFORM_ADMIN_EXISTS" | "LAST_ADMIN_PROTECTED" | "RATE_LIMITED" | "EMPLOYEE_LIMIT_REACHED" | "WORKPLACE_LIMIT_REACHED" | "EMPLOYEE_EMAIL_EXISTS" | "EMPLOYEE_ID_CONFLICT" | "EMPLOYEE_EMAIL_LOCKED" | "WORKPLACE_UNAVAILABLE" | "SCHEDULE_UNAVAILABLE" | "EMPLOYEE_REQUEST_CONFLICT" | "CONCURRENT_UPDATE" | "EMPLOYEE_NOT_INVITABLE" | "ATTENDANCE_REQUEST_CONFLICT";
+    "code": "INVALID_INPUT" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "TOO_LARGE" | "UNAVAILABLE" | "REQUEST_TIMEOUT" | "SERVER_ERROR" | "SESSION_EXPIRED" | "RECENT_LOGIN_REQUIRED" | "ATTENDANCE_VERIFICATION_FAILED" | "CREDENTIAL_PENDING" | "CREDENTIAL_REVOKED" | "INVALID_REGISTRATION_CODE" | "INVALID_REGISTRATION_RESPONSE" | "REGISTRATION_CHALLENGE_INVALID" | "SUPERVISED_REGISTRATION_REQUIRED" | "REPLACEMENT_REQUEST_REQUIRED" | "BACKUP_ELIGIBLE_CREDENTIAL" | "CREDENTIAL_STATE_CONFLICT" | "WORKPLACE_VERIFICATION_FAILED" | "STALE_LOCATION" | "INVITATION_EXPIRED" | "INVITATION_INVALID" | "INVITATION_REVOKED" | "INVITATION_ALREADY_USED" | "INACTIVE_EMPLOYEE" | "DEVICE_REGISTRATION_REQUIRED" | "CORRECTION_REQUEST_CONFLICT" | "CORRECTION_ALREADY_PENDING" | "NO_SHIFT_FOR_CORRECTION" | "EMPLOYEE_HAS_ACTIVE_DEPENDENCIES" | "PLATFORM_INVITATION_INVALID" | "PLATFORM_INVITATION_EXPIRED" | "PLATFORM_INVITATION_REVOKED" | "PLATFORM_INVITATION_ALREADY_USED" | "PLATFORM_ADMIN_EXISTS" | "LAST_ADMIN_PROTECTED" | "RATE_LIMITED" | "EMPLOYEE_LIMIT_REACHED" | "WORKPLACE_IN_USE" | "WORKPLACE_LIMIT_REACHED" | "EMPLOYEE_EMAIL_EXISTS" | "EMPLOYEE_ID_CONFLICT" | "EMPLOYEE_EMAIL_LOCKED" | "WORKPLACE_UNAVAILABLE" | "SCHEDULE_UNAVAILABLE" | "EMPLOYEE_REQUEST_CONFLICT" | "CONCURRENT_UPDATE" | "EMPLOYEE_NOT_INVITABLE" | "ATTENDANCE_REQUEST_CONFLICT";
     "message": string;
   };
     "ApiErrorResponse": {
@@ -232,6 +232,13 @@ export interface components {
     "geofenceEnabled"?: true;
     "timezone"?: string;
     "status"?: "active" | "inactive";
+  };
+    "RevealPinInput": {
+    "password": string;
+  };
+    "RevealPinResponse": {
+    "pin": string | null;
+    "updatedAt": string;
   };
     "EmployeeResponse": {
     "approvedAttendanceDeviceId": string | null;
@@ -821,6 +828,7 @@ export interface components {
     "organisationId": string;
     "membershipId": string;
     "workplaceId": string | null;
+    "correctionId"?: string;
     "outboxId": string;
     "kind": string;
     "title": string;
@@ -1287,6 +1295,66 @@ export interface operations {
           "application/json": components['schemas']["SafeUserResponse"];
         };
       };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "AuthController_renew": {
+    parameters?: {
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    responses: {
+      "204": { content?: never; };
       "400": {
         content: {
           "application/json": components['schemas']["ApiErrorResponse"];
@@ -3005,6 +3073,148 @@ export interface operations {
         };
       };
       "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "WorkplaceController_remove": {
+    parameters?: {
+      path: {
+        "org": string;
+        "id": string;
+      };
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    responses: {
+      "204": { content?: never; };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "500": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "503": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "504": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+    };
+  };
+  "WorkplaceController_reveal": {
+    parameters?: {
+      path: {
+        "org": string;
+        "id": string;
+      };
+      header: {
+        "X-Nthawi-Request": "1";
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components['schemas']["RevealPinInput"];
+      };
+    };
+    responses: {
+      "200": {
+        content: {
+          "application/json": components['schemas']["RevealPinResponse"];
+        };
+      };
+      "400": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "401": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "403": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "404": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "408": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "409": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "413": {
+        content: {
+          "application/json": components['schemas']["ApiErrorResponse"];
+        };
+      };
+      "429": {
         content: {
           "application/json": components['schemas']["ApiErrorResponse"];
         };
@@ -8131,6 +8341,9 @@ export interface paths {
     get: operations["AuthController_me"];
     patch: operations["AuthController_profile"];
   };
+  "/api/v1/auth/renew": {
+    post: operations["AuthController_renew"];
+  };
   "/api/v1/auth/logout": {
     post: operations["AuthController_logout"];
   };
@@ -8195,6 +8408,10 @@ export interface paths {
   "/api/v1/organisations/{org}/workplaces/{id}": {
     get: operations["WorkplaceController_detail"];
     put: operations["WorkplaceController_update"];
+    delete: operations["WorkplaceController_remove"];
+  };
+  "/api/v1/organisations/{org}/workplaces/{id}/reveal-pin": {
+    post: operations["WorkplaceController_reveal"];
   };
   "/api/v1/organisations/{org}/workplaces/{id}/credentials/{kind}": {
     post: operations["WorkplaceController_rotate"];

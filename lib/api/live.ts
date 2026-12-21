@@ -55,6 +55,8 @@ export function createLiveApi(): NthawiApi {
     getWorkplace: workforceService.getWorkplace,
     createWorkplace: workforceService.createWorkplace,
     updateWorkplace: workforceService.updateWorkplace,
+    deleteWorkplace: workforceService.deleteWorkplace,
+    revealWorkplacePin: workforceService.revealWorkplacePin,
     regenerateWorkplaceCredential: workforceService.regenerateWorkplaceCredential,
 
     listSchedules: workforceService.listSchedules,

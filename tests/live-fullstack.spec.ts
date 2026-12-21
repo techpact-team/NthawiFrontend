@@ -88,7 +88,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   expect(swRes.status()).toBe(200)
   const serviceWorker = await swRes.text()
   expect(serviceWorker).toContain("url.pathname.startsWith('/api/v1/')")
-  expect(serviceWorker).toContain("const cacheName = 'nthawi-public-v9'")
+  expect(serviceWorker).toContain("const cacheName = 'nthawi-public-v10'")
   await expect.poll(() => ownerPage.evaluate(() => Boolean(navigator.serviceWorker?.controller))).toBe(true)
   const cachedPublicPaths = await ownerPage.evaluate(async () =>
     (await Promise.all((await caches.keys()).map(async (name) =>
@@ -130,6 +130,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
 
   const activatePath = await waitForEmailLink(request, ownerEmail, '/activate')
   await ownerPage.goto(activatePath)
+  await expect(ownerPage).toHaveURL(/\/activate$/)
   await ownerPage.getByLabel('New password').fill(password)
   await ownerPage.getByRole('button', { name: 'Continue' }).click()
   await expect(ownerPage.getByText('Your account is ready')).toBeVisible()
@@ -416,6 +417,15 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   const pinMatch = (await ownerPage.getByText(/Current PIN:/).textContent())?.match(/(\d{5})/)
   expect(pinMatch?.[1]).toMatch(/^\d{5}$/)
   const workplacePin = pinMatch![1]
+  await ownerPage.reload()
+  await ownerPage.getByText('Manage workplace PIN').click()
+  await ownerPage.getByLabel('Account password').fill(password)
+  await ownerPage.getByRole('button', { name: 'Show PIN' }).click()
+  await expect(ownerPage.getByText(/Current PIN:/)).toContainText(workplacePin)
+  await ownerPage.getByRole('button', { name: 'Hide PIN' }).click()
+  await expect(ownerPage.getByText(/Current PIN:/)).toHaveCount(0)
+  await ownerPage.getByRole('link', { name: 'Back to workplaces' }).click()
+  await expect(ownerPage).toHaveURL(/\/workplaces$/)
 
   // Create Supervisor assigned to Main Gate
   await ownerPage.goto(`/workspace/${orgSlug}/employees`)
@@ -915,6 +925,8 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await supPage.goto(`/workspace/${orgSlug}/attendance/corrections`)
   const reqCard = supPage.locator('.request').filter({ hasText: 'Stayed late locking' })
   await reqCard.locator('summary').click()
+  await expect(reqCard.locator('ol')).toContainText('Thandiwe Phiri')
+  await expect(reqCard.locator('ol')).not.toContainText(/[a-f0-9]{8}-[a-f0-9-]{27}/i)
   await reqCard.getByRole('button', { name: 'Review request' }).click()
   await supPage.getByRole('combobox', { name: 'Decision', exact: true }).selectOption('approved')
   await supPage.getByRole('button', { name: 'Record decision' }).click()
@@ -961,6 +973,7 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await empPage.getByRole('button', { name: 'Send recovery link' }).click()
   const resetPath = await waitForEmailLink(request, employeeEmail, '/reset-password')
   await empPage.goto(resetPath)
+  await expect(empPage).toHaveURL(/\/reset-password$/)
   await empPage.getByLabel('New password').fill(newEmpPassword)
   await empPage.getByRole('button', { name: 'Continue' }).click()
   await expect(empPage.getByText('Your account is ready')).toBeVisible()
@@ -984,6 +997,41 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   // The server session is revoked by sign-out.
   const postSignoutMe = await empContext.request.get('/api/v1/auth/me')
   expect(postSignoutMe.status()).toBe(401)
+
+  // Renew on a real foreground interaction. Signing out offline must not
+  // leave this renewed session usable after the browser comes back online.
+  await empPage.getByLabel('Email address').fill(employeeEmail)
+  await empPage.getByLabel('Password').fill(newEmpPassword)
+  await empPage.getByRole('button', { name: 'Sign in' }).click()
+  await expect(empPage).toHaveURL(/\/employee\/home$/)
+  await empPage.goto('/employee/profile')
+  await expect(profile.getByRole('button', { name: 'Sign out' })).toBeVisible()
+  const renewed = empPage.waitForResponse(r => r.url().endsWith('/auth/renew'))
+  await empPage.keyboard.press('Tab')
+  expect((await renewed).status()).toBe(204)
+  const activeSessions = () => Number(sql(`select count(*) from sessions s join users u on s.user_id=u.id
+    where u.email='${employeeEmail}' and s.revoked_at is null and s.expires_at>now()`))
+  expect(activeSessions()).toBe(1)
+  await empContext.setOffline(true)
+  await profile.getByRole('button', { name: 'Sign out' }).click()
+  await expect(empPage.getByText(/Signed out on this device/)).toBeVisible()
+  expect(activeSessions()).toBe(1)
+  const revoked = empPage.waitForResponse(r => r.url().endsWith('/auth/logout'))
+  await empContext.setOffline(false)
+  expect((await revoked).status()).toBe(204)
+  await expect(empPage).toHaveURL(/\/sign-in$/)
+  expect(activeSessions()).toBe(0)
+  expect((await empContext.request.get('/api/v1/auth/me')).status()).toBe(401)
+
+  // Deleting the unused site must leave the active site available.
+  await ownerPage.goto(`/workspace/${orgSlug}/workplaces`)
+  const annex = ownerPage.getByRole('row').filter({ hasText: 'Kanengo Annex' })
+  await annex.getByRole('button', { name: 'Delete workplace' }).click()
+  await ownerPage.getByRole('dialog').getByRole('button', { name: 'Delete workplace' }).click()
+  await expect(annex).toHaveCount(0)
+  await ownerPage.reload()
+  await expect(ownerPage.getByRole('link', { name: 'Main Gate' })).toBeVisible()
+  await expect(annex).toHaveCount(0)
 
   await ownerContext.close()
   await empContext.close()

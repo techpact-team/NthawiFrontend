@@ -312,7 +312,7 @@ export const useCorrections = (slug: string | null) =>
   useApiQuery(scoped('corrections', slug), (api) => api.listCorrections(slug!))
 
 export const useNotifications = (slug: string | null) =>
-  useApiQuery(scoped('notifications', slug), (api) => api.listNotifications(slug!))
+  useApiQuery(scoped('notifications', slug), (api) => api.listNotifications(slug!), { refreshInterval: 45_000 })
 
 export const useSubscription = (slug: string | null) =>
   useApiQuery(scoped('subscription', slug), (api) => api.getSubscription(slug!))

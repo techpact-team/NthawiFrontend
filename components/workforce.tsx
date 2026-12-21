@@ -318,12 +318,27 @@ function EmployeeAllowance({ slug, base }: { slug: string; base: string }) {
   </section>
 }
 
+function DeleteWorkplace({ id, name, detail = false }: { id: string; name: string; detail?: boolean }) {
+  const { base, slug } = useShell()
+  const router = useRouter()
+  return <Action
+    label="Delete workplace"
+    confirm={`Delete ${name}? This stops its QR code and PIN, ends assignments and removes unrecorded upcoming shifts. Employees and recorded attendance will be kept. This cannot be undone.`}
+    success="Workplace deleted."
+    submit={async api => {
+      await api.deleteWorkplace(slug, id)
+      if (detail) router.replace(`${base}/workplaces`)
+    }}
+    refresh={['workplaces', 'workplace', 'employees', 'employee', 'onboarding', 'dashboard-summary', 'dashboard-analytics', 'attendance', 'my-work', 'schedules']}
+  />
+}
+
 function WorkplacesList({
   link,
 }: {
   link: (href: string, text: string) => Cell
 }) {
-  const { slug } = useShell()
+  const { slug, owner } = useShell()
   const workplacesQuery = useWorkplaces(slug)
   const employeesQuery = useEmployees(slug)
   if (waiting(workplacesQuery, employeesQuery)) {
@@ -341,13 +356,14 @@ function WorkplacesList({
       </Heading>
       <Panel title="Workplace directory">
         <Grid
-          headers={['Workplace', 'Address', 'Employees', 'Geofence', 'Status']}
+          headers={['Workplace', 'Address', 'Employees', 'Geofence', 'Status', ...(owner ? ['Actions'] : [])]}
           rows={workplaces.map((w) => [
             link(`workplaces/${w.id}`, w.name),
             w.address,
             employees.filter((e) => e.workplaceId === w.id && e.status !== 'deactivated' && e.status !== 'removed').length,
             w.geofenceEnabled ? `${w.radiusMeters} m` : 'Disabled',
             badge(w.status),
+            ...(owner ? [{ text: '', view: <DeleteWorkplace id={w.id} name={w.name} /> }] : []),
           ])}
         />
       </Panel>
@@ -682,9 +698,9 @@ function WorkforceWithAttendance({
       <>
         <Heading title={w.name} note={w.address}>
           {owner && (
-            <Modal label="Edit workplace">
+            <div className="row"><Modal label="Edit workplace">
               {(done) => <WorkplaceForm workplace={w} done={done} />}
-            </Modal>
+            </Modal><DeleteWorkplace id={w.id} name={w.name} detail /></div>
           )}
         </Heading>
         <Panel title="Location and boundary">

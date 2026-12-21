@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { ArrowRight, House } from 'lucide-react'
@@ -9,7 +9,8 @@ import { Brand } from './brand'
 import { Form, Modal, Panel, Wait, type FieldSpec } from './work-ui'
 import { DATA_SOURCE, getApi } from '@/lib/api/client'
 import { ApiError, isUnauthenticatedError, isTransientNetworkError } from '@/lib/api/errors'
-import { clearCache, LOCAL_SIGN_OUT } from '@/lib/api/hooks'
+import { finishSignOut } from '@/lib/api/session-lifecycle'
+import { clearCache } from '@/lib/api/hooks'
 import { useAuthSession } from '@/lib/api/session'
 import { pendingKeysForSignOut } from '@/lib/attendance/drafts'
 import { purgeOfflineDrafts } from '@/public/offline-store.mjs'
@@ -32,11 +33,11 @@ const INVITE_TOKEN_PATTERN = /^[0-9a-f-]{36}\.[MS][\w-]{43}$/
 
 export function Account({ mode, token, admin = false, localSignOut = false }: { mode: string; token: string; admin?: boolean; localSignOut?: boolean }) {
   const router = useRouter()
+  const params = useSearchParams()
   const auth = useAuthSession()
   const [message, setMessage] = useState('')
 
-  // Keep the token in component state so it can be removed from the address
-  // bar after a successful preview without losing it for the activation POST.
+  // Keep the token in page memory while removing it from the URL on mount.
   const [activeToken] = useState(() => token.trim())
   const trimmedToken = activeToken
   const liveTokenError =
@@ -59,10 +60,8 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
   )
 
   useEffect(() => {
-    // Token was already used for the read-only preview; do not leave it in
-    // history, logs or third-party Referer headers.
-    if (mode === 'invitation' && invite.data) stripUrlToken()
-  }, [mode, invite.data])
+    if (activeToken && ['activate', 'reset-password', 'invitation'].includes(mode)) stripUrlToken()
+  }, [mode, activeToken])
 
   const fields: FieldSpec[] = []
   if (mode === 'register') {
@@ -130,7 +129,7 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
         </Link>}
         <p className="eyebrow">{mode === 'preview' ? 'Development' : admin ? 'Administration' : 'Accounts'}</p>
         <h1>{admin ? 'Super Admin sign in' : titles[mode]}</h1>
-        {localSignOut && <p className="notice">Signed out on this device. Server sign-out could not be confirmed. Reconnect before signing in again.</p>}
+        {localSignOut && params.has('local-sign-out') && <p className="notice">Signed out on this device. Nthawi will finish signing out on the server when connected.</p>}
         {mode === 'preview' ? (
           <>
             <p>
@@ -265,9 +264,7 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
               submit={async (api, v) => {
                 if (mode === 'sign-in') {
                   try {
-                    if (localStorage.getItem(LOCAL_SIGN_OUT)) {
-                      try { await api.signOut() } catch (error) { if (!isUnauthenticatedError(error)) throw error }
-                    }
+                    await finishSignOut()
                     const session = await api.signIn({
                       email: v.email,
                       password: v.password,

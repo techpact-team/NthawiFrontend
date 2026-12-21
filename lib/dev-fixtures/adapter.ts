@@ -699,6 +699,19 @@ export function createSampleApi(): NthawiApi {
       }, confirmation)
       return copy(Object.assign(workplace, fields))
     },
+    deleteWorkplace: async (slug, id) => {
+      const { organisation } = ownerOnly(slug)
+      const workplace = find(store.workplaces, id, organisation.id)
+      store.workplaces.splice(store.workplaces.indexOf(workplace), 1)
+      for (const employee of employeesOf(organisation.id)) {
+        if (employee.workplaceId === id) employee.workplaceId = null
+      }
+    },
+    revealWorkplacePin: async (slug, id) => {
+      const { organisation } = ownerOnly(slug)
+      const credentials = find(store.workplaces, id, organisation.id).credentials!
+      return { pin: credentials.pin ?? null, updatedAt: credentials.updatedAt }
+    },
     regenerateWorkplaceCredential: async (slug, id, credential) => {
       const { organisation } = ownerOnly(slug)
       const workplace = find(store.workplaces, id, organisation.id)

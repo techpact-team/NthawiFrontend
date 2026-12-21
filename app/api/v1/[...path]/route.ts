@@ -34,11 +34,12 @@ const ALLOWED_ROUTE_PATTERNS: readonly RegExp[] = [
   // Exact Copilot operations; authentication and the pilot allowlist remain in the API.
   /^copilot\/(status|message|confirm|cancel)$/,
   /^plans$/,
-  /^auth\/(register|login|me|logout|deactivate|forgot-password|reset-password|verify-email|invitation|accept-invitation)$/,
+  /^auth\/(register|login|me|renew|logout|deactivate|forgot-password|reset-password|verify-email|invitation|accept-invitation)$/,
   /^organisations$/,
   /^organisations\/[^/]+$/,
   /^organisations\/[^/]+\/(onboarding|audit-logs|workplaces|employees|schedules|attendance|attendance-attempts|corrections|subscription|payments|notifications|exports)$/,
   /^organisations\/[^/]+\/workplaces\/[^/]+$/,
+  /^organisations\/[^/]+\/workplaces\/[^/]+\/reveal-pin$/,
   /^organisations\/[^/]+\/workplaces\/[^/]+\/credentials\/(qr|pin|both)$/,
   /^organisations\/[^/]+\/employees\/[^/]+$/,
   /^organisations\/[^/]+\/employees\/[^/]+\/(status|invitation|activation-link)$/,
