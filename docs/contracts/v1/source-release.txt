@@ -1,8 +1,8 @@
 Contract: Nthawi API v1 - session renewal and workplace lifecycle
 Backend repository: https://github.com/techpact-team/NthawiBackend
-Backend release: Candidate for source-based tests. Before release, pin the verified backend main commit and its published API image digest together.
-Backend branch: fix/nthawi-auth-and-workplace
-Backend commit: e3fe2be064594561a8f93de9c73b5816fa34d3dd
+Backend release: Published and verified main image; immutable digest pinned in frontend-container.yml.
+Backend branch: main
+Backend commit: 8a694fad8fa60a28a7a38c7d7f0848538ae49221
 Snapshot synchronized: 2026-12-22
 OpenAPI SHA-256: eb5d3c099344fd1bb58328f60576072765387d98b086c06f93b490987b71b60a
 Generated types SHA-256: 478ecb174dca2e10e8039fe3d9ae4e391158cfa23cbadd0d6d0b7150e2324ceb
