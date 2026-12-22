@@ -19,9 +19,9 @@ env:
   # Advance this pin and generated contract files together.
   # See docs/contracts/v1/source-release.txt for the matching contract hashes.
   # PR verification builds this source. Update both release pins after the backend publishes.
-  BACKEND_REF: 'e3fe2be064594561a8f93de9c73b5816fa34d3dd'
+  BACKEND_REF: '8a694fad8fa60a28a7a38c7d7f0848538ae49221'
   # Exact immutable release published by the verified backend main workflow.
-  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:e6182f1c842a862a5402d3f43c950c7f83aefcc7b4742422c2f097da65e23450'
+  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:70bf763f1e3d9d01db49277771808e7b5a872d659df2b9c1b180eb816a013957'
 
 jobs:
   verify:
