@@ -58,6 +58,58 @@ function readiness(
   return { attendanceRegistrationState: state, attendanceReady: approved, approvedAttendanceDeviceId: approved ? reference : null }
 }
 
+test('offline PIN check-in keeps the arrival time through reconnection and employer review submission', async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.clock.setFixedTime(new Date('2026-12-04T06:59:00Z')) // 08:59 in Blantyre
+  const shift = shiftContext()
+  const submissions: { proposedCheckIn: string }[] = []
+  await employeeApi(page, async (route, path) => {
+    if (path === todayPath) return route.fulfill({ json: {
+      ...shift,
+      organisation: { ...shift.organisation, pinLength: 5, allowPinEntry: true },
+      employee: { ...shift.employee, ...readiness('registered_and_approved') },
+      records: [{ date: workingDate, scheduledStartAt: '2026-12-04T06:00:00Z',
+        scheduledEndAt: '2026-12-04T15:00:00Z', timezone: shift.organisation.timezone }],
+    } })
+    if (path === org + '/corrections' && route.request().method() === 'POST') {
+      const body = route.request().postDataJSON()
+      submissions.push(body)
+      return route.fulfill({ status: 201, json: { ...body, status: 'pending', history: [] } })
+    }
+    return route.fulfill({ json: path === directoryPath ? [credential('approved')] : [] })
+  })
+  page.on('dialog', dialog => void dialog.accept())
+  await page.goto('/employee/clock')
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker?.controller))).toBe(true)
+  const panel = page.getByRole('region', { name: 'Offline attendance' })
+  await panel.getByRole('button', { name: 'Prepare offline attendance' }).click()
+  await expect(panel).toContainText('Ready offline')
+  await page.getByRole('button', { name: 'Enter PIN' }).click()
+  await page.getByLabel('Workplace PIN').fill('48213')
+  await context.setOffline(true)
+  await page.getByRole('button', { name: 'Check in with PIN' }).click()
+  const saved = panel.getByRole('listitem')
+  await expect(saved).toContainText('Arrival at 08:59')
+  await expect(saved).toContainText('Saved on this device · Waiting to sync')
+  await expect(saved).toBeInViewport({ ratio: 1 })
+  // A fixed navigation bar or floating button must not cover the confirmation.
+  expect(await saved.evaluate(row => {
+    const rect = row.getBoundingClientRect()
+    return [rect.top + 4, rect.bottom - 4].every(y => row.contains(document.elementFromPoint(rect.right - 8, y)))
+  })).toBe(true)
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0)
+  await page.clock.setFixedTime(new Date('2026-12-04T07:05:00Z'))
+  await context.setOffline(false)
+  await page.goto('/employee/home')
+  await expect(saved).toContainText('Arrival at 08:59')
+  await expect(saved).toContainText('Waiting to sync')
+  expect(submissions).toHaveLength(0)
+  await panel.getByRole('button', { name: 'Send saved times for review' }).click()
+  await expect(panel.getByRole('status')).toContainText('submitted for employer review')
+  await expect(panel).not.toContainText('Waiting to sync')
+  expect(submissions.map(body => body.proposedCheckIn)).toEqual(['08:59'])
+})
+
 test('Home uses the organisation-local roster instead of the weekly summary or actual punches', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-03T22:30:00Z')) // Friday in Blantyre.
   let context = shiftContext()

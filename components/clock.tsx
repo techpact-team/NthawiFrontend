@@ -33,6 +33,7 @@ import { usePrecisionLocation } from '@/hooks/use-precision-location'
 import { LocationHelp } from './location-help'
 import { Heading, Panel, Status } from './work-ui'
 import { useShell } from './shell'
+import { OfflineAttendance } from './offline-attendance'
 import { attendanceFailureMessage } from '@/lib/attendance/feedback'
 import { BREAK_APPLIES_AFTER_MINUTES } from '@/lib/attendance/logic'
 import { supportsVerification, verifyCredential, type AssertionRequest } from '@/lib/attendance/security'
@@ -49,65 +50,79 @@ const mark = (name: string) => {
   }
 }
 
-export function Pending({ work }: { work: MyWorkContext }) {
+export function Pending({ work, reveal = false }: { work: MyWorkContext; reveal?: boolean }) {
   const { session } = useShell(),
     key = pendingDraftKey(work.organisation.id, work.employee.id, session.user.id),
     [draft, setDraft] = useState(() => readDraft(key)),
     { run, pending } = useApiAction(),
     [draftError, setDraftError] = useState(''),
     inFlight = useRef(false)
+  const notice = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (reveal) notice.current?.scrollIntoView({ block: 'center' })
+  }, [reveal])
   if (!draft) return null
   return (
-    <div className="notice">
-      <strong>Attendance pending review submission</strong>
+    <div className="notice offline-draft" ref={notice}>
+      <div role="status" aria-atomic="true">
+        <strong className="offline-times">
+          {draft.action === 'check_in' ? 'Check-in' : 'Check-out'} at <time dateTime={draft.at}>{draft.time}</time>
+        </strong>
+        <span className="offline-batch-state">
+          {pending ? 'Sending for employer review…' : 'Saved on this device · Waiting to sync'}
+        </span>
+      </div>
       <p>
-        <time dateTime={draft.date}>{formatDate(draft.date, 'numeric')}</time> · {draft.time} (device time). No verified attendance was recorded.
+        <time dateTime={draft.date}>{formatDate(draft.date, 'numeric')}</time> · Unverified device time.
+        {' '}Send it to your employer for review when you’re online.
       </p>
-      <button
-        className="btn outline"
-        disabled={pending}
-        aria-busy={pending}
-        onClick={async () => {
-          if (inFlight.current || pending) return
-          inFlight.current = true
-          try {
-            const current = readDraft(key)
-            if (!current || current.at !== draft.at || current.action !== draft.action) {
-              setDraftError('This draft changed in another tab. Reload before sending it.')
-              return
+      <div className="row">
+        <button
+          className="btn outline"
+          disabled={pending}
+          aria-busy={pending}
+          onClick={async () => {
+            if (inFlight.current || pending) return
+            inFlight.current = true
+            try {
+              const current = readDraft(key)
+              if (!current || current.at !== draft.at || current.action !== draft.action) {
+                setDraftError('This draft changed in another tab. Reload before sending it.')
+                return
+              }
+              const clientRequestId = current.clientRequestId || crypto.randomUUID()
+              localStorage.setItem(key, JSON.stringify({ ...current, clientRequestId }))
+              setDraftError('')
+              const result = await run(
+                (api) =>
+                  api.createCorrection(work.organisation.slug, {
+                    date: draft.date,
+                    type: 'connection_failed',
+                    reason: `Offline ${draft.action === 'check_in' ? 'check-in' : 'check-out'} captured at ${draft.at} (device time). Please review.`,
+                    ...(draft.action === 'check_in'
+                      ? { proposedCheckIn: draft.time }
+                      : { proposedCheckOut: draft.time }),
+                    clientRequestId,
+                  }),
+                { invalidate: ['my-corrections', 'corrections', 'my-work', 'dashboard-analytics'], success: 'Sent for review' },
+              )
+              if (result.ok) {
+                localStorage.removeItem(key)
+                setDraft(null)
+              }
+            } catch {
+              setDraftError('Could not safely save the request identifier. Your draft was not cleared; retry when storage is available.')
+            } finally {
+              inFlight.current = false
             }
-            const clientRequestId = current.clientRequestId || crypto.randomUUID()
-            localStorage.setItem(key, JSON.stringify({ ...current, clientRequestId }))
-            setDraftError('')
-            const result = await run(
-              (api) =>
-                api.createCorrection(work.organisation.slug, {
-                  date: draft.date,
-                  type: 'connection_failed',
-                  reason: `Offline ${draft.action === 'check_in' ? 'check-in' : 'check-out'} captured at ${draft.at} (device time). Please review.`,
-                  ...(draft.action === 'check_in'
-                    ? { proposedCheckIn: draft.time }
-                    : { proposedCheckOut: draft.time }),
-                  clientRequestId,
-                }),
-              { invalidate: ['my-corrections', 'corrections', 'my-work', 'dashboard-analytics'], success: 'Sent for review' },
-            )
-            if (result.ok) {
-              localStorage.removeItem(key)
-              setDraft(null)
-            }
-          } catch {
-            setDraftError('Could not safely save the request identifier. Your draft was not cleared; retry when storage is available.')
-          } finally {
-            inFlight.current = false
-          }
-        }}
-      >
-        {pending ? 'Sending…' : 'Send for review'}
-      </button>{' '}
-      <Link className="text-link" href="/employee/history">
-        View requests
-      </Link>
+          }}
+        >
+          {pending ? 'Sending…' : 'Send for review'}
+        </button>
+        <Link className="text-link" href="/employee/history">
+          View requests
+        </Link>
+      </div>
       {draftError && <p role="alert" className="error">{draftError}</p>}
     </div>
   )
@@ -222,6 +237,7 @@ export function Clock({
     [expired, setExpired] = useState(false),
     [pendingRequestId, setPendingRequestId] = useState<string | null>(() => localStorage.getItem(receiptKey)),
     [result, setResult] = useState<Extract<AttendanceResult, { ok: true }> | null>(null),
+    [savedBatchId, setSavedBatchId] = useState<string | null>(null),
     [version, setVersion] = useState(0)
   const { run, pending } = useApiAction(),
     tz = work.workplace?.timezone || work.organisation.timezone,
@@ -337,13 +353,13 @@ export function Clock({
     setPhase('Detecting location…')
     const at = new Date().toISOString()
     if (!navigator.onLine) {
-      location.cancel()
+      location.reset()
       try {
         const scope = { userId: session.user.id, organisationId: work.organisation.id, employeeId: work.employee.id }
         const permit = DATA_SOURCE === 'api' ? readPermit() : null
         if (permit && scopeKey(permit) === scopeKey(scope) && permit.date === shiftDate) {
-          await captureOffline(scope, action, shiftDate)
-          setError('Offline. Your time is saved for employer review. Open the offline clock to record another time for this shift.')
+          const saved = await captureOffline(scope, action, shiftDate)
+          setSavedBatchId(saved.id)
           setPhase('')
           return
         }
@@ -365,9 +381,6 @@ export function Clock({
           } satisfies AttendanceDraft),
         )
         setVersion((v) => v + 1)
-        setError(
-          'Offline. Your pending time is saved on this device. Reconnect and send it for review.',
-        )
       } catch {
         setError(
           'Offline. This device could not save the attempt. Note the time and request a correction when connected.',
@@ -563,7 +576,7 @@ export function Clock({
     <>
       <Heading title="Time clock" note={work.workplace?.name || 'No workplace assigned'} />
       {readiness}
-      <Pending key={version} work={work} />
+      <Pending key={version} work={work} reveal={version > 0} />
       {result && record ? (
         <Panel title={result.action === 'check_in' ? 'Check-in recorded' : 'Check-out recorded'}>
           <CheckCircle size={32} />
@@ -746,6 +759,7 @@ export function Clock({
           )}
         </Panel>
       )}
+      {DATA_SOURCE === 'api' && <OfflineAttendance work={work} revealId={savedBatchId} />}
       <div className="row">
         <Link className="btn outline" href="/employee/home">
           Back to home

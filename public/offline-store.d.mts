@@ -30,6 +30,8 @@ export type OfflineReadiness =
 export function offlineReadiness(storage?: Storage, now?: number): OfflineReadiness
 export function appendCapture(p: OfflinePermit, prior: OfflineBatch | undefined, action: 'check_in' | 'check_out', now: number, id: string): OfflineBatch
 export function readyToSync(batch: OfflineBatch, now?: number, manual?: boolean): boolean
+export function savedTimes(batch: OfflineBatch): string
+export function syncStatus(batch: OfflineBatch): string
 export function correctionBody(batch: OfflineBatch): { date: string; type: 'connection_failed'; reason: string; proposedCheckIn?: string; proposedCheckOut?: string; clientRequestId: string }
 export function listBatches(scope: OfflineScope): Promise<OfflineBatch[]>
 export function captureOffline(scope: OfflineScope, action: 'check_in' | 'check_out', date: string): Promise<OfflineBatch>

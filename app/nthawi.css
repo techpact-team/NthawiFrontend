@@ -2038,9 +2038,20 @@ td:first-child {
 }
 
 .offline-queue { overflow-wrap: anywhere; }
-.offline-queue ul { padding-inline-start: 1.25rem; margin-block: 8px; }
+.offline-queue ul { list-style: none; padding: 0; margin-block: 8px; }
+.offline-queue li, .offline-draft {
+  padding: 12px 14px;
+  border: 1px solid #d6aa5e;
+  border-radius: 10px;
+  background: #fff7e6;
+  scroll-margin-block: 18px;
+}
+.offline-draft > p { margin: 6px 0 12px; }
+.offline-times { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+.offline-batch-state { display: block; margin-block: 4px; font-size: 14px; color: #6b4a0c; }
 .offline-actions { flex-wrap: wrap; gap: 8px; }
-.offline-queue li { margin-block: 6px; }
+/* Keep the saved time and its next action above the floating mobile controls. */
+.offline-queue li { margin-block: 6px; scroll-margin-block-end: min(150px, 20vh); }
 .offline-queue .offline-discard { display: flex; margin-top: 6px; min-height: 44px; white-space: normal; }
 @media (max-width: 639px) {
   .offline-actions > .btn { width: 100%; min-height: 44px; white-space: normal; }

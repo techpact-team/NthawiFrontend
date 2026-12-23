@@ -497,13 +497,21 @@ test('offline attempt stays pending; employee submits and owner reviews', async 
   page,
   context,
 }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.clock.setFixedTime(new Date('2026-12-04T06:59:00Z')) // 08:59 in Blantyre
   await role(page, 'Employee')
   await page.getByRole('link', { name: 'Clock in', exact: true }).click()
   await page.getByRole('button', { name: 'Enter PIN' }).click()
   await page.getByLabel('Workplace PIN').fill('48213')
   await context.setOffline(true)
   await page.getByRole('button', { name: 'Check in with PIN' }).click()
-  await expect(page.getByText('Attendance pending review submission')).toBeVisible()
+  const saved = page.getByRole('status').filter({ hasText: 'Waiting to sync' })
+  await expect(saved).toContainText('Check-in at 08:59')
+  await expect(saved).toContainText('Saved on this device')
+  await expect(saved).toBeInViewport()
+  await expect(page.getByText(/Send it to your employer for review/)).toBeVisible()
+  await noOverflow(page)
+  await page.clock.setFixedTime(new Date('2026-12-04T07:05:00Z'))
   await context.setOffline(false)
   // A draft saved before a branding change must still be recoverable after an update.
   const previousKey = await page.evaluate(() => {
@@ -515,8 +523,10 @@ test('offline attempt stays pending; employee submits and owner reviews', async 
     return previousKey
   })
   await page.reload()
+  await expect(saved).toContainText('Check-in at 08:59')
   await page.getByRole('button', { name: 'Send for review' }).click()
-  await expect(page.getByText('Attendance pending review submission')).not.toBeVisible()
+  await expect(page.getByText('Check-in at 08:59')).not.toBeVisible()
+  await expect(saved).toHaveCount(0)
   expect(await page.evaluate((key) => localStorage.getItem(key), previousKey)).toBeNull()
   await role(page, 'Organisation owner')
   await page.goto(`${base}/attendance/corrections`)
