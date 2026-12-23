@@ -47,3 +47,6 @@ docs/phase36/*.png
 **/*.backup
 **/*.sql.gz
 **/*.env
+
+# Rebuilt by the production build
+public/tour/nthawi-tutorial.mp4

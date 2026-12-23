@@ -1,6 +1,5 @@
 import {
   ArrowUpRightIcon,
-  ClockIcon,
   PlusIcon,
 } from '@heroicons/react/24/outline'
 import { MarketingNavigation } from './marketing-navigation'
@@ -19,48 +18,6 @@ export function Contact() {
         !SITE.supportPhone &&
         'For account or attendance help, contact the owner or supervisor who invited you.'}
     </p>
-  )
-}
-
-export function WorkplaceTour() {
-  return (
-    <figure className="workplace-tour" id="tour">
-      <figcaption>
-        <strong>A shift with Nthawi</strong>
-        <time className="market-tag" dateTime="PT32S"><ClockIcon aria-hidden="true" /> 32 sec</time>
-      </figcaption>
-      <video
-        controls playsInline preload="none"
-        poster="/tour/workplace-tour.webp"
-        aria-label="A shift with Nthawi"
-        width={1280} height={720}
-      >
-        <source src="/tour/workplace-tour.mp4" type="video/mp4" />
-        <track kind="captions" src="/tour/workplace-tour.vtt" srcLang="en" label="English" />
-        <a href="/tour/workplace-tour.mp4">Download the workplace tour</a>
-      </video>
-      <details className="tour-transcript">
-        <summary>Read the video transcript</summary>
-        <p>
-          Thandiwe’s shift at Area 3 Shop starts at 07:30. On her phone, she taps Clock in.
-        </p>
-        <p>
-          She can scan the workplace QR code or tap Enter PIN. She enters the shop PIN and
-          taps Check in with PIN. Nthawi checks her phone’s location against the workplace boundary.
-        </p>
-        <p>
-          Her receipt shows 07:30, On time and Verified. Nthawi checks location at clock-in
-          and clock-out; it doesn’t track her through the day.
-        </p>
-        <p>
-          The owner opens Attendance records and filters the shift register to Thandiwe and
-          today’s date. One click on Export CSV saves the filtered record for the weekly review.
-        </p>
-        <p>
-          From the door to the day sheet. Start your free trial at nthawi.tech.
-        </p>
-      </details>
-    </figure>
   )
 }
 

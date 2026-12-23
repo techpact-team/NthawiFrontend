@@ -1889,3 +1889,39 @@
 .featuredPlan .outlineButton { background: var(--primary); color: var(--primary-foreground, white); }
 @media (max-width: 850px) { .planGrid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 580px) { .planGrid { grid-template-columns: minmax(0,1fr); } .guidedVideo { border-radius: 16px; } }
+
+.player { position: relative; }
+.startTutorial {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b4935;
+  box-shadow: 0 4px 20px rgb(0 0 0 / 25%);
+  white-space: nowrap;
+  font-weight: 650;
+}
+.startTutorial svg { width: 20px; }
+.chapter { max-width: 75ch; margin: 16px auto; text-align: left; }
+.chapter button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--primary-hover);
+}
+.chapter button:hover { text-decoration: underline; }
+.chapter button span {
+  border-radius: 6px;
+  background: var(--accent);
+  padding: 4px 8px;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}

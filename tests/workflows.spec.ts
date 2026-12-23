@@ -252,7 +252,10 @@ test('the landing tour plays inline with timed captions and a readable transcrip
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto('/')
   const film = page.locator('video')
-  await expect(film).toHaveAccessibleName('A shift with Nthawi')
+  await expect(film).toHaveAccessibleName('How to use Nthawi')
+  await expect(film.locator('source')).toHaveAttribute('src', '/tour/nthawi-tutorial.mp4')
+  await expect(film).toHaveAttribute('poster', '/tour/nthawi-tutorial.webp')
+  await expect(film.locator('track')).toHaveAttribute('src', '/tour/nthawi-tutorial.vtt')
   // A sliver peeking in at the bottom edge is not yet in view.
   await film.evaluate((video: HTMLVideoElement) => {
     const { top, height } = video.getBoundingClientRect()
@@ -266,22 +269,33 @@ test('the landing tour plays inline with timed captions and a readable transcrip
   await film.scrollIntoViewIfNeeded()
   // In view, the tour starts by itself as a muted preview.
   await expect.poll(() => film.evaluate((video: HTMLVideoElement) => !video.paused && video.muted)).toBe(true)
-  await film.evaluate((video: HTMLVideoElement) => {
-    video.textTracks[0].mode = 'showing'
-  })
+  await expect.poll(() => film.evaluate((video: HTMLVideoElement) =>
+    Array.from(video.textTracks).some(track => track.mode === 'showing' && (track.cues?.length ?? 0) > 80),
+  )).toBe(true)
   await expect
     .poll(() => film.evaluate((video: HTMLVideoElement) => video.currentTime))
     .toBeGreaterThan(0.2)
-  expect(await film.evaluate((video: HTMLVideoElement) => video.duration)).toBeCloseTo(32, 0)
-  await expect
-    .poll(() => film.evaluate((video: HTMLVideoElement) => video.textTracks[0].cues?.length || 0))
-    .toBeGreaterThan(5)
+  expect(await film.evaluate((video: HTMLVideoElement) => video.duration)).toBeCloseTo(294, 0)
+  expect(await film.evaluate((video: HTMLVideoElement) => [video.videoWidth, video.videoHeight])).toEqual([1920, 1080])
   // Out of view, the automatic preview pauses.
   await scrollToEnd(page)
   await expect.poll(() => film.evaluate((video: HTMLVideoElement) => video.paused)).toBe(true)
+  const stoppedAt = await film.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await film.scrollIntoViewIfNeeded()
+  await expect.poll(() => film.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(stoppedAt + 0.2)
+  // A visitor pause must survive a subsequent trip out of view and back.
+  await film.evaluate((v: HTMLVideoElement) => v.pause())
+  await scrollToEnd(page)
+  await afterViewportCheck(page)
+  await film.scrollIntoViewIfNeeded()
+  await afterViewportCheck(page)
+  expect(await film.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
   await page.getByText('Read the video transcript').click()
-  await expect(page.getByText(/The owner opens Attendance records/)).toBeVisible()
+  await expect(page.getByText(/Select Export CSV to save/)).toBeVisible()
   await noOverflow(page)
+  await page.getByRole('button', { name: /Prepare for offline attendance/ }).click()
+  await expect.poll(() => film.evaluate((v: HTMLVideoElement) => !v.paused && v.currentTime >= 197)).toBe(true)
+  await expect(film).toBeInViewport()
 })
 
 async function scrollToEnd(page: Page) {
@@ -312,7 +326,7 @@ for (const [preference, prefer] of tourSafeguards) {
     await prefer(page)
     const downloads: string[] = []
     page.on('request', (request) => {
-      if (new URL(request.url()).pathname === '/tour/workplace-tour.mp4') downloads.push(request.url())
+      if (new URL(request.url()).pathname.endsWith('.mp4')) downloads.push(request.url())
     })
     await page.setViewportSize({ width: 360, height: 800 })
     await page.goto('/')
@@ -331,6 +345,28 @@ for (const [preference, prefer] of tourSafeguards) {
       .toBeGreaterThan(0.2)
   })
 }
+
+test('a browser autoplay refusal leaves a working manual play button', async ({ page }) => {
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play
+    let clicked = false
+    document.addEventListener('click', () => { clicked = true }, { capture: true, once: true })
+    HTMLMediaElement.prototype.play = function () {
+      if (!clicked) {
+        return Promise.reject(new DOMException('Autoplay blocked', 'NotAllowedError'))
+      }
+      return play.call(this)
+    }
+  })
+  await page.goto('/')
+  const film = page.locator('#tour video')
+  await film.scrollIntoViewIfNeeded()
+  const button = page.getByRole('button', { name: 'Play tutorial' })
+  await expect(button).toBeVisible()
+  await button.click()
+  await expect.poll(() => film.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.2)
+  await expect(button).toBeHidden()
+})
 
 test('a landing tour the visitor unmutes keeps playing after they scroll away', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })

@@ -1,3 +1,5 @@
+import './scripts/prepare-tutorial.mjs'
+
 // Same rules as lib/security/csp.ts without a nonce; inline styles are the one documented exception.
 const staticCsp = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:", "font-src 'self'", "connect-src 'self'", "worker-src 'self'", "manifest-src 'self'",

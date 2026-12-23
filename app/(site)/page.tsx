@@ -100,7 +100,7 @@ export default function Home() {
         <section className={`${styles.wrap} ${styles.guidedSection}`} id="tour">
           <p className={styles.kicker}>Get started with Nthawi</p>
           <h2>See Nthawi in action.</h2>
-          <p>Follow the workplace guide at your own pace. Turn on sound or open fullscreen whenever you like.</p>
+          <p>Learn how to set up a workplace, invite your team, clock in and export attendance records.</p>
           <GuidedTour />
           <Link className={styles.solidButton} href="/register">Try Nthawi yourself <ArrowRight /></Link>
         </section>

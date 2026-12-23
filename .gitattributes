@@ -8,3 +8,5 @@ docs/contracts/v1/source-release.txt text eol=lf
 Dockerfile text eol=lf
 .dockerignore text eol=lf
 .gitignore text eol=lf
+
+media/tutorial/tutorial.* binary
