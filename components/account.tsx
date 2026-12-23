@@ -140,6 +140,7 @@ export function Account({ mode, token, admin = false, localSignOut = false }: { 
               <button
                 className="role-choice"
                 key={id}
+                disabled={auth.status === 'loading'}
                 onClick={async () => {
                   if (DATA_SOURCE !== 'sample') return
                   const { PERSONAS, setPersona } = await import('@/lib/dev-fixtures/persona')

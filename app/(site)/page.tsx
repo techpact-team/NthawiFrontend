@@ -13,7 +13,7 @@ import { Contact, MarketingQuestions, WorkplaceTour } from '@/components/marketi
 import { LiveComparingPlans, LiveMarketingPlansGrid } from '@/components/plans-catalogue'
 import { DATA_SOURCE } from '@/lib/api/client'
 import { DEFAULT_PLANS, TRIAL_DAYS } from '@/lib/config/plans'
-import styles from './home.module.css'
+import styles from '@/app/home.module.css'
 
 const features = [
   { Icon: CalendarDays, title: 'Shift schedules', text: 'Give each person working days and start times. Compare the arrivals at the door with the rota you planned.' },
