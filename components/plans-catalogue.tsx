@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { Check } from 'lucide-react'
 import { ComparingRadioCards } from '@/components/ui/comparing-radio-cards'
 import { DATA_SOURCE } from '@/lib/api/client'
 import { describeError } from '@/lib/api/errors'
@@ -79,8 +80,9 @@ export function LiveMarketingPlansGrid({
   const subset = slice === 'first-three' ? plans.slice(0, 3) : plans.slice(3)
   return (
     <>
-      {subset.map((plan) => (
-        <article className={styles.planCard} key={plan.id}>
+      {subset.map((plan, index) => (
+        <article className={`${styles.planCard} ${slice === 'first-three' && index === 1 ? styles.featuredPlan : ''}`} key={plan.id}>
+          {slice === 'first-three' && index === 1 && <span className={styles.planRibbon}>Recommended for growing teams</span>}
           <div className={styles.planTags} aria-label="Plan details">
             <span>{formatPlanRange(plan)}</span>
             <span>{plan.monthlyPrice === null ? 'Tailored billing' : 'Billed monthly'}</span>
@@ -93,13 +95,9 @@ export function LiveMarketingPlansGrid({
               : 'Per month, in Malawi kwacha'}
           </small>
           <div className={styles.planBody}>
-            <p>
-              Workplace time clock
-              <br />
-              Shift schedules
-              <br />
-              Attendance reports
-            </p>
+            <ul className={styles.planFeatures}>
+              {['Workplace time clock', 'Shift schedules', 'Attendance reports'].map(feature => <li key={feature}><Check aria-hidden="true" size={17} />{feature}</li>)}
+            </ul>
             <Link className={styles.outlineButton} href="/register">
               Start a trial
             </Link>
