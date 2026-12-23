@@ -2,11 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
 import { connection } from 'next/server'
 
-import { Toaster } from '@/components/ui/sonner'
-import { TooltipProvider } from '@/components/ui/tooltip'
 import { SITE } from '@/lib/config/site'
-import { Connectivity } from '@/components/connectivity'
-import { SessionProvider } from '@/lib/api/session'
 
 import './globals.css'
 
@@ -55,7 +51,7 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 }
 
-export default async function RootLayout({
+export default async function Document({
   children,
 }: Readonly<{
   children: React.ReactNode
@@ -73,13 +69,7 @@ export default async function RootLayout({
         <a href="#content" className="skip-link">
           Skip to content
         </a>
-        <TooltipProvider>
-          <SessionProvider>
-            <Connectivity />
-            {children}
-          </SessionProvider>
-        </TooltipProvider>
-        <Toaster theme="light" position="top-center" />
+        {children}
       </body>
     </html>
   )

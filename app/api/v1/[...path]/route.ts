@@ -1,4 +1,5 @@
-import { type NextRequest } from 'next/server'
+import { after, type NextRequest } from 'next/server'
+import { applicationCookies, conversion, sendConversion } from '@/lib/analytics/conversions'
 import { CLIENT_REVISION } from '@/lib/api/revision'
 
 export const dynamic = 'force-dynamic'
@@ -170,7 +171,7 @@ async function handleProxy(
   const headers = new Headers()
   for (const name of FORWARDED_REQUEST_HEADERS) {
     const value = request.headers.get(name)
-    if (value !== null) headers.set(name, value)
+    if (value !== null) headers.set(name, name === 'cookie' ? applicationCookies(value) : value)
   }
   if (admin && path[0] === 'platform') {
     const configured = process.env.NTHAWI_ADMIN_ORIGIN
@@ -238,6 +239,12 @@ async function handleProxy(
     responseHeaders.set('Cache-Control', 'no-store')
     responseHeaders.set('Pragma', 'no-cache')
     responseHeaders.set('X-Content-Type-Options', 'nosniff')
+
+    const secret = process.env.NTHAWI_GA4_API_SECRET
+    if (secret && !admin && upstream.ok) {
+      const event = conversion(request, resource, upstream.status)
+      if (event) after(() => sendConversion(event, secret))
+    }
 
     if (upstream.status === 204 || upstream.status === 205 || upstream.status === 304) {
       return new Response(null, { status: upstream.status, headers: responseHeaders })

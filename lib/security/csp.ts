@@ -47,20 +47,26 @@ export function mapOrigins(env: {
   return [...new Set([...styles, ...listed].filter((value): value is string => Boolean(value)))]
 }
 
-export function contentSecurityPolicy({ nonce, development, https, maps }: {
+export function contentSecurityPolicy({ nonce, development, https, maps, marketing = false }: {
   nonce: string
   development: boolean
   https: boolean
   maps: string[]
+  marketing?: boolean
 }) {
+  // Dynamically loaded tags inherit the script nonce. Never grant the
+  // collection endpoints to credentials, workspaces or offline documents.
+  const analytics = marketing
+    ? ' https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com'
+    : ''
   const hosts = maps.length ? ` ${maps.join(' ')}` : ''
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob:${hosts}`,
+    `img-src 'self' data: blob:${hosts}${analytics}`,
     "font-src 'self'",
-    `connect-src 'self'${hosts}`,
+    `connect-src 'self'${hosts}${analytics}`,
     "worker-src 'self' blob:",
     "media-src 'self' blob:",
     "manifest-src 'self'",

@@ -1,3 +1,4 @@
+import { isMarketingPage } from './lib/analytics/config'
 import { NextResponse, type NextRequest } from 'next/server'
 import { contentSecurityPolicy, cspHeaderName, mapOrigins } from './lib/security/csp'
 
@@ -27,6 +28,7 @@ export function proxy(request: NextRequest) {
     development: process.env.NODE_ENV === 'development',
     https: request.nextUrl.protocol === 'https:',
     maps: mapOrigins(),
+    marketing: !admin && isMarketingPage(path),
   })
   const header = cspHeaderName()
   const requestHeaders = new Headers(request.headers)
