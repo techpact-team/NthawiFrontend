@@ -90,7 +90,7 @@ test('production service worker caches only public assets and API responses rema
     ))).flat()
     return { names, paths }
   })
-  expect(cached.names).toContain('nthawi-public-v10')
+  expect(cached.names).toContain('nthawi-public-v11')
   expect(cached.paths).toEqual(expect.arrayContaining([
     '/offline.html', '/offline.js', '/nthawi.svg', '/nthawi-192.png', '/nthawi-512.png',
     '/offline-attendance.html', '/offline-attendance.css', '/offline-attendance.mjs', '/offline-store.mjs',
@@ -1495,6 +1495,8 @@ test('employee allowance follows the server pilot switch and an enforced limit k
 
 
 test('prepared employee can reopen offline clock and retain both unverified events', async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.clock.setFixedTime(new Date('2026-12-04T06:59:00Z'))
   await page.goto('/sign-in')
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker?.controller))).toBe(true)
   // Seed only a prepared shift, not authenticated pages or attendance credentials.
@@ -1503,7 +1505,7 @@ test('prepared employee can reopen offline clock and retain both unverified even
     localStorage.removeItem('nthawi.signed-out')
     const now = Date.now()
     localStorage.setItem('nthawi.offline-permit.v1', JSON.stringify({ userId: 'offline-user', organisationId: 'offline-org', employeeId: 'offline-employee',
-      date: new Date(now).toISOString().slice(0, 10), timezone: 'UTC',
+      date: new Date(now).toISOString().slice(0, 10), timezone: 'Africa/Blantyre',
       start: now - 3600_000, end: now + 3600_000, preparedAt: now, expiresAt: now + 7 * 3600_000, checkInRecorded: false }))
   })
   await context.setOffline(true)
@@ -1511,15 +1513,22 @@ test('prepared employee can reopen offline clock and retain both unverified even
     await page.goto('/employee/home')
     await expect(page.getByRole('heading', { name: 'Offline attendance' })).toBeVisible()
     await page.getByRole('button', { name: 'Save arrival' }).click()
-    await expect(page.locator('#saved')).toContainText('Arrival')
+    const saved = page.locator('#saved')
+    await expect(saved).toContainText('Arrival at 08:59')
+    await expect(saved).toContainText('Saved on this device · Waiting to sync')
+    await expect(saved).toContainText('after departure or shift end')
+    await expect(saved).toBeInViewport()
+    await page.clock.setFixedTime(new Date('2026-12-04T07:05:00Z'))
     await page.reload()
-    await expect(page.locator('#saved')).toContainText('Arrival')
+    await expect(saved).toContainText('Arrival at 08:59')
     await expect(page.getByRole('button', { name: 'Save arrival' })).toBeDisabled()
     await page.getByRole('button', { name: 'Save departure' }).click()
-    await expect(page.locator('#saved')).toContainText('Departure')
+    await expect(saved).toContainText('Departure at 09:05')
     await page.reload()
-    await expect(page.locator('#saved')).toContainText('Arrival')
-    await expect(page.locator('#saved')).toContainText('Departure')
+    await expect(saved).toContainText('Arrival at 08:59 · Departure at 09:05')
+    await expect(saved).toContainText('Waiting to sync')
+    await expect(saved).not.toContainText('after departure or shift end')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await expect(page.getByRole('button', { name: 'Save departure' })).toBeDisabled()
     await expect(page.getByText('This is not a verified clock-in or clock-out.', { exact: false })).toBeVisible()
   } finally {

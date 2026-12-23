@@ -1,6 +1,6 @@
 // Only explicitly public assets enter the cache. Never store an account page,
 // Next.js flight response, payment, location or API response.
-const cacheName = 'nthawi-public-v10'
+const cacheName = 'nthawi-public-v11'
 const assets = ['/offline.html', '/offline.js', '/nthawi.svg', '/nthawi-192.png', '/nthawi-512.png',
   '/offline-attendance.html', '/offline-attendance.css', '/offline-attendance.mjs', '/offline-store.mjs']
 self.addEventListener('message', (event) => {

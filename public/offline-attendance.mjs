@@ -1,4 +1,4 @@
-import { captureOffline, listBatches, offlineReadiness } from './offline-store.mjs'
+import { captureOffline, listBatches, offlineReadiness, savedTimes, syncStatus } from './offline-store.mjs'
 const byId = id => document.getElementById(id)
 const arrival = byId('arrival'), departure = byId('departure')
 const HOUR = 3_600_000
@@ -41,6 +41,7 @@ async function render() {
   byId('prepared').hidden = !p
   byId('return').textContent = state.state === 'employer' ? 'Return to Nthawi' : 'Return to Nthawi and synchronize'
   if (!p) {
+    byId('saved').textContent = ''
     readiness('Not ready for offline capture', state.state === 'expired' || state.state === 'failed' ? 'warn' : 'off')
     guidance(state.state === 'expired'
       ? `Your offline preparation for ${state.date} has expired. Reconnect, sign in and prepare your current shift. ${KEPT}`
@@ -62,8 +63,20 @@ async function render() {
     byId('window').textContent = early ? 'Saving opens two hours before the shift starts.' : ''
     arrival.disabled = busy || outside || Boolean(p.checkInRecorded || b?.checkIn || b?.checkOut || b?.sealed)
     departure.disabled = busy || outside || Boolean(b?.checkOut || b?.sealed) || !(p.checkInRecorded || b?.checkIn)
-    byId('saved').textContent = [b?.checkIn && `Arrival ${b.checkIn.time}`, b?.checkOut && `Departure ${b.checkOut.time}`].filter(Boolean).join(' · ') + (b ? ' — saved locally, awaiting review submission.' : '')
+    const saved = byId('saved')
+    saved.replaceChildren()
+    if (b) {
+      const times = document.createElement('strong')
+      times.textContent = savedTimes(b)
+      saved.append(times, syncStatus(b))
+      if (!b.sealed && !b.checkOut && now < b.end) {
+        const hint = document.createElement('small')
+        hint.textContent = 'When online, Nthawi sends your time for review after departure or shift end. You can send it earlier from Home.'
+        saved.append(hint)
+      }
+    }
   } catch {
+    byId('saved').textContent = ''
     arrival.disabled = departure.disabled = true
     readiness('Not ready for offline capture', 'warn')
     error('Local attendance storage is unavailable. Note your time and ask your employer to review it when connected.')
@@ -80,6 +93,8 @@ async function capture(action) {
   try { await captureOffline(p, action, p.date) }
   catch (e) { error(e instanceof Error ? e.message : 'Unable to save the time.') }
   finally { busy = false; await render() }
+  if (!byId('problem').hidden) return
+  byId('saved').scrollIntoView({ block: 'nearest' })
 }
 arrival.addEventListener('click', () => void capture('check_in'))
 departure.addEventListener('click', () => void capture('check_out'))

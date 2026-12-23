@@ -176,7 +176,6 @@ function EmployeeRecords({ page }: { page: string }) {
           eligibility={eligibility}
           registrationNeeded={liveMode && !canRecordAttendance(e, policy, credentials, ctx.deviceRegistration)}
           readiness={<AttendanceReadiness policy={policy} credentials={credentials} deviceStatus={ctx.deviceRegistration} employee={e} />} />
-        {liveMode && <OfflineAttendance work={ctx} />}
       </>
     )
   if (page === 'schedule')

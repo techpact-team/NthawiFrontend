@@ -157,6 +157,23 @@ export function readyToSync(batch, now = Date.now(), manual = false) {
     (batch.sealed || batch.checkOut || (batch.checkIn && now >= batch.end)))
 }
 
+// The public clock and the signed-in queue must describe the same saved times,
+// including after a restart or a failed sync. Never use the time of reconnection.
+export function savedTimes(batch) {
+  return [
+    batch.checkIn && `Arrival at ${batch.checkIn.time}`,
+    batch.checkOut && `Departure at ${batch.checkOut.time}`,
+  ].filter(Boolean).join(' · ')
+}
+
+export function syncStatus(batch) {
+  if (batch.rejected) return `Time not accepted (${batch.lastFailure?.code ?? 'rejected'}). It won’t retry automatically.`
+  if (batch.lastFailure?.kind === 'auth') return 'Saved on this device · Sign in again to sync'
+  if (batch.lastFailure?.kind === 'transient') return `Saved on this device · waiting to retry (attempt ${batch.attempts ?? 1} failed)`
+  if (batch.sealed) return 'Saved on this device · Awaiting sync confirmation'
+  return 'Saved on this device · Waiting to sync'
+}
+
 const PERMANENT_CODES = new Set(['INVALID_INPUT', 'FORBIDDEN', 'NOT_FOUND', 'NO_SHIFT_FOR_CORRECTION',
   'CORRECTION_ALREADY_PENDING', 'CORRECTION_REQUEST_CONFLICT', 'INACTIVE_EMPLOYEE', 'TOO_LARGE', 'CONFLICT'])
 const AUTH_CODES = new Set(['UNAUTHENTICATED', 'SESSION_EXPIRED', 'RECENT_LOGIN_REQUIRED'])

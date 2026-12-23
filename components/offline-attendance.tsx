@@ -10,7 +10,7 @@ import { formatDate, formatTime } from '@/lib/time'
 import {
   acknowledgeBatch, classifyFailure, clearOfflineStatus, clearPermit, correctionBody, discardBatch, grantOfflineConsent,
   hasOfflineConsent, listBatches, noteOfflineStatus, offlineReadiness, preparePermit, readPermit, readyToSync,
-  recordFailure, scopeKey, sealBatch, type OfflineBatch, type OfflinePermit, type OfflineReadiness,
+  recordFailure, savedTimes, scopeKey, sealBatch, syncStatus, type OfflineBatch, type OfflinePermit, type OfflineReadiness,
 } from '@/public/offline-store.mjs'
 import { useShell } from './shell'
 
@@ -40,16 +40,12 @@ function readinessText(readiness: OfflineReadiness | null, permit: OfflinePermit
   }
 }
 
-function batchState(b: OfflineBatch): string {
-  if (b.rejected) return `not accepted (${b.lastFailure?.code ?? 'rejected'}); not retried automatically`
-  if (b.lastFailure?.kind === 'auth') return 'waiting for you to sign in again'
-  if (b.lastFailure?.kind === 'transient') return `waiting to retry (attempt ${b.attempts ?? 1} failed)`
-  if (b.sealed) return 'sending for employer review'
-  return 'saved on this device, awaiting submission'
+function revealSavedTime(row: HTMLLIElement | null) {
+  row?.scrollIntoView({ block: 'center' })
 }
 
 /** This panel never treats an offline time as verified attendance. */
-export function OfflineAttendance({ work }: { work: MyWorkContext }) {
+export function OfflineAttendance({ work, revealId }: { work: MyWorkContext; revealId?: string | null }) {
   const { session, slug } = useShell()
   const userId = session.user.id
   const organisationId = work.organisation.id
@@ -280,6 +276,27 @@ export function OfflineAttendance({ work }: { work: MyWorkContext }) {
       <h2>Offline attendance</h2>
       <span className="offline-readiness" data-tone={tone}>{readinessLabel}</span>
     </div>
+    {batches.length > 0 && <>
+      <p className="caption">{batches.length} saved {batches.length === 1 ? 'shift' : 'shifts'} on this device · Employer review required</p>
+      <ul aria-live="polite">{batches.map(b => <li key={b.id} ref={b.id === revealId ? revealSavedTime : undefined}>
+        <strong className="offline-times">{savedTimes(b)}</strong>
+        <span className="offline-batch-state">{syncStatus(b)}</span>
+        <time dateTime={b.date} className="caption">{formatDate(b.date, 'numeric')}</time>
+        {b.rejected && <button type="button" className="btn outline offline-discard" disabled={busy} onClick={async () => {
+          if (!window.confirm('Remove this rejected saved time from this device? It has not been accepted by your employer. Use “Request correction” if you still need this shift reviewed.')) return
+          await discardBatch(scope, b.id)
+          await refresh()
+        }}>Remove from this device</button>}
+      </li>)}</ul>
+      {batches.some(b => !b.sealed && !b.checkOut && !readyToSync(b)) && (
+        <p className="caption">When online, Nthawi sends your time for review after departure or shift end. You can send it earlier below.</p>
+      )}
+      {batches.some(b => !b.rejected) && <button type="button" className="btn outline" disabled={busy} onClick={() => {
+        if (batches.some(b => !b.rejected && !b.sealed && !b.checkOut && !readyToSync(b)) &&
+          !window.confirm('Send an arrival-only correction now? A later departure may require a separate employer review.')) return
+        void sync(true)
+      }}>{busy ? 'Synchronizing…' : 'Send saved times for review'}</button>}
+    </>}
     {permit ? <p className="caption">Prepared for {formatDate(permit.date, 'numeric')} · {formatTime(new Date(permit.start), permit.timezone)}–{formatTime(new Date(permit.end), permit.timezone)}. Preparation expires after this shift.{kept ? ' While you stay signed in and online, Nthawi keeps it up to date.' : ''}</p>
       : <p className="caption">{guidance}</p>}
     <div className="row offline-actions">
@@ -296,24 +313,6 @@ export function OfflineAttendance({ work }: { work: MyWorkContext }) {
         }}>Disable offline capture</button>
       </>}
     </div>
-    {batches.length > 0 && <>
-      <p><strong>{batches.length} saved {batches.length === 1 ? 'shift' : 'shifts'} on this device — not verified attendance</strong></p>
-      <ul>{batches.map(b => <li key={b.id}>
-        {formatDate(b.date, 'numeric')}: {[b.checkIn && `arrival ${b.checkIn.time}`, b.checkOut && `departure ${b.checkOut.time}`].filter(Boolean).join(' · ')}
-        {' — '}<span className="offline-batch-state">{batchState(b)}</span>
-        {b.rejected && <button type="button" className="btn outline offline-discard" disabled={busy} onClick={async () => {
-          if (!window.confirm('Remove this rejected saved time from this device? It has not been accepted by your employer. Use “Request correction” if you still need this shift reviewed.')) return
-          await discardBatch(scope, b.id)
-          await refresh()
-        }}>Remove from this device</button>}
-      </li>)}</ul>
-      <p className="caption">Completed drafts synchronize after reconnection. An arrival-only draft waits until the end of its shift unless you submit it early.</p>
-      {batches.some(b => !b.rejected) && <button type="button" className="btn outline" disabled={busy} onClick={() => {
-        if (batches.some(b => !b.rejected && !b.sealed && !b.checkOut && !readyToSync(b)) &&
-          !window.confirm('Send an arrival-only correction now? A later departure may require a separate employer review.')) return
-        void sync(true)
-      }}>{busy ? 'Synchronizing…' : 'Send saved times for review'}</button>}
-    </>}
     {notice && <p role="status">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}
   </section>

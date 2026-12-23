@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import vm from 'node:vm'
-import { preparePermit, readPermit, clearPermit, scopeKey, appendCapture, readyToSync, correctionBody, classifyFailure, withFailure, offlineReadiness, noteOfflineStatus, clearOfflineStatus, grantOfflineConsent, hasOfflineConsent } from '../../public/offline-store.mjs'
+import { preparePermit, readPermit, clearPermit, scopeKey, appendCapture, readyToSync, savedTimes, syncStatus, correctionBody, classifyFailure, withFailure, offlineReadiness, noteOfflineStatus, clearOfflineStatus, grantOfflineConsent, hasOfflineConsent } from '../../public/offline-store.mjs'
 const now = Date.parse('2026-12-10T05:00:00Z')
 const id = '4c6b3347-d721-4c55-adcf-190cbf3d2b18'
 function setup() {
@@ -30,6 +30,22 @@ test('arrival and departure become a single durable review request', () => {
   assert.equal(body.type,'connection_failed'); assert.equal(body.proposedCheckIn,'07:00'); assert.equal(body.proposedCheckOut,'17:00'); assert.equal(body.clientRequestId,id)
   assert.match(body.reason,/unverified/)
   assert.deepEqual(correctionBody({...both,sealed:true}),body)
+})
+test('saved times use the shift clock and waiting status distinguishes failures', () => {
+  const { p } = setup()
+  const draft = appendCapture(p, undefined, 'check_in', Date.parse('2026-12-10T06:59:00Z'), id)
+  assert.equal(savedTimes(draft), 'Arrival at 08:59')
+  assert.equal(syncStatus(draft), 'Saved on this device · Waiting to sync')
+  const sealed = { ...draft, sealed: true }
+  assert.match(syncStatus(sealed), /Awaiting sync confirmation/)
+  for (const [status, message] of [[503, /waiting to retry/], [401, /Sign in again/], [409, /not accepted/]]) {
+    const failed = withFailure(sealed, { status })
+    assert.equal(savedTimes(failed), 'Arrival at 08:59')
+    assert.match(syncStatus(failed), message)
+    assert.doesNotMatch(syncStatus(failed), /Waiting to sync/)
+  }
+  const departure = appendCapture({ ...p, checkInRecorded: true }, undefined, 'check_out', p.end, id)
+  assert.equal(savedTimes(departure), 'Departure at 17:00')
 })
 test('rejects duplicate actions, invalid sequence, sealed mutations and other account scope', () => {
   const {p} = setup(); const a = appendCapture(p,undefined,'check_in',now,id)
