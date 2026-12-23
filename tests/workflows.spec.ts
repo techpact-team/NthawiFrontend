@@ -253,12 +253,21 @@ test('the landing tour plays inline with timed captions and a readable transcrip
   await page.goto('/')
   const film = page.locator('video')
   await expect(film).toHaveAccessibleName('A shift with Nthawi')
+  // A sliver peeking in at the bottom edge is not yet in view.
+  await film.evaluate((video: HTMLVideoElement) => {
+    const { top, height } = video.getBoundingClientRect()
+    window.scrollBy(0, top - window.innerHeight + height * 0.15)
+  })
+  await afterViewportCheck(page)
+  expect(await film.evaluate((video: HTMLVideoElement) => {
+    const { top } = video.getBoundingClientRect()
+    return { peeking: top < window.innerHeight, paused: video.paused }
+  })).toEqual({ peeking: true, paused: true })
   await film.scrollIntoViewIfNeeded()
-  expect(await film.evaluate((video: HTMLVideoElement) => video.paused)).toBe(true)
-  await film.evaluate(async (video: HTMLVideoElement) => {
-    video.muted = true
+  // In view, the tour starts by itself as a muted preview.
+  await expect.poll(() => film.evaluate((video: HTMLVideoElement) => !video.paused && video.muted)).toBe(true)
+  await film.evaluate((video: HTMLVideoElement) => {
     video.textTracks[0].mode = 'showing'
-    await video.play()
   })
   await expect
     .poll(() => film.evaluate((video: HTMLVideoElement) => video.currentTime))
@@ -267,9 +276,81 @@ test('the landing tour plays inline with timed captions and a readable transcrip
   await expect
     .poll(() => film.evaluate((video: HTMLVideoElement) => video.textTracks[0].cues?.length || 0))
     .toBeGreaterThan(5)
+  // Out of view, the automatic preview pauses.
+  await scrollToEnd(page)
+  await expect.poll(() => film.evaluate((video: HTMLVideoElement) => video.paused)).toBe(true)
   await page.getByText('Read the video transcript').click()
   await expect(page.getByText(/The owner opens Attendance records/)).toBeVisible()
   await noOverflow(page)
+})
+
+async function scrollToEnd(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+}
+
+// An IntersectionObserver reports within a rendering step or two of a scroll,
+// so after a few frames the tour has made its autoplay decision.
+async function afterViewportCheck(page: Page) {
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    let frames = 4
+    const step = () => (--frames ? requestAnimationFrame(step) : setTimeout(resolve, 250))
+    requestAnimationFrame(step)
+  }))
+}
+
+const tourSafeguards: [string, (page: Page) => Promise<unknown>][] = [
+  ['reduced motion', (page) => page.emulateMedia({ reducedMotion: 'reduce' })],
+  ['Data Saver', (page) => page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'connection', {
+      configurable: true,
+      get: () => ({ saveData: true }),
+    })
+  })],
+]
+for (const [preference, prefer] of tourSafeguards) {
+  test(`the landing tour does not start itself or download under ${preference}`, async ({ page }) => {
+    await prefer(page)
+    const downloads: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/tour/workplace-tour.mp4') downloads.push(request.url())
+    })
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/')
+    const film = page.locator('video')
+    await film.scrollIntoViewIfNeeded()
+    await afterViewportCheck(page)
+    expect(await film.evaluate((video: HTMLVideoElement) => video.paused)).toBe(true)
+    expect(downloads).toEqual([])
+    // The visitor can still start it themselves.
+    await film.evaluate(async (video: HTMLVideoElement) => {
+      video.muted = true
+      await video.play()
+    })
+    await expect
+      .poll(() => film.evaluate((video: HTMLVideoElement) => video.currentTime))
+      .toBeGreaterThan(0.2)
+  })
+}
+
+test('a landing tour the visitor unmutes keeps playing after they scroll away', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('/')
+  const film = page.locator('video')
+  await film.scrollIntoViewIfNeeded()
+  await expect.poll(() => film.evaluate((video: HTMLVideoElement) => !video.paused && video.muted)).toBe(true)
+  // Unmuting is the visitor's action: the click gives the page the user
+  // activation that pressing the player's unmute control would.
+  await page.getByRole('heading', { name: 'See Nthawi in action.' }).click()
+  await film.evaluate((video: HTMLVideoElement) => {
+    video.muted = false
+  })
+  await scrollToEnd(page)
+  await afterViewportCheck(page)
+  const playedTo = await film.evaluate((video: HTMLVideoElement) => video.currentTime)
+  expect(await film.evaluate((video: HTMLVideoElement) => video.paused || video.muted)).toBe(false)
+  await expect
+    .poll(() => film.evaluate((video: HTMLVideoElement) => video.currentTime))
+    .toBeGreaterThan(playedTo + 0.2)
 })
 
 test('command shortcuts respect role, support keyboard selection, and open the actual task', async ({

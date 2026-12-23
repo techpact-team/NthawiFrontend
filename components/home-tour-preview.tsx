@@ -27,31 +27,49 @@ export function ClockInPreview() {
   )
 }
 
+const IN_VIEW = 0.35
+
+// The tour starts once, muted, the first time at least 35% of it is visible. It
+// never starts by itself under reduced motion or Data Saver. Only that automatic
+// preview pauses when it leaves the view: once the visitor pauses, unmutes or
+// watches to the end, playback is theirs and scrolling leaves it alone.
 export function GuidedTour() {
   const video = useRef<HTMLVideoElement>(null)
-  const [near, setNear] = useState(false)
-  const attempted = useRef(false)
   useEffect(() => {
     const element = video.current
     if (!element || !('IntersectionObserver' in window)) return
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        setNear(true)
-      } else {
-        element.pause()
+    let attempted = false
+    let preview = false
+    const release = () => { preview = false }
+    const unmuted = () => { if (!element.muted) preview = false }
+    element.addEventListener('pause', release)
+    element.addEventListener('ended', release)
+    element.addEventListener('volumechange', unmuted)
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[entries.length - 1]
+      if (!entry.isIntersecting) {
+        if (preview) {
+          preview = false
+          element.pause()
+        }
+        return
       }
-    }, { threshold: 0.35 })
+      if (attempted) return
+      attempted = true
+      const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+      if (!element.paused || saveData === true || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      element.muted = true
+      preview = true
+      element.play().catch(release)
+    }, { threshold: IN_VIEW })
     observer.observe(element)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      element.removeEventListener('pause', release)
+      element.removeEventListener('ended', release)
+      element.removeEventListener('volumechange', unmuted)
+    }
   }, [])
-  useEffect(() => {
-    const element = video.current
-    if (!near || !element || attempted.current) return
-    attempted.current = true
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    element.muted = true
-    void element.play().catch(() => {})
-  }, [near])
   return (
     <figure className={styles.guidedVideo}>
       <video ref={video} controls playsInline muted preload="none"
