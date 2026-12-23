@@ -76,8 +76,18 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
 
   await ownerPage.goto('/pricing')
   await expect(ownerPage.getByRole('heading', { name: 'Pricing for your team.' })).toBeVisible()
-  await expect(ownerPage.getByText('Micro')).toBeVisible()
-  await expect(ownerPage.getByText('MK5,000')).toBeVisible()
+  // The live catalogue appears as plan cards and, behind "Compare all plans",
+  // as the plan comparison. Micro costs MK5,000 in both.
+  const microCard = ownerPage.getByRole('article').filter({
+    has: ownerPage.getByRole('heading', { name: 'Micro', exact: true }),
+  })
+  await expect(microCard.getByText('MK5,000', { exact: true })).toBeVisible()
+  await ownerPage.getByText('Compare all plans', { exact: true }).click()
+  const microOption = ownerPage
+    .getByRole('radiogroup', { name: 'Choose an attendance plan' })
+    .locator('label')
+    .filter({ has: ownerPage.getByText('Micro', { exact: true }) })
+  await expect(microOption.getByText('MK5,000', { exact: true })).toBeVisible()
 
   const manifestRes = await request.get('/manifest.webmanifest')
   expect(manifestRes.status()).toBe(200)
