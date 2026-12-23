@@ -78,3 +78,6 @@ temp/
 .npmrc
 /backend-src/
 /docs/phase36/*.png
+
+# Reassembled from the binary sources in media/tutorial/
+/public/tour/nthawi-tutorial.mp4

@@ -1,0 +1,67 @@
+[
+  {
+    "start": 0.0,
+    "title": "A shift at Area 3 Shop",
+    "text": "Welcome to Nthawi. Let's follow one shift at Area 3 Shop, from setting up the workplace to checking the hours."
+  },
+  {
+    "start": 7.75,
+    "title": "Create your organisation",
+    "text": "If you own the business, go to nthawi.tech and choose Start trial. Enter your organisation's name, your name, and your email. Choose a password and select Create organisation. Follow the activation instructions in your email. Sign in, then choose Resume setup on the dashboard."
+  },
+  {
+    "start": 26.083,
+    "title": "Set the workplace boundary",
+    "text": "Name the workplace and enter its street address. Here, the team clocks in at the shop entrance. Set the allowed radius. In this example, staff must be within 80 metres of the shop's location. Stand at the entrance, choose Detect precise location, and allow location access. Check the location and its accuracy. If the reading looks right, select Confirm workplace location. Select Create workplace and codes. When the shop is ready, continue to working hours."
+  },
+  {
+    "start": 56.792,
+    "title": "Set working hours",
+    "text": "Name the schedule and tick the working days. This shop opens Monday to Saturday. Set the start and end times. Our shift runs from 7:30 am to 5:00 pm. Enter the grace period and unpaid break in minutes, then select Save changes."
+  },
+  {
+    "start": 73.667,
+    "title": "Invite staff and print the poster",
+    "text": "Next, invite your first employee. Enter their full name, email address and position. Assign the workplace and schedule. Check the role, then select Create invitation. Continue to the workplace poster. Print it and display it where staff clock in. Select Complete setup. To invite more people later, open Employees and choose Add employee."
+  },
+  {
+    "start": 96.167,
+    "title": "Sign in and register a phone",
+    "text": "Now let's switch to the employee's phone. Open the email invitation, set your password and tap Continue. Sign in using the email address that received the invitation. If your workplace requires device registration, open Device. Ask your employer for a one-time code. As the owner, open the employee's profile and choose Register attendance device. Verify their identity in person. Tick the box and generate a one-time code. Show it only to that employee. It expires in five minutes. Enter that code, tap Verify attendance device, and follow your phone's instructions. The employer can now review the pending device on that profile and select Approve registration. Wait for your employer's approval. Once you see Device registered, return to Home."
+  },
+  {
+    "start": 146.5,
+    "title": "Clock in by QR code or PIN",
+    "text": "At the shop, check your shift hours and workplace. Then tap Clock in. Allow location access. To scan the poster, choose Scan QR and tap Open camera. Allow camera access and centre the code in the frame. Wait for the receipt. If your employer allows a PIN instead, choose Enter PIN. Use the workplace PIN, then tap Check in with PIN. The digits shown here are just an example. Look for Check-in recorded. Here, the arrival at 07:30 is on time and verified."
+  },
+  {
+    "start": 177.667,
+    "title": "Clock out and check History",
+    "text": "At five, before leaving the shop, go back to Home and tap Clock out. Scan the poster again, or enter the workplace PIN and tap Check out with PIN. The receipt shows both times. After the one-hour unpaid break, that's 8 hours and 30 minutes of work. Tap History to check the shift against your own records."
+  },
+  {
+    "start": 197.167,
+    "title": "Prepare for offline attendance",
+    "text": "What if the connection drops? While you're still online, tap Prepare offline attendance on your own phone. Check that the correct shift says Ready offline. You can now open the offline clock. Without internet, tap Save arrival when you get in, or Save departure when you leave. Once connected, return to Nthawi and synchronise. Your employer must review these times before they're accepted."
+  },
+  {
+    "start": 221.417,
+    "title": "Request and review corrections",
+    "text": "If you forget to clock out, open History, scroll down and tap Request correction. Choose the shift date and Missed check out. Enter the time you left, explain what happened, and submit for review. As the reviewer, open Correction requests. Compare the original and proposed times, then select Review request. Check the details with the supervisor. Choose whether to approve or reject, add a note, and select Record decision."
+  },
+  {
+    "start": 248.917,
+    "title": "Review attendance and export a CSV",
+    "text": "To see who's at work today, open Time and attendance, then Live attendance. For a specific shift, open Attendance records. Set the workplace, date range and employee. Check the filtered row. Select Export CSV to save those records for your spreadsheet. For a wider view, open Reports to compare punctuality, absences and completed hours across days."
+  },
+  {
+    "start": 273.25,
+    "title": "Optional help from Copilot",
+    "text": "If your account has Copilot, tap Ask Nthawi Copilot and choose Explore Nthawi. Review the question before sending. Use fictional details in the pilot and double-check its answers."
+  },
+  {
+    "start": 285.292,
+    "title": "Daily checklist",
+    "text": "You're ready for your next shift. Check your workplace, clock in and out, and make sure both times appear in History."
+  }
+]

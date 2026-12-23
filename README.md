@@ -16,7 +16,9 @@ Open **http://localhost:3000** for the public site, or **http://localhost:3000/p
 
 ## Workplace tour
 
-The landing page includes a self-hosted, 32-second product advert with English captions and a transcript. Screens captured in the fictional demo workspace follow Thandiwe’s 07:30 shift at Area 3 Shop, from PIN check-in and location verification to the owner’s filtered CSV export. The clock-in guide is a short cut of the same sequence. Both play on demand and can be followed without sound.
+The landing page plays the 4:54 Nthawi tutorial muted when it scrolls into view. It pauses off screen and resumes on return until the visitor takes control. Reduced motion and Data Saver leave playback to the visitor. The short clock-in example further down the page plays on demand.
+
+The original 1080p tutorial is stored in four binary parts under `media/tutorial/`. Loading the Next.js configuration runs `scripts/prepare-tutorial.mjs` to verify the SHA-256 checksum and assemble one seekable MP4 in `public/tour/`. To replace it, split the new file into four parts with the same names, update the checksum and refresh the poster, WebVTT captions, chapter transcript and playback tests.
 
 ## Choose the data source
 
