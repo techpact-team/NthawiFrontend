@@ -5,7 +5,8 @@ import {
 } from '@heroicons/react/24/outline'
 import { MarketingNavigation } from './marketing-navigation'
 import { WordmarkFooter } from './ui/wordmark-footer'
-import { LiveComparingPlans } from './plans-catalogue'
+import styles from '@/app/home.module.css'
+import { LiveComparingPlans, LiveMarketingPlansGrid } from './plans-catalogue'
 import { TRIAL_DAYS } from '@/lib/config/plans'
 import { SITE } from '@/lib/config/site'
 
@@ -79,7 +80,14 @@ export function PricingMarketing() {
               </ul>
             </div>
             <p>Find your team size, then select a plan to compare costs in Malawi kwacha.</p>
-            <LiveComparingPlans />
+            <div className={styles.planGrid}>
+              <LiveMarketingPlansGrid styles={styles} slice="first-three" />
+              <LiveMarketingPlansGrid styles={styles} slice="rest" />
+            </div>
+            <details className={styles.comparison}>
+              <summary>Compare all plans</summary>
+              <LiveComparingPlans />
+            </details>
           </section>
           <section className="market-section faq-section" id="help">
             <div className="faq-intro">

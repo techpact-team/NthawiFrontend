@@ -1868,3 +1868,24 @@
     font-size: 36px;
   }
 }
+
+/* Guided onboarding and shared public pricing cards */
+.guidedSection { padding-block: clamp(40px, 6vw, 84px); scroll-margin-top: 90px; }
+.guidedSection h2 { font-size: clamp(30px, 4vw, 52px); letter-spacing: -.045em; margin: 8px 0; }
+.guidedSection > p { max-width: 65ch; }
+.guidedVideo { margin: 24px 0; padding: clamp(8px, 1.5vw, 16px); background: var(--card); border: 1px solid var(--home-line, var(--border)); border-radius: 24px; box-shadow: 0 16px 48px rgb(0 0 0 / 9%); }
+.guidedVideo video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #111; border-radius: 16px; }
+.guidedVideo figcaption { padding: 12px 8px 4px; font-size: 14px; color: var(--subtle); }
+.planGrid { gap: 22px; margin-block: 24px; }
+.planCard { position: relative; border-radius: 22px; padding: clamp(20px, 2.5vw, 32px); border: 1px solid var(--home-line, var(--border, #d8e0da)); box-shadow: 0 10px 30px rgb(0 0 0 / 6%); }
+.featuredPlan { border: 2px solid var(--primary); }
+.planRibbon { display: block; color: var(--primary-hover); font-size: 12px; font-weight: 700; margin-bottom: 12px; }
+.planCard h3 { font-size: 23px; font-weight: 650; }
+.planCard .price { font-size: clamp(27px, 3vw, 38px); }
+.planFeatures { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 12px; }
+.planFeatures li { display: flex; align-items: center; gap: 9px; font-size: 14px; }
+.planFeatures svg { color: var(--primary); flex-shrink: 0; }
+.planBody .outlineButton { border-radius: 12px; min-height: 46px; }
+.featuredPlan .outlineButton { background: var(--primary); color: var(--primary-foreground, white); }
+@media (max-width: 850px) { .planGrid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 580px) { .planGrid { grid-template-columns: minmax(0,1fr); } .guidedVideo { border-radius: 16px; } }

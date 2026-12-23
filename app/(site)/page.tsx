@@ -8,8 +8,8 @@ import {
 
 import { Brand } from '@/components/brand'
 import { MarketingNavigation } from '@/components/marketing-navigation'
-import { ClockInPreview } from '@/components/home-tour-preview'
-import { Contact, MarketingQuestions, WorkplaceTour } from '@/components/marketing'
+import { ClockInPreview, GuidedTour } from '@/components/home-tour-preview'
+import { Contact, MarketingQuestions } from '@/components/marketing'
 import { LiveComparingPlans, LiveMarketingPlansGrid } from '@/components/plans-catalogue'
 import { DATA_SOURCE } from '@/lib/api/client'
 import { DEFAULT_PLANS, TRIAL_DAYS } from '@/lib/config/plans'
@@ -93,10 +93,16 @@ export default function Home() {
                 <a className={styles.outlineButton} href="#features">Explore <ArrowUpRight aria-hidden="true" /></a>
               </div>
             </div>
-            <div className={styles.heroVideo}>
-              <WorkplaceTour />
-            </div>
+            <DaySheetArt />
           </div>
+        </section>
+
+        <section className={`${styles.wrap} ${styles.guidedSection}`} id="tour">
+          <p className={styles.kicker}>Get started with Nthawi</p>
+          <h2>See Nthawi in action.</h2>
+          <p>Follow the workplace guide at your own pace. Turn on sound or open fullscreen whenever you like.</p>
+          <GuidedTour />
+          <Link className={styles.solidButton} href="/register">Try Nthawi yourself <ArrowRight /></Link>
         </section>
 
         <section className={`${styles.waveBand} ${styles.workplaceBand}`}>
