@@ -1,6 +1,7 @@
 import { headers } from 'next/headers'
 import Document from '@/app/document'
 import { AnalyticsChoices } from '@/components/analytics-choices'
+import { PublicOffline } from '@/components/public-offline'
 
 export { metadata, viewport } from '@/app/document'
 
@@ -10,6 +11,7 @@ export default async function MarketingLayout({ children }: { children: React.Re
   const nonce = (await headers()).get('x-nonce') ?? undefined
   return (
     <Document>
+      <PublicOffline />
       {children}
       <AnalyticsChoices nonce={nonce} conversions={Boolean(process.env.NTHAWI_GA4_API_SECRET)} />
     </Document>
