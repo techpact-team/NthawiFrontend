@@ -56,10 +56,31 @@ export function GuidedTour() {
     <figure className={styles.guidedVideo}>
       <video ref={video} controls playsInline muted preload="none"
         poster="/tour/workplace-tour.webp" width={1280} height={720}
-        aria-label="Nthawi workplace guide">
+        aria-label="A shift with Nthawi">
         <source src="/tour/workplace-tour.mp4" type="video/mp4" />
         <track kind="captions" src="/tour/workplace-tour.vtt" srcLang="en" label="English" />
       </video>
+      <details className="tour-transcript">
+        <summary>Read the video transcript</summary>
+        <p>
+          Thandiwe’s shift at Area 3 Shop starts at 07:30. On her phone, she taps Clock in.
+        </p>
+        <p>
+          She can scan the workplace QR code or tap Enter PIN. She enters the shop PIN and
+          taps Check in with PIN. Nthawi checks her phone’s location against the workplace boundary.
+        </p>
+        <p>
+          Her receipt shows 07:30, On time and Verified. Nthawi checks location at clock-in
+          and clock-out; it doesn’t track her through the day.
+        </p>
+        <p>
+          The owner opens Attendance records and filters the shift register to Thandiwe and
+          today’s date. One click on Export CSV saves the filtered record for the weekly review.
+        </p>
+        <p>
+          From the door to the day sheet. Start your free trial at nthawi.tech.
+        </p>
+      </details>
       <figcaption>Workplace guide · Use the player controls to pause, unmute or watch fullscreen.</figcaption>
     </figure>
   )
