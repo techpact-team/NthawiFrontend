@@ -64,7 +64,7 @@ const ALLOWED_ROUTE_PATTERNS: readonly RegExp[] = [
   /^platform\/admins\/[^/]+\/(status|revoke-sessions)$/,
   /^platform\/auth\/(login|me|logout|forgot-password|reset-password)$/,
   /^platform\/auth\/invitations\/(preview|enrol|activate)$/,
-  /^organisations\/[^/]+\/attendance\/security\/(policy|status|me|credentials|registration|registration\/options|assertion\/options|indicators|replacement-requests)$/,
+  /^organisations\/[^/]+\/attendance\/security\/(policy|status|me|credentials|registration|registration\/options|registration\/automatic|check-in\/start|assertion\/options|indicators|replacement-requests)$/,
   /^organisations\/[^/]+\/attendance\/security\/credentials\/[^/]+\/review$/,
   /^organisations\/[^/]+\/attendance\/security\/employees\/[^/]+\/registration-code$/,
   /^organisations\/[^/]+\/attendance\/security\/managers\/[^/]+$/,

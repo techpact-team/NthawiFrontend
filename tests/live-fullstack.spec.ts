@@ -692,6 +692,8 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
       where id='${workplace.id}'`)
   }
 
+  // This scenario exercises the employer-issued code path and replacement.
+  await security.getByLabel('First device registration').selectOption('supervised')
   await setPolicy('required_non_backup')
   const myContext = await empContext.request.get(`/api/v1/organisations/${orgSlug}/attendance/me/today`)
   expect(myContext.ok()).toBe(true)
@@ -786,6 +788,10 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   const qrAttempt = await qrCheckInResponse
   expect(qrAttempt.status()).toBe(201)
   const qrReceipt = await qrAttempt.json()
+  const requestId = qrAttempt.request().postDataJSON().clientRequestId
+  expect(sql(`select count(*) from attendance_attempts where employee_id='${employeeId}'
+    and client_request_id='${requestId}' and check_in_started_at is not null
+    and check_in_started_at <= server_received_at`)).toBe('1')
   expect(qrReceipt).toMatchObject({
     success: true,
     data: {
@@ -1046,4 +1052,57 @@ test('live full-stack owner, employee, supervisor, security, and PWA journeys', 
   await ownerContext.close()
   await empContext.close()
   await supContext.close()
+})
+
+test('an invited employee registers without a code and the owner reviews the emailed request', async ({ browser, request }) => {
+  test.setTimeout(240_000)
+  const { newOwner, onboard, acceptInvitation, signIn } = await import('./live-helpers')
+  const suffix = randomUUID().slice(0, 12)
+  const email = `device-${suffix}@nthawi.test`
+  const owner = await newOwner(browser, request, suffix)
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  try {
+    await onboard(owner.page, owner.context, { name: 'Grace Phiri', email })
+    await owner.page.goto(`/workspace/${owner.slug}/settings`)
+    await expect(owner.page.getByLabel('First device registration')).toHaveValue('automatic')
+    await owner.page.getByLabel('Personal verification policy').selectOption('required')
+    const saved = owner.page.waitForResponse(r => r.url().endsWith('/attendance/security/policy') && r.request().method() === 'PUT')
+    await owner.page.getByRole('button', { name: 'Save attendance policy' }).click()
+    expect((await saved).status()).toBe(200)
+
+    const page = await phone.newPage()
+    const cdp = await phone.newCDPSession(page)
+    await cdp.send('WebAuthn.enable')
+    await cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
+      protocol: 'ctap2', transport: 'internal', hasUserVerification: true, hasResidentKey: true,
+      isUserVerified: true, automaticPresenceSimulation: true,
+    } })
+    await acceptInvitation(page, request, email)
+    await signIn(page, email, /\/employee\/home$/)
+    await page.getByRole('link', { name: 'Register this device', exact: true }).click()
+    await expect(page.getByLabel('One-time registration code')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Register this device', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Registration pending', exact: true })).toBeVisible()
+    const target = `/workspace/${owner.slug}/settings#device-requests`
+    await expect.poll(async () => {
+      const inbox = await (await request.get(`${MAILPIT_URL}/api/v1/messages`)).json()
+      const mail = inbox.messages.find((m: { Subject: string; To: { Address: string }[] }) =>
+        m.Subject === 'Nthawi device approval request' && m.To.some(t => t.Address === `owner44-${suffix}@nthawi.test`))
+      if (!mail) return ''
+      return (await (await request.get(`${MAILPIT_URL}/api/v1/message/${mail.ID}`)).json()).Text
+    }, { timeout: 60_000 }).toContain(FRONTEND_URL + target)
+    await owner.page.goto('/workspaces')
+    await owner.page.goto(target)
+    const row = owner.page.locator('.review-table tbody tr').filter({ hasText: 'Grace Phiri' })
+    await row.getByRole('button', { name: 'Approve registration' }).click()
+    const reviewed = owner.page.waitForResponse(r => r.url().endsWith('/review') && r.request().method() === 'POST')
+    await owner.page.getByRole('dialog').getByRole('button', { name: 'Approve registration' }).click()
+    expect((await reviewed).status()).toBe(201)
+    await page.goto('/employee/home')
+    await expect(page.getByText('Device registered.')).toBeVisible()
+    await noHorizontalOverflow(page)
+  } finally {
+    await phone.close()
+    await owner.context.close()
+  }
 })

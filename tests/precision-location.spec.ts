@@ -529,12 +529,23 @@ test('a silent GPS provider recovers without a second PIN or a second submission
   await page.getByRole('button',{name:'Enter PIN'}).click()
   await page.getByLabel('Workplace PIN').fill('48213')
   await page.getByRole('button',{name:'Check in with PIN'}).click()
+  // Development StrictMode can start and clean up an extra watcher on mount.
+  const before = await page.evaluate(() => {
+    // Playwright's virtual clock does not maintain the browser performance timeline.
+    const mark = performance.mark.bind(performance)
+    performance.mark = (name, options) => {
+      if (name === 'nthawi:attendance-submitting') document.body.dataset.submissions = String(Number(document.body.dataset.submissions ?? 0) + 1)
+      return mark(name, options)
+    }
+    return window.locationTest.watchers
+  })
+  expect(await page.evaluate(() => window.locationTest.cleared)).toBe(before - 1)
   await page.clock.fastForward(8_100)
-  expect(await page.evaluate(()=>window.locationTest.watchers)).toBe(2)
-  expect(await page.evaluate(()=>window.locationTest.cleared)).toBe(1)
+  expect(await page.evaluate(() => window.locationTest.watchers)).toBe(before + 1)
+  expect(await page.evaluate(() => window.locationTest.cleared)).toBe(before)
   await expect(page.getByText('Retry location')).toHaveCount(0)
   await page.evaluate(()=>window.locationTest.emit(6, -13.98312, 0, 33.77418))
   await expect(page.getByRole('heading',{name:'Check-in recorded'})).toBeVisible()
-  expect(await page.evaluate(()=>performance.getEntriesByName('nthawi:attendance-submitting').length)).toBe(1)
+  await expect(page.locator('body')).toHaveAttribute('data-submissions', '1')
   await expectStopped(page)
 })
