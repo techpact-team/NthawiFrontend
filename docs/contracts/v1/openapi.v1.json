@@ -10429,6 +10429,164 @@
         ]
       }
     },
+    "/api/v1/organisations/{org}/attendance/security/registration/automatic": {
+      "post": {
+        "operationId": "AttendanceSecurityController_automatic",
+        "parameters": [
+          {
+            "name": "org",
+            "required": true,
+            "in": "path",
+            "description": "Organisation UUID or slug.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Begin first device registration for a verified invited employee. Requires independent approval.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationOptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The endpoint rate limit was reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_session": []
+          }
+        ],
+        "tags": [
+          "AttendanceSecurity"
+        ]
+      }
+    },
     "/api/v1/organisations/{org}/attendance/security/registration/options": {
       "post": {
         "operationId": "AttendanceSecurityController_start",
@@ -10874,6 +11032,174 @@
           },
           "413": {
             "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request failed. The response does not include internal error details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service or export storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The service transaction timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ws_session": []
+          }
+        ],
+        "tags": [
+          "AttendanceSecurity"
+        ]
+      }
+    },
+    "/api/v1/organisations/{org}/attendance/security/check-in/start": {
+      "post": {
+        "operationId": "AttendanceSecurityController_begin",
+        "parameters": [
+          {
+            "name": "org",
+            "required": true,
+            "in": "path",
+            "description": "Organisation UUID or slug.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Nthawi-Request",
+            "in": "header",
+            "description": "Required for every write operation. X-WorkSure-Request: 1 remains an accepted legacy alias.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckInStartInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Reserve the server time for a matching online check-in for up to 45 seconds. Never records attendance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckInStartResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or business-rule validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session is missing, expired, invalid, or credentials were rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks permission, tenant membership, or the required write-request header/origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource does not exist in the accessible scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request exceeds the 32 KB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The endpoint rate limit was reached.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17176,6 +17502,13 @@
       "OrganisationResponse": {
         "type": "object",
         "properties": {
+          "registrationMode": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "supervised"
+            ]
+          },
           "attendanceSecurity": {
             "type": "string",
             "enum": [
@@ -17300,6 +17633,13 @@
       "WorkspaceDetailResponse": {
         "type": "object",
         "properties": {
+          "registrationMode": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "supervised"
+            ]
+          },
           "attendanceSecurity": {
             "type": "string",
             "enum": [
@@ -19140,6 +19480,10 @@
       "DeviceRegistrationStatusResponse": {
         "type": "object",
         "properties": {
+          "automaticAvailable": {
+            "type": "boolean",
+            "description": "This employee may request first registration without a supervised code."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -19386,6 +19730,13 @@
       "SecurityPolicy": {
         "type": "object",
         "properties": {
+          "registrationMode": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "supervised"
+            ]
+          },
           "attendanceSecurity": {
             "type": "string",
             "enum": [
@@ -19527,18 +19878,6 @@
           "expiresAt"
         ]
       },
-      "RegistrationCodeInput": {
-        "type": "object",
-        "properties": {
-          "registrationCode": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{22}$"
-          }
-        },
-        "required": [
-          "registrationCode"
-        ]
-      },
       "CredentialDescriptor": {
         "type": "object",
         "properties": {
@@ -19664,6 +20003,18 @@
           "excludeCredentials"
         ]
       },
+      "RegistrationCodeInput": {
+        "type": "object",
+        "properties": {
+          "registrationCode": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{22}$"
+          }
+        },
+        "required": [
+          "registrationCode"
+        ]
+      },
       "RegistrationInput": {
         "type": "object",
         "properties": {
@@ -19708,6 +20059,94 @@
         },
         "required": [
           "decision"
+        ]
+      },
+      "CheckInStartInput": {
+        "type": "object",
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CHECK_IN",
+              "CHECK_OUT"
+            ]
+          },
+          "credential": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "method",
+                  "token"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "QR"
+                    ]
+                  },
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "method",
+                  "workplaceId",
+                  "pin"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "PIN"
+                    ]
+                  },
+                  "workplaceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "pin": {
+                    "type": "string",
+                    "pattern": "^\\d{5}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ],
+            "description": "QR mode requires method and token. PIN mode requires method, workplaceId and a five-digit pin.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Credential"
+              }
+            ]
+          }
+        },
+        "required": [
+          "clientRequestId",
+          "action",
+          "credential"
+        ]
+      },
+      "CheckInStartResponse": {
+        "type": "object",
+        "properties": {
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startedAt"
         ]
       },
       "AssertionRequest": {

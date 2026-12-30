@@ -37,7 +37,7 @@ async function fakeLocation(page: Page) {
     const clear = browser.clearTimeout.bind(browser)
     browser.setTimeout = (fn, ms, ...args) => {
       const id = timeout(fn, ms, ...args)
-      if (ms === 40_000 || ms === 18_000) probe.timers.add(id)
+      if (ms === 40_000 || ms === 25_000) probe.timers.add(id)
       return id
     }
     browser.clearTimeout = (id) => {
@@ -485,7 +485,7 @@ test('staged candidate can be discarded to keep saved pin and edit saves safely'
   await expect(page.getByText(/around -13\.98312, 33\.77418/)).toBeVisible()
 })
 
-test('employee attendance handles 18s deadline expiry, permission loss, delayed callback, and temporary deterioration', async ({ page }) => {
+test('employee attendance handles 25s deadline expiry, permission loss, delayed callback, and temporary deterioration', async ({ page }) => {
   await setPreviewRole(page, 'employee')
   await page.goto('/employee/home')
   await fakeLocation(page)
@@ -494,10 +494,10 @@ test('employee attendance handles 18s deadline expiry, permission loss, delayed 
   await page.getByRole('button', { name: 'Enter PIN' }).click()
   await page.getByLabel('Workplace PIN').fill('48213')
 
-  // Stale fix beyond acquisition window expires at 18s attendance deadline.
+  // Stale fix beyond acquisition window expires at 25s attendance deadline.
   await page.getByRole('button', { name: 'Check in with PIN' }).click()
   await page.evaluate(() => window.locationTest.emit(5, -13.98312, 60_000, 33.77418))
-  await page.clock.fastForward(18_000)
+  await page.clock.fastForward(25_000)
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Unable to detect your location.')
   await expectStopped(page)
 
@@ -510,7 +510,7 @@ test('employee attendance handles 18s deadline expiry, permission loss, delayed 
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Enable location permissions.')
   await expectStopped(page)
 
-  // Delayed callback followed by temporary deterioration keeps the better reading and submits at 18s.
+  // Delayed callback followed by temporary deterioration keeps the better reading and submits immediately.
   await page.getByRole('button', { name: 'Check in with PIN' }).click()
   await page.clock.fastForward(4_000)
   await page.evaluate(() => window.locationTest.emit(25, -13.98312, 8_000, 33.77418))
@@ -518,5 +518,23 @@ test('employee attendance handles 18s deadline expiry, permission loss, delayed 
   await page.evaluate(() => window.locationTest.emit(48, -13.98315, 0, 33.77420))
   await page.clock.fastForward(18_000)
   await expect(page.getByRole('heading', { name: 'Check-in recorded' })).toBeVisible()
+  await expectStopped(page)
+})
+
+test('a silent GPS provider recovers without a second PIN or a second submission', async ({page}) => {
+  await setPreviewRole(page, 'employee')
+  await page.goto('/employee/home')
+  await fakeLocation(page)
+  await page.getByRole('link', {name:'Clock in', exact:true}).click()
+  await page.getByRole('button',{name:'Enter PIN'}).click()
+  await page.getByLabel('Workplace PIN').fill('48213')
+  await page.getByRole('button',{name:'Check in with PIN'}).click()
+  await page.clock.fastForward(8_100)
+  expect(await page.evaluate(()=>window.locationTest.watchers)).toBe(2)
+  expect(await page.evaluate(()=>window.locationTest.cleared)).toBe(1)
+  await expect(page.getByText('Retry location')).toHaveCount(0)
+  await page.evaluate(()=>window.locationTest.emit(6, -13.98312, 0, 33.77418))
+  await expect(page.getByRole('heading',{name:'Check-in recorded'})).toBeVisible()
+  expect(await page.evaluate(()=>performance.getEntriesByName('nthawi:attendance-submitting').length)).toBe(1)
   await expectStopped(page)
 })

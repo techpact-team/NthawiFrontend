@@ -28,7 +28,7 @@ function deviceId(key: components['schemas']['PersonalCredentialStatus']) {
  * Employer registration management. All rows come from the live credential
  * directory and employee list; no device details are fabricated.
  */
-export function EmployerSecurity({ policy, timezone }: { policy?: SecurityPolicy; timezone: string }) {
+export function EmployerSecurity({ registrationMode, policy, timezone }: { registrationMode?: 'automatic' | 'supervised'; policy?: SecurityPolicy; timezone: string }) {
   const { slug, member } = useShell()
   const keys = useCredentialDirectory(slug, DATA_SOURCE === 'api')
   const indicators = useApiQuery(DATA_SOURCE === 'api' ? ['security-indicators', slug] : null, () => personalSecurity.indicators(slug))
@@ -45,6 +45,7 @@ export function EmployerSecurity({ policy, timezone }: { policy?: SecurityPolicy
   const allEmployees = employees.data ?? []
   const registeredIds = new Set(directory.map((key) => key.employeeId))
   const visibleDirectory = directory.filter((key) => !selected || key.employeeId === selected)
+    .sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'))
   const unregistered = allEmployees.filter(
     (employee) => !registeredIds.has(employee.id) && (!selected || employee.id === selected),
   )
@@ -71,16 +72,22 @@ export function EmployerSecurity({ policy, timezone }: { policy?: SecurityPolicy
   )
 
   return <Panel title="Attendance security">
-    {policy && <Form key={policy} fields={[{
+    {policy && <Form key={policy + registrationMode} fields={[{
       name: 'policy', label: 'Personal verification policy', value: policy, options: Object.entries(policies),
-    }]} button="Save attendance policy" submit={(_, values) => personalSecurity.policy(slug, values.policy as SecurityPolicy)}
+    }, ...(registrationMode ? [{
+      name: 'registrationMode', label: 'First device registration', value: registrationMode,
+      options: [['automatic', 'Employee requests approval'], ['supervised', 'Employer issues a code']] as [string, string][],
+    }] : [])]} button="Save attendance policy" submit={(_, values) => personalSecurity.policy(slug, values.policy as SecurityPolicy,
+      registrationMode ? values.registrationMode as 'automatic' | 'supervised' : undefined)}
       success="Attendance policy saved" refresh={['organisation', 'my-work', 'device-status', 'audit-logs']} />}
     {!policy && <p role="status">Attendance policy unavailable.</p>}
     {policy === 'required_non_backup' && (
       <p className="notice">Synced passkeys cannot be approved under the current policy.</p>
     )}
-    <h3>Registration management</h3>
-    <p className="caption">Issue one-time codes and review employee attendance device registrations.</p>
+    <h3 id="device-requests">Registration management</h3>
+    <p className="caption">{registrationMode === 'automatic'
+      ? 'Employees register their first device after signing in. Confirm their identity before approving. Replacements still require a code.'
+      : 'Issue one-time codes and review employee attendance device registrations.'}</p>
     {waiting(...queries) ? <Wait queries={queries} inline /> : <>
       <label className="field">
         Employee
@@ -128,7 +135,7 @@ export function EmployerSecurity({ policy, timezone }: { policy?: SecurityPolicy
                       <>
                         <Action compact icon={<Check size={16} />} label="Approve registration"
                           success="Registration approved"
-                          confirm={`Confirm that you verified ${employeeName(key.employeeId)}'s identity in person, then approve this registration?`}
+                          confirm={registrationMode === 'automatic' ? `Did you confirm this request with ${employeeName(key.employeeId)}? Approve this device?` : `Confirm that you verified ${employeeName(key.employeeId)}'s identity in person, then approve this registration?`}
                           submit={async () => {
                             try {
                               return await personalSecurity.review(slug, key.id, 'approve')

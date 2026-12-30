@@ -398,7 +398,7 @@ export function SettingsView() {
           </>
         )}
       </Panel>
-      {owner && DATA_SOURCE === 'api' && <EmployerSecurity policy={org.attendanceSecurity} timezone={org.timezone} />}
+      {owner && DATA_SOURCE === 'api' && <EmployerSecurity registrationMode={org.registrationMode} policy={org.attendanceSecurity} timezone={org.timezone} />}
       <Panel title="Team roles">
         <Link className="text-link" href={`${base}/employees`}>
           Manage employee and supervisor roles →

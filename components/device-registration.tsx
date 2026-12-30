@@ -1,6 +1,7 @@
 'use client'
 
 import Image from 'next/image'
+import { DeviceChecks } from './device-checks'
 import Link from 'next/link'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy, RefreshCw, ShieldCheck, ShieldOff, Smartphone, X } from 'lucide-react'
@@ -484,7 +485,7 @@ export function EmployerDeviceSection({ employeeId, employeeName, timezone, repl
             {current?.status === 'pending' && <>
               <Action compact icon={<Check size={16} />} label="Approve registration"
                 success="Registration approved"
-                confirm={`Confirm that you verified ${employeeName}'s identity in person, then approve this registration?`}
+                confirm={`Did you confirm this request with ${employeeName}? Approve this device?`}
                 submit={() => personalSecurity.review(slug, current.id, 'approve')}
                 refresh={['credential-directory', 'my-credentials', 'device-status', 'my-work', 'employees', 'audit-logs', 'security-indicators']} />
               <Action compact icon={<X size={16} />} label="Reject registration"
@@ -537,7 +538,8 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, deviceStatus, empl
     : usable
   const pendingCredential = credentials.find((key) => key.status === 'pending')
   const pendingApproval = state ? state === 'pending_approval' : Boolean(pendingCredential)
-  const activeCode = state === 'pending_registration'
+  const automatic = Boolean(resolved?.automaticAvailable && !approved && !pendingApproval)
+  const activeCode = !automatic && state === 'pending_registration'
   const replacement = Boolean(replacementRequestedAt) || resolved?.status === 'revoked' || state === 'revoked' || state === 'replacement_required'
   const historical = currentCredential(credentials)
   const available = supportsVerification()
@@ -556,9 +558,9 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, deviceStatus, empl
   }
 
   const verify = async () => {
-    if (pending || registration.current || !activeCode) return
+    if (pending || registration.current || (!activeCode && !automatic)) return
     const candidate = code.trim()
-    if (!/^[A-Za-z0-9_-]{22}$/.test(candidate)) {
+    if (!automatic && !/^[A-Za-z0-9_-]{22}$/.test(candidate)) {
       setMessage('Enter the full one-time code from your employer.')
       return
     }
@@ -567,7 +569,7 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, deviceStatus, empl
     setVerifying(true)
     setMessage('')
     const result = await run(async () => {
-      const credential = await registerCredential(slug, candidate, controller.signal)
+      const credential = await registerCredential(slug, automatic ? null : candidate, controller.signal)
       await keys.mutate((rows) => [credential, ...(rows ?? []).filter((key) => key.id !== credential.id)], false)
       return credential
     }, {
@@ -661,7 +663,12 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, deviceStatus, empl
       </p>
       {statusSummary.status === 'revoked' && <p role="status"><Status value="revoked" /> Device registration revoked.</p>}
       {historical?.status === 'rejected' && <p role="status"><Status value="rejected" /> Your previous registration was not approved.</p>}
-      {activeCode || verifying ? registrationForm() : <>
+      {automatic ? available ? <>
+        <p>Use the phone you’ll clock in with. Confirm with your fingerprint, face or screen lock. We’ll ask your employer to approve it.</p>
+        <button className="btn primary" type="button" disabled={pending || verifying} onClick={() => void verify()}>
+          {verifying ? 'Waiting for your phone…' : 'Register this device'}
+        </button>
+      </> : unsupported : activeCode || verifying ? registrationForm() : <>
         <p className="caption">Ask your employer to verify your identity and issue a one-time {replacement ? 'replacement' : 'registration'} code.</p>
         {available ? checkButton('Check registration status') : unsupported}
       </>}
@@ -675,6 +682,8 @@ export function EmployeeDeviceSetup({ policy, timezone, keys, deviceStatus, empl
     {DATA_SOURCE !== 'api' ? <p className="caption">Device registration is available with the connected API.</p>
       : waiting(keys) || keys.error ? <Wait queries={[keys]} message="Checking device status…" inline /> : content()}
     {message && <p className="error" role="alert">{message}</p>}
+    {DATA_SOURCE === 'api' && <DeviceChecks registered={Boolean(approved || pendingApproval)}
+      approved={Boolean(approved)} optional={policy === 'optional'} />}
   </section>
 }
 
@@ -691,6 +700,11 @@ export function HomeDeviceStatus({ policy, credentials, deviceStatus, employee }
   if (!resolved && !credentials.data) return <p className="readiness" role="status">Checking device status…</p>
   if (!resolved) return null
 
+  if (resolved.automaticAvailable && resolved.deviceRequired) return <section className="readiness readiness-stack home-device" aria-label="Device registration">
+    <strong>Set up your phone for attendance</strong>
+    <p>Confirm this device and we’ll send your employer a request for approval.</p>
+    <Link className="btn primary readiness-action" href={DEVICE_URL}>Register this device</Link>
+  </section>
   if (resolved.status === 'registered' && resolved.canClockInWithDevice) {
     return <p className="readiness ready" role="status"><Check size={16} aria-hidden="true" /> {DEVICE_STATUS_LABEL.registered}</p>
   }
@@ -738,6 +752,10 @@ export function AttendanceReadiness({ policy, credentials, deviceStatus, employe
       <Check size={16} aria-hidden="true" /> Device verification is optional
     </p>
   }
+  if (resolved?.automaticAvailable) return <section className="readiness readiness-stack">
+    <strong>Register your phone before clocking in</strong>
+    <Link className="btn primary readiness-action" href={DEVICE_URL}>Register this device</Link>
+  </section>
   if (resolved?.status === 'pending') {
     return (
       <section className="readiness readiness-stack" role="status">
