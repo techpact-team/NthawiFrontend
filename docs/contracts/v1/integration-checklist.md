@@ -42,7 +42,17 @@ Use this checklist during frontend acceptance. Each criterion describes behavior
 - [ ] Schedule archive handles empty `200` and shows a conflict when current/future assignments prevent archive.
 - [ ] Lists and details use the server’s owner, supervisor-workplace and employee-self visibility scopes.
 
+## Device setup on a phone
+
+- [ ] In a new organisation invite an employee, accept the invitation, set a password and sign in on the attendance phone. Confirm the phone can register without requesting an employer code.
+- [ ] Run **Test my device**. Verify that the camera stops, a denied permission has guidance and no attendance attempt is created.
+- [ ] Open the owner email. Confirm the employee is still pending, reject a test request, and verify that access remains blocked. Verify an independently approved request enables the clock.
+- [ ] Verify existing organisations retain supervised registration. Test replacement and ensure the prior approved credential stays active until the replacement is approved.
+
 ## Attendance and clocking
+
+- [ ] On Android Chrome and iPhone Safari, try PIN and QR from a cold start. Record the first-attempt result, time to confirmation, browser and phone model. Repeat with a delayed location fix, denied permission and a position outside the workplace.
+- [ ] Verify a stalled provider recovers with one active watcher and one submission. Confirm cancellation stops acquisition. Verify an accepted attempt within 45 seconds uses the matching server start, and an expired marker cannot change arrival time.
 
 - [ ] Clock context is loaded from `/attendance/me/today`; a missing active employee assignment is handled as access/setup failure.
 - [ ] QR attempts omit PIN fields; PIN attempts include both `workplaceId` and five-digit `pin` and omit QR token.

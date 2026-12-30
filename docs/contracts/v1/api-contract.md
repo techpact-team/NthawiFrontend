@@ -145,9 +145,11 @@ New organisations start with `required`. Upgrading does not change an existing o
 
 | Method and path | Access | Success |
 |---|---|---|
-| `PUT /organisations/{org}/attendance/security/policy` | Owner | `200` saved `attendanceSecurity` mode |
+| `PUT /organisations/{org}/attendance/security/policy` | Owner | Send `attendanceSecurity` and optionally `registrationMode`. Omitting the latter preserves its value. Returns both settings. |
+| `POST /organisations/{org}/attendance/security/registration/automatic` | Eligible invited employee with recent login | No body. Returns single-use WebAuthn creation options with HTTP 201. |
+| `POST /organisations/{org}/attendance/security/check-in/start` | Active employee | Send `{action:"CHECK_IN",clientRequestId,credential}`. Returns HTTP 201 with server `startedAt`. |
 | `GET /organisations/{org}/attendance/security/me` | Active employee | `200` own credential status only |
-| `GET /organisations/{org}/attendance/security/policy` | Active member | `200 {attendanceSecurity}` |
+| `GET /organisations/{org}/attendance/security/policy` | Active member | `200 {attendanceSecurity,registrationMode}` |
 | `PUT /organisations/{org}/attendance/security/managers/{id}` | Owner | Set `{manageAttendanceCredentials: boolean}` for an active supervisor **membership**; `200` echoes the saved grant. Restricted to currently assigned workplaces. |
 | `GET /organisations/{org}/attendance/security/credentials` | Owner or delegated supervisor | `200` scoped credential directory; select `status === "pending"` for the review queue |
 | `POST /organisations/{org}/attendance/security/employees/{id}/registration-code` | Independent owner or delegated supervisor | `{identityVerified:true, replaceExisting?:boolean}` after in-person verification of an invited or active employee; `201 {registrationCode,expiresAt}`. `id` is an employee UUID. |
@@ -158,6 +160,10 @@ New organisations start with `required`. Upgrading does not change an existing o
 | `POST /organisations/{org}/attendance/security/credentials/{id}/review` | Independent owner or delegated supervisor | `{decision:"approve"|"reject"|"revoke"}`; for revoke include `reason`: `lost`, `damaged`, `compromised` or `employer_decision`. `201` updated status. |
 | `POST /organisations/{org}/attendance/security/assertion/options` | Active employee | `201` WebAuthn request options for the specified workplace attendance payload |
 | `GET /organisations/{org}/attendance/security/indicators` | Owner | `200` seven-day review indicators, not misconduct findings |
+
+The migration preserves supervised registration for existing organisations. New organisations start with `registrationMode: "automatic"`. An owner can change this separately from attendance verification. Use `automaticAvailable` from the employee's device status or the `deviceRegistration` object on the daily context to choose the flow. A verified, invited employee can request a first device without a code. An active supervised code, a pending request or a previous approved or revoked device prevents automatic enrollment. Replacement still requires supervision.
+
+After WebAuthn verification the owner receives an email with a link to the signed-in review page. Opening the link leaves the request pending. An independent reviewer must confirm the employee's identity and explicitly approve or reject. Approval rechecks the current policy. The employee receives an in-app notification of the decision.
 
 Registration options require an ordinary session created within the preceding five minutes. The challenge expires after 90 seconds and is single-use. A verified registration creates a pending credential; only a separate employer approval makes it usable. Approving a replacement revokes the prior approved credential atomically. Rejection and revocation remain visible in the employee’s status history. Recovery requires a newly enrolled credential and employer approval. If the employee cannot use WebAuthn, submit a `credential_exception` correction with a reason and proposed local times; an owner or scoped supervisor must review it and include a note. That reviewed correction is recorded as a correction event, not silently accepted as a verified clock attempt.
 
@@ -184,6 +190,8 @@ Ordinary `/auth/login` creates only the host-only `ws_session` cookie with audie
 `GET /platform/auth/me` reads the current platform administrator. `POST /platform/auth/logout` revokes the platform session. `ADMIN_ORIGIN` must be a distinct exact HTTPS origin in production; leaving it unset disables platform routes. Login failures use the same safe unauthorized response for unknown users, wrong passwords, missing platform privileges and invalid/replayed TOTP codes. MFA counters, rate limits, session expiry/revocation and administrative authentication audit records are enforced server-side. The migration revokes pre-cutover MFA sessions so existing administrators must sign in again through the dedicated origin.
 
 Clock attempt HTTP status and business outcome are separate. A processed attempt returns HTTP `201`, including a rejection. Accepted receipts have the literal `success: true` and `data`; rejected or review-required receipts have the literal `success: false`, `verificationStatus`, and an attempt `error` object. These literal boolean values form a discriminated union in the generated TypeScript types. A business rejection is not an attendance event and must not be shown as a successful clock-in/out. Use `clientRequestId` to retrieve the same receipt after an ambiguous timeout; reusing that ID with a different payload returns HTTP `409`.
+
+For online check-in, start the timing request as soon as the employee submits a PIN or scans a QR. Send the same request UUID and workplace credential with the final attempt. The start endpoint neither verifies the credential nor creates attendance. The server keeps one marker per employee and checks organisation, employee, session, request ID and credential. A matching marker may count as arrival only when all normal checks pass within 45 seconds and the start falls within the selected shift window. Otherwise a valid attempt uses server receipt time. A retry of an already submitted attempt returns the existing receipt. Check-out and offline review keep their existing rules.
 
 The server validates the active employee, credential, assignment, action order, shift eligibility, GPS freshness, accuracy and geofence using server time and current workplace policy. Device location is evidence and is not proof against spoofing. The server may return `REVIEW_REQUIRED`; the client must follow the receipt’s status and error code.
 
