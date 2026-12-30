@@ -2,7 +2,7 @@ Contract: Nthawi API v1 - invited device enrollment and verified check-in timing
 Backend repository: https://github.com/techpact-team/NthawiBackend
 Backend release: Source for PR verification. Refresh both release pins after backend publication.
 Backend branch: feat/device-onboarding-clock-in
-Backend commit: c6f4006746771021569e43aea95b8586fc31c285
+Backend commit: 8fa7b24236ca4257ebed3c547d81d00d13ad9459
 Snapshot synchronized: 2026-12-31
 OpenAPI SHA-256: a8eec5ca3abe8427c33ce9c3dbf8edfc910169ef9d12eda8a65388db7b448991
 Generated types SHA-256: dc75bec3240d8a8634d8179a06c269e1975ebd9ead1e6ef7279b98931fb3472f
