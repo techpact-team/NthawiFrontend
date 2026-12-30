@@ -59,13 +59,46 @@ export function usePrecisionLocation() {
     })
     mark('location-start')
 
-    next.promise = acquirePosition({
-      ...options,
-      signal: controller.signal,
-      onUpdate: (update) => {
-        if (session.current === next) setProgress(update)
-      },
-    })
+    const onUpdate = (update: LocationUpdate) => {
+      if (session.current === next) setProgress(update)
+    }
+    // GPS providers can return a transient unavailable/low-accuracy error on
+    // the first watch immediately after a permission prompt or cold start.
+    // Retry once automatically; permission denial and user cancellation remain
+    // terminal so we never loop against an explicit user choice.
+    next.promise = (async () => {
+      try {
+        return await acquirePosition({ ...options, signal: controller.signal, onUpdate })
+      } catch (firstError) {
+        if (controller.signal.aborted ||
+            !(firstError instanceof LocationAcquisitionError) ||
+            !['accuracy', 'unavailable'].includes(firstError.code)) {
+          throw firstError
+        }
+        onUpdate({
+          best: null,
+          current: null,
+          message: 'Location is taking longer than expected. Trying again automatically…',
+          state: 'improving',
+        })
+        await new Promise<void>((resolve, reject) => {
+          const timer = window.setTimeout(resolve, 500)
+          const abort = () => {
+            window.clearTimeout(timer)
+            reject(new LocationAcquisitionError('Location acquisition cancelled.', 'cancelled'))
+          }
+          controller.signal.addEventListener('abort', abort, { once: true })
+          if (controller.signal.aborted) abort()
+          else window.setTimeout(() => controller.signal.removeEventListener('abort', abort), 600)
+        })
+        return acquirePosition({
+          ...options,
+          duration: Math.min(options.duration, 12_000),
+          signal: controller.signal,
+          onUpdate,
+        })
+      }
+    })()
     void next.promise.then(
       (position) => {
         if (session.current !== next) return
