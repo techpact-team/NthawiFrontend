@@ -571,7 +571,7 @@ jobs:
           : "${HOST:?Missing DEPLOY_HOST in production environment}"
           : "${KEY:?Missing DEPLOY_KEY in production environment}"
           : "${KNOWN_HOSTS:?Missing DEPLOY_KNOWN_HOSTS in production environment}"
-          [[ "$HOST" == 'nthawi-cd@srv2216576.hstgr.cloud' ]]
+          [[ "$HOST" == 'nthawi-cd@77.216.140.135' ]]
           [[ "$BACKEND_SHA" =~ ^[a-f0-9]{40}$ ]]
           [[ "$FRONTEND_SHA" =~ ^[a-f0-9]{40}$ ]]
           [[ "$API" =~ ^ghcr\.io/techpact-team/nthawibackend-api@sha256:[a-f0-9]{64}$ ]]
@@ -597,9 +597,9 @@ jobs:
             -i "$ssh_dir/deploy"
           )
 
-          # This is the restricted gateway's check-only command. It must pass
-          # even while NTHAWI_CD_ENABLED is false; it never deploys an image.
-          ssh "${ssh_opts[@]}" "$HOST" check </dev/null
+          # Read-only TelcoMW preflight through the root-owned restricted gateway.
+          ssh "${ssh_opts[@]}" "$HOST" \
+            "sudo -n /usr/local/sbin/nthawi-deploy check" </dev/null
           echo 'Production SSH preflight passed.' >> "$GITHUB_STEP_SUMMARY"
 
           if [[ "$CD_ENABLED" != true ]]; then
@@ -613,7 +613,8 @@ jobs:
             echo 'Main advanced during verification; refusing stale deployment.' >&2
             exit 1
           }
-          ssh "${ssh_opts[@]}" "$HOST" "deploy $API $FRONTEND" </dev/null
+          ssh "${ssh_opts[@]}" "$HOST" \
+            "sudo -n /usr/local/sbin/nthawi-deploy deploy $API $FRONTEND" </dev/null
 
       - name: Verify public production endpoints
         if: steps.gate.outputs.enabled == 'true'
