@@ -58,8 +58,8 @@ export const personalSecurity = {
   mine: (org: string) => getApiClient().request('/organisations/{org}/attendance/security/me', 'get', { pathParams: { org } }),
   directory: (org: string) => getApiClient().request('/organisations/{org}/attendance/security/credentials', 'get', { pathParams: { org } }),
   indicators: (org: string) => getApiClient().request('/organisations/{org}/attendance/security/indicators', 'get', { pathParams: { org } }),
-  policy: (org: string, attendanceSecurity: SecurityPolicy) => getApiClient().request('/organisations/{org}/attendance/security/policy', 'put', {
-    pathParams: { org }, body: { attendanceSecurity },
+  policy: (org: string, attendanceSecurity: SecurityPolicy, registrationMode?: 'automatic' | 'supervised') => getApiClient().request('/organisations/{org}/attendance/security/policy', 'put', {
+    pathParams: { org }, body: { attendanceSecurity, registrationMode },
   }),
   /** Employer confirms physical identity and receives a single-use enrolment code. */
   registrationCode: (org: string, employeeId: string, replaceExisting = false) => getApiClient().request(
@@ -88,11 +88,13 @@ export const personalSecurity = {
   ),
 }
 
-/** The code comes from the employer's backend-issued response, never from the employee. */
-export async function registerCredential(org: string, registrationCode: string, signal: AbortSignal): Promise<PersonalCredential> {
+/** Both paths require the browser ceremony and independent employer approval. */
+export async function registerCredential(org: string, registrationCode: string | null, signal: AbortSignal): Promise<PersonalCredential> {
   if (!supportsVerification() || typeof navigator.credentials.create !== 'function') throw credentialError('unsupported')
   const api = getApiClient()
-  const options = await api.request('/organisations/{org}/attendance/security/registration/options', 'post', {
+  const options = registrationCode === null
+    ? await api.request('/organisations/{org}/attendance/security/registration/automatic', 'post', { pathParams: { org }, signal })
+    : await api.request('/organisations/{org}/attendance/security/registration/options', 'post', {
     pathParams: { org }, body: { registrationCode: registrationCode.trim() }, signal,
   })
   const user = options.user
@@ -108,10 +110,10 @@ export async function registerCredential(org: string, registrationCode: string, 
     const reason = failure === 'cancelled' || (error instanceof DOMException && error.name === 'NotAllowedError')
       ? 'Device verification was cancelled or did not finish.'
       : 'Device verification could not be completed on this device.'
-    throw new ApiError('validation', `${reason} Ask your employer for a fresh code before trying again.`)
+    throw new ApiError('validation', registrationCode === null ? `${reason} Tap Register this device to try again.` : `${reason} Ask your employer for a fresh code before trying again.`)
   })
   if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse)) {
-    throw new ApiError('validation', 'Device verification did not return a registration. Ask your employer for a fresh code and try again.')
+    throw new ApiError('validation', 'Device verification did not finish. Please try again.')
   }
   return api.request('/organisations/{org}/attendance/security/registration', 'post', {
     pathParams: { org }, signal, body: {

@@ -67,8 +67,19 @@ test('public, owner, map and employee pages raise no CSP violations', async ({ b
   // A real map: style, tiles, sprites and glyphs from the configured provider, rendered in a blob worker.
   await owner.page.goto(`/workspace/${owner.slug}/workplaces`)
   await owner.page.getByRole('link', { name: 'Market Stall' }).click()
+  // A failed style fetch can remove the canvas before the first Playwright
+  // poll. Observe it from the start and still require a visible map canvas.
+  await owner.page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const canvas = document.querySelector('.map canvas')
+      if (!canvas || !canvas.getClientRects().length || getComputedStyle(canvas).visibility === 'hidden') return
+      document.documentElement.dataset.mapCanvasSeen = 'true'
+      observer.disconnect()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+  })
   await owner.page.getByRole('button', { name: 'View map' }).click()
-  await expect(owner.page.locator('.map canvas')).toBeVisible()
+  await expect(owner.page.locator('html')).toHaveAttribute('data-map-canvas-seen', 'true')
   // When the tile service is unreachable, Chromium can leave the MapLibre
   // worker request open after the coordinate fallback has already appeared.
   const fallback = owner.page.getByText('The map couldn’t load.', { exact: true })
@@ -79,6 +90,8 @@ test('public, owner, map and employee pages raise no CSP violations', async ({ b
   if (await fallback.isVisible()) {
     await expect(owner.page.getByRole('img', { name: /Coordinate preview of the saved workplace/ })).toBeVisible()
     await expect(owner.page.getByRole('link', { name: /View pin on OpenStreetMap/ })).toBeVisible()
+  } else {
+    await expect(owner.page.locator('.map canvas')).toBeVisible()
   }
   expect(await violations(owner.page), 'workplace map').toEqual([])
   await owner.context.close()

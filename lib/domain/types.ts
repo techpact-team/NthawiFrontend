@@ -63,6 +63,7 @@ export interface AuditLogEntry {
 }
 
 export interface Organisation {
+  registrationMode?: 'automatic' | 'supervised'
   attendanceSecurity?: import('@/lib/attendance/security').SecurityPolicy
   id: ID
   slug: string
@@ -156,6 +157,7 @@ export interface EmployeeInvitationStatus {
 export type DeviceRegistrationStatus = 'registered' | 'pending' | 'required' | 'revoked'
 
 export interface DeviceRegistrationSummary {
+  automaticAvailable?: boolean
   status: DeviceRegistrationStatus
   detail: NonNullable<ApiSchemas['EmployeeResponse']['attendanceRegistrationState']>
   policy: 'optional' | 'required' | 'required_non_backup'

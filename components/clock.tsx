@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp'
 import { CheckCircle, QrCode } from 'lucide-react'
-import { DATA_SOURCE, getApi } from '@/lib/api/client'
+import { DATA_SOURCE, getApi, getApiClient } from '@/lib/api/client'
 import { useApiAction, invalidate } from '@/lib/api/hooks'
 import {
   describeError,
@@ -333,10 +333,10 @@ export function Clock({
 
   async function submit(credential: string) {
     const submittedCredential = credential.trim()
-    lastCredential.current = submittedCredential
     const earlier = localStorage.getItem(receiptKey)
     if (earlier) setPendingRequestId(earlier)
     if (phase || pending || earlier || pendingRequestId || registrationNeeded) return
+    lastCredential.current = submittedCredential
     setError('')
     setReviewRequired(false)
     setCanRequestCorrection(false)
@@ -449,9 +449,17 @@ export function Clock({
     }
 
     let clientRequestId = crypto.randomUUID()
+    // Start the server clock alongside GPS. This request alone cannot record
+    // attendance. Legacy servers can still process the final verified payload.
+    const start = DATA_SOURCE === 'api' && action === 'check_in'
+      ? getApiClient().request('/organisations/{org}/attendance/security/check-in/start', 'post', {
+          pathParams: { org: work.organisation.slug }, timeoutMs: 4000,
+          body: { clientRequestId, action: 'CHECK_IN', credential: credentialPayload },
+        }).catch(() => null)
+      : null
     let prepared: Awaited<ReturnType<typeof prepare>>
     try {
-      prepared = await prepare(clientRequestId)
+      ;[prepared] = await Promise.all([prepare(clientRequestId), start])
       // A slow authenticator prompt must not turn an old fix into fresh evidence.
       if (!isLocationTimestampWithinBackendWindow(prepared.pos.timestamp)) {
         location.reset()
@@ -470,6 +478,7 @@ export function Clock({
 
     // Evidence is bound to this challenge and request ID; release the watcher
     // before submission so no further location work can delay the response.
+    lastCredential.current = ''
     location.reset()
     const { pos, capturedAt, assertion } = prepared
     mark('attendance-submitting')
@@ -617,6 +626,7 @@ export function Clock({
                 <button
                   className={`btn ${method === 'qr' ? 'primary' : 'outline'}`}
                   onClick={() => {
+                    lastCredential.current = ''
                     setMethod('qr')
                     setError('')
                   }}
@@ -628,6 +638,7 @@ export function Clock({
                     className={`btn ${method === 'pin' ? 'primary' : 'outline'}`}
                     onClick={() => {
                       setScanning(false)
+                      lastCredential.current = ''
                       setMethod('pin')
                       setError('')
                     }}
@@ -661,7 +672,7 @@ export function Clock({
                     value={pin}
                     inputMode="numeric"
                     pattern="[0-9]*"
-                    onChange={(v) => setPin(v.replace(/\D/g, ''))}
+                    onChange={(v) => { lastCredential.current = ''; setPin(v.replace(/\D/g, '')) }}
                   >
                     <InputOTPGroup>
                       {Array.from({ length: work.organisation.pinLength }, (_, i) => (
@@ -680,23 +691,25 @@ export function Clock({
             </fieldset>
           )}
           {location.progress?.state !== 'error' && (
-            <p role="status">{location.progress?.message ?? phase}</p>
+            <p className="clock-location" data-state={location.progress?.state} role="status">
+              {phase && phase !== 'Detecting location…' ? phase : location.progress?.message ?? phase}
+            </p>
           )}
           {(location.progress?.state === 'detecting' || location.progress?.state === 'improving') && (
             <button type="button" className="btn outline" onClick={location.cancel}>Cancel location</button>
           )}
           {location.progress?.state === 'error' && (
             <div role="alert" className="error">
-              <p>{location.progress.message}</p>
+              <p className="clock-location" data-state="error">{location.progress.message}</p>
               <LocationHelp code={location.progress.code} />
               <div className="row">
                 <button type="button" className="btn primary" onClick={() => {
                   setError('')
-                  void location.retry().then(() => {
-                    if (lastCredential.current) void submit(lastCredential.current)
-                  }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Unable to detect your location.'))
+                  if (lastCredential.current) void submit(lastCredential.current)
+                  else void location.retry().catch(() => { /* rendered by the location panel */ })
                 }}>Retry location</button>
                 <button type="button" className="btn outline" onClick={() => {
+                  lastCredential.current = ''
                   location.dismiss()
                   setError('')
                 }}>Cancel</button>

@@ -48,7 +48,9 @@ export function EmployeeForm({
     <p role="status">
       <strong>{savedEmployee.fullName} has been saved.</strong>{' '}
       Employee ID: <code>{savedEmployee.employeeCode}</code>.{' '}
-      {DATA_SOURCE === 'api'
+      {DATA_SOURCE === 'api' && organisation.data?.registrationMode === 'automatic'
+        ? 'Invited employees can register their first device after signing in. Review their request in Settings. Only issue a code for supervised setup.'
+        : DATA_SOURCE === 'api'
         ? 'You can issue an attendance registration code now or finish this later from the employee record.'
         : 'You can finish setup or manage assignments from the employee record.'}
     </p>

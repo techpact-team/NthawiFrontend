@@ -30,6 +30,7 @@ export function mapOrganisation(detail: WorkspaceDetailResponse): Organisation {
     id: detail.id,
     slug: detail.slug,
     name: detail.name,
+    registrationMode: detail.registrationMode,
     attendanceSecurity: detail.attendanceSecurity,
     industry: detail.industry ?? detail.businessType ?? undefined,
     timezone: detail.timezone,

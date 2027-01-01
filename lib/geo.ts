@@ -9,7 +9,7 @@ interface Coordinates {
 }
 
 export const WORKPLACE_ACQUISITION_MS = 40_000
-export const ATTENDANCE_ACQUISITION_MS = 18_000
+export const ATTENDANCE_ACQUISITION_MS = 25_000
 
 // Default precision for workplace location configuration. Attendance passes
 // the workplace's own maxAccuracyMetres so a qualifying fix is accepted as
@@ -178,11 +178,16 @@ export function acquirePosition({
     let fluctuating = false
     let closed = false
     let watcher: number | undefined
+    let generation = 0
+    let restartTimer: ReturnType<typeof setTimeout> | undefined
+    let helpTimer: ReturnType<typeof setTimeout> | undefined
 
     function finish(result: GeolocationPosition | Error) {
       if (closed) return
       closed = true
       clearTimeout(timer)
+      clearTimeout(restartTimer)
+      clearTimeout(helpTimer)
       signal.removeEventListener('abort', abort)
       window.removeEventListener('pagehide', abort)
       if (watcher !== undefined) navigator.geolocation.clearWatch(watcher)
@@ -214,67 +219,83 @@ export function acquirePosition({
     signal.addEventListener('abort', abort, { once: true })
     window.addEventListener('pagehide', abort, { once: true })
 
-    try {
-      watcher = navigator.geolocation.watchPosition((reading) => {
-        if (closed) return
-        const now = Date.now()
-        // Every consumer (freshness checks, capturedAt sent to the API) sees milliseconds.
-        const position = normalizePosition(reading, now)
-        if (now - started >= duration) return expire()
-        const { latitude, longitude, accuracy } = position.coords
-        if (!isValidLatitude(latitude) || !isValidLongitude(longitude) ||
-          !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 10_000 ||
-          !isLocationTimestampWithinAcquisitionWindow(position.timestamp, now) ||
-          (current && position.timestamp <= current.timestamp)) {
+    // One bounded restart for a stalled provider. Keep the same evidence,
+    // deadline and caller promise. Ignore callbacks from a retired watcher.
+    function watch() {
+      if (closed) return
+      const id = ++generation
+      if (watcher !== undefined) navigator.geolocation.clearWatch(watcher)
+      watcher = undefined
+      try {
+        watcher = navigator.geolocation.watchPosition((reading) => {
+          if (closed || generation !== id) return
+          const now = Date.now()
+          // Every consumer (freshness checks, capturedAt sent to the API) sees milliseconds.
+          const position = normalizePosition(reading, now)
+          if (now - started >= duration) return expire()
+          const { latitude, longitude, accuracy } = position.coords
+          if (!isValidLatitude(latitude) || !isValidLongitude(longitude) ||
+            !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 10_000 ||
+            !isLocationTimestampWithinAcquisitionWindow(position.timestamp, now) ||
+            (current && position.timestamp <= current.timestamp)) {
+            onUpdate({
+              current,
+              best,
+              message: feedback === 'concise' ? text.improving : text.detecting,
+              state: 'improving',
+            })
+            return
+          }
+          if (best && !isLocationTimestampWithinBackendWindow(best.timestamp, now)) {
+            best = null
+          }
+          // Require corroboration after a jump outside the reported uncertainty circles.
+          fluctuating = !!current &&
+            distanceMeters(current.coords, position.coords) > current.coords.accuracy + accuracy
+          if (fluctuating || !best || accuracy <= best.coords.accuracy ||
+            distanceMeters(best.coords, position.coords) > best.coords.accuracy + accuracy) {
+            best = position
+          }
+          current = position
+
+          // Stop immediately once the configured accuracy, freshness and
+          // consistency requirements are met; no waiting for the deadline.
+          if (!fluctuating && isQualifyingPosition(position, completionAccuracy, needsImprovement)) {
+            if (feedback === 'concise') {
+              onUpdate({ current, best: position, message: 'Location verified.', state: 'verified' })
+            }
+            finish(position)
+            return
+          }
           onUpdate({
             current,
             best,
-            message: feedback === 'concise' ? text.improving : text.detecting,
+            message: fluctuating ? text.fluctuating : text.improving,
             state: 'improving',
           })
-          return
-        }
-        if (best && !isLocationTimestampWithinBackendWindow(best.timestamp, now)) {
-          best = null
-        }
-        // Require corroboration after a jump outside the reported uncertainty circles.
-        fluctuating = !!current &&
-          distanceMeters(current.coords, position.coords) > current.coords.accuracy + accuracy
-        if (fluctuating || !best || accuracy <= best.coords.accuracy ||
-          distanceMeters(best.coords, position.coords) > best.coords.accuracy + accuracy) {
-          best = position
-        }
-        current = position
-
-        // Stop immediately once the configured accuracy, freshness and
-        // consistency requirements are met; no waiting for the deadline.
-        if (!fluctuating && isQualifyingPosition(position, completionAccuracy, needsImprovement)) {
-          if (feedback === 'concise') {
-            onUpdate({ current, best: position, message: 'Location verified.', state: 'verified' })
+        }, (error) => {
+          if (closed || generation !== id) return
+          if (error.code === 1) {
+            finish(new LocationAcquisitionError(text.permission, 'permission'))
+          } else {
+            onUpdate({ best, current, message: text.provider, state: 'improving' })
           }
-          finish(position)
-          return
-        }
-        onUpdate({
-          current,
-          best,
-          message: fluctuating ? text.fluctuating : text.improving,
-          state: 'improving',
-        })
-      }, (error) => {
-        if (closed) return
-        if (error.code === 1) {
-          finish(new LocationAcquisitionError(text.permission, 'permission'))
-        } else {
-          onUpdate({ best, current, message: text.provider, state: 'improving' })
-        }
-      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30_000 })
-      if (closed) navigator.geolocation.clearWatch(watcher)
-    } catch (error) {
-      finish(error instanceof Error
-        ? error
-        : new LocationAcquisitionError(text.unavailable, 'unavailable'))
+        }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30_000 })
+        if (closed) navigator.geolocation.clearWatch(watcher)
+      } catch {
+        finish(new LocationAcquisitionError(text.unavailable, 'unavailable'))
+      }
     }
+    if (feedback === 'concise') {
+      restartTimer = setTimeout(() => {
+        if (!closed && (!current || Date.now() - current.timestamp >= 5_000)) watch()
+      }, 8_000)
+      helpTimer = setTimeout(() => {
+        if (!closed) onUpdate({ best, current, state: 'improving',
+          message: 'Still checking your location. Stay near the workplace and move closer to a window if indoors.' })
+      }, 15_000)
+    }
+    watch()
   })
 }
 

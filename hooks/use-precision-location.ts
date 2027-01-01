@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   acquirePosition,
-  isLocationTimestampWithinBackendWindow,
+  isLocationTimestampWithinAcquisitionWindow,
   LocationAcquisitionError,
   type LocationAcquisitionOptions,
   type LocationUpdate,
@@ -12,6 +12,7 @@ import {
 export type CaptureOptions = Omit<LocationAcquisitionOptions, 'signal' | 'onUpdate'>
 
 type Session = {
+  startedAt: number
   controller: AbortController
   options: CaptureOptions
   promise: Promise<GeolocationPosition> | null
@@ -48,7 +49,7 @@ export function usePrecisionLocation() {
     active?.controller.abort()
 
     const controller = new AbortController()
-    const next: Session = { controller, options, promise: null, result: null, error: null }
+    const next: Session = { startedAt: Date.now(), controller, options, promise: null, result: null, error: null }
     session.current = next
     lastOptions.current = options
     setProgress({
@@ -88,9 +89,14 @@ export function usePrecisionLocation() {
   const capture = useCallback((options: CaptureOptions) => {
     const active = session.current
     if (options.feedback === 'concise' && active?.result &&
-        isLocationTimestampWithinBackendWindow(active.result.timestamp) &&
+        isLocationTimestampWithinAcquisitionWindow(active.result.timestamp) &&
         active.options.target === options.target) {
       return Promise.resolve(active.result)
+    }
+    // Time spent reading the screen or filling a PIN must not leave only a
+    // fraction of a second for the actual attempt.
+    if (options.feedback === 'concise' && active && Date.now() - active.startedAt >= 8_000) {
+      active.controller.abort()
     }
     return start(options)
   }, [start])

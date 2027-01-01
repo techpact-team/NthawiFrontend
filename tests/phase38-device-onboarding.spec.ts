@@ -67,6 +67,7 @@ async function mockEmployeeRoute(
   credentials: MockCredential[],
   state?: RegistrationState,
   replacementRequestedAt: string | null = null,
+  automaticAvailable = false,
 ) {
   const approved = credentials.find((key) => key.status === 'approved')
   const revoked = credentials.find((key) => key.status === 'revoked')
@@ -85,6 +86,7 @@ async function mockEmployeeRoute(
       : 'required'
   const deviceRegistration: DeviceRegistrationSummary = {
     status,
+    automaticAvailable,
     detail,
     policy: 'required',
     deviceRequired: true,
@@ -238,7 +240,8 @@ test('an employee can request a supervised replacement without silently register
   expect(registrationWrites).toBe(0)
 })
 
-test('one-time backend code completes WebAuthn setup and only backend data supplies the Device ID', async ({ page }) => {
+for (const automatic of [false, true]) test((automatic ? 'code-free registration' : 'one-time backend code') +
+  ' completes WebAuthn setup and only backend data supplies the Device ID', async ({ page }) => {
   const requests: { path: string; body?: Record<string, unknown> }[] = []
   const code = 'A'.repeat(22)
   const pendingCredential = {
@@ -264,8 +267,8 @@ test('one-time backend code completes WebAuthn setup and only backend data suppl
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request()
     const path = new URL(req.url()).pathname.replace('/api/v1', '')
-    if (path === '/organisations/chitsime/attendance/security/registration/options') {
-      requests.push({ path, body: req.postDataJSON() })
+    if (path === '/organisations/chitsime/attendance/security/registration/' + (automatic ? 'automatic' : 'options')) {
+      requests.push({ path, body: req.postData() ? req.postDataJSON() : undefined })
       return route.fulfill(json(201, {
         challenge: 'AQID', timeout: 60000, rp: { name: 'Nthawi', id: 'localhost' },
         user: { name: 'thandi@test.mw', id: 'AQID', displayName: 'Thandi Phiri' },
@@ -280,16 +283,24 @@ test('one-time backend code completes WebAuthn setup and only backend data suppl
     }
     return mockEmployeeRoute(
       route, path, registered ? [pendingCredential] : [],
-      registered ? 'pending_approval' : 'pending_registration',
+      registered ? 'pending_approval' : automatic ? 'not_registered' : 'pending_registration', null, automatic && !registered,
     )
   })
 
   await page.goto('/employee/device-setup')
-  await expect(page.getByLabel('One-time registration code')).toBeVisible()
-  await page.getByLabel('One-time registration code').fill(code)
-  await page.getByRole('button', { name: 'Verify attendance device' }).click()
+  if (automatic) {
+    await expect(page.getByLabel('One-time registration code')).toHaveCount(0)
+    await page.getByRole('button', {name:'Register this device'}).click()
+  } else {
+    await expect(page.getByLabel('One-time registration code')).toBeVisible()
+    await page.getByLabel('One-time registration code').fill(code)
+    await page.getByRole('button', { name: 'Verify attendance device' }).click()
+  }
   await expect.poll(() => requests.length).toBe(2)
-  expect(requests[0]).toMatchObject({
+  if (automatic) {
+    expect(requests[0].path).toMatch(/registration\/automatic$/)
+    expect(requests[0].body).toBeUndefined()
+  } else expect(requests[0]).toMatchObject({
     path: '/organisations/chitsime/attendance/security/registration/options',
     body: { registrationCode: code },
   })
@@ -523,4 +534,23 @@ test('device details show backend IDs and lifecycle timestamps', async ({ page }
   await expect(dialog.getByText('10000000-0000-4000-8000-000000000001')).toBeVisible()
   await expect(dialog.getByText('Awaiting employer approval')).toBeVisible()
   await expect(dialog.getByText('Device registration date')).toBeVisible()
+})
+
+test('readiness test releases the camera and makes no attendance writes', async ({page}) => {
+  const writes: string[]=[]
+  await mockEmployeeApi(page, [])
+  page.on('request',req=>{if(req.method()==='POST' && req.url().includes('/attendance/')) writes.push(req.url())})
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'geolocation',{value:{
+      getCurrentPosition:(ok:()=>void)=>ok(),
+    }})
+    Object.defineProperty(navigator,'mediaDevices',{value:{
+      getUserMedia:async()=>({getTracks:()=>[{stop:()=>document.body.dataset.cameraStopped='yes'}]}),
+    }})
+  })
+  await page.goto('/employee/device-setup')
+  await page.getByRole('button',{name:'Test my device'}).click()
+  await expect(page.locator('body')).toHaveAttribute('data-camera-stopped','yes')
+  await expect(page.getByText('Camera for QR')).toContainText('Ready')
+  expect(writes).toEqual([])
 })

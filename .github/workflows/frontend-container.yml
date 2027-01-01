@@ -18,10 +18,10 @@ env:
   # Exact backend source revision for the checked-in API contract.
   # Advance this pin and generated contract files together.
   # See docs/contracts/v1/source-release.txt for the matching contract hashes.
-  # PR verification builds this source. Update both release pins after the backend publishes.
-  BACKEND_REF: '8a694fad8fa60a28a7a38c7d7f0848538ae49221'
+  BACKEND_REF: '142837ac8fa786c7b04f6d823c447dbf0c67aab5'
   # Exact immutable release published by the verified backend main workflow.
-  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:70bf763f1e3d9d01db49277771808e7b5a872d659df2b9c1b180eb816a013957'
+  # Set to '' only for PRs testing an unpublished backend commit from source.
+  BACKEND_IMAGE: 'ghcr.io/techpact-team/nthawibackend-api@sha256:6f8210bfa0ab20ea41bc545a387d844c9f5c4273cd00bc2acedee8c34279bafc'
 
 jobs:
   verify:
@@ -233,8 +233,7 @@ jobs:
             test "$frontend_hash" = "$backend_hash"
           done
 
-      # Release builds must test the exact published API image; ordinary PRs
-      # retain isolated source builds and never receive deployment credentials.
+      # PRs pull the public image anonymously. Registry login is release-only.
       - name: Authenticate to backend package registry
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: docker/login-action@v3
@@ -245,7 +244,9 @@ jobs:
 
       - name: Resolve and pull verified backend image
         id: resolve_api
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        if: >-
+          (github.event_name == 'pull_request' && env.BACKEND_IMAGE != '') ||
+          (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
         shell: bash
         run: |
           set -euo pipefail
@@ -276,7 +277,7 @@ jobs:
           printf 'Verified backend: `%s`\n' "$api_image" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build backend from pinned source for non-release tests
-        if: ${{ !(github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) }}
+        if: steps.resolve_api.outcome == 'skipped'
         run: docker build -f backend-src/backend/infrastructure/docker/api.Dockerfile -t nthawi-api:verified backend-src
 
       - name: Start backend API
@@ -570,7 +571,7 @@ jobs:
           : "${HOST:?Missing DEPLOY_HOST in production environment}"
           : "${KEY:?Missing DEPLOY_KEY in production environment}"
           : "${KNOWN_HOSTS:?Missing DEPLOY_KNOWN_HOSTS in production environment}"
-          [[ "$HOST" == 'nthawi-cd@srv2216576.hstgr.cloud' ]]
+          [[ "$HOST" == 'nthawi-cd@77.216.140.135' ]]
           [[ "$BACKEND_SHA" =~ ^[a-f0-9]{40}$ ]]
           [[ "$FRONTEND_SHA" =~ ^[a-f0-9]{40}$ ]]
           [[ "$API" =~ ^ghcr\.io/techpact-team/nthawibackend-api@sha256:[a-f0-9]{64}$ ]]
@@ -596,9 +597,9 @@ jobs:
             -i "$ssh_dir/deploy"
           )
 
-          # This is the restricted gateway's check-only command. It must pass
-          # even while NTHAWI_CD_ENABLED is false; it never deploys an image.
-          ssh "${ssh_opts[@]}" "$HOST" check </dev/null
+          # Read-only TelcoMW preflight through the root-owned restricted gateway.
+          ssh "${ssh_opts[@]}" "$HOST" \
+            "sudo -n /usr/local/sbin/nthawi-deploy check" </dev/null
           echo 'Production SSH preflight passed.' >> "$GITHUB_STEP_SUMMARY"
 
           if [[ "$CD_ENABLED" != true ]]; then
@@ -612,7 +613,8 @@ jobs:
             echo 'Main advanced during verification; refusing stale deployment.' >&2
             exit 1
           }
-          ssh "${ssh_opts[@]}" "$HOST" "deploy $API $FRONTEND" </dev/null
+          ssh "${ssh_opts[@]}" "$HOST" \
+            "sudo -n /usr/local/sbin/nthawi-deploy deploy $API $FRONTEND" </dev/null
 
       - name: Verify public production endpoints
         if: steps.gate.outputs.enabled == 'true'

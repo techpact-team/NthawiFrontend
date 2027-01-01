@@ -1,8 +1,9 @@
-Contract: Nthawi API v1 - session renewal and workplace lifecycle
+Contract: Nthawi API v1 - invited device enrollment and verified check-in timing
 Backend repository: https://github.com/techpact-team/NthawiBackend
-Backend release: Published and verified main image; immutable digest pinned in frontend-container.yml.
+Backend release: https://github.com/techpact-team/NthawiBackend/actions/runs/52872694645
 Backend branch: main
-Backend commit: 8a694fad8fa60a28a7a38c7d7f0848538ae49221
-Snapshot synchronized: 2026-12-22
-OpenAPI SHA-256: eb5d3c099344fd1bb58328f60576072765387d98b086c06f93b490987b71b60a
-Generated types SHA-256: 478ecb174dca2e10e8039fe3d9ae4e391158cfa23cbadd0d6d0b7150e2324ceb
+Backend commit: 142837ac8fa786c7b04f6d823c447dbf0c67aab5
+Backend image: ghcr.io/techpact-team/nthawibackend-api@sha256:6f8210bfa0ab20ea41bc545a387d844c9f5c4273cd00bc2acedee8c34279bafc
+Snapshot synchronized: 2026-12-31
+OpenAPI SHA-256: a8eec5ca3abe8427c33ce9c3dbf8edfc910169ef9d12eda8a65388db7b448991
+Generated types SHA-256: dc75bec3240d8a8634d8179a06c269e1975ebd9ead1e6ef7279b98931fb3472f

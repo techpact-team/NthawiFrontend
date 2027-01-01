@@ -399,3 +399,13 @@
 @media print {
   .nthawi-copilot-launcher, .nthawi-copilot-panel, .nthawi-copilot-backdrop { display: none !important; }
 }
+
+.device-checks { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+.device-checks ul { list-style: none; padding: 0; margin: .75rem 0; }
+.device-checks li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; padding-block: .4rem; font-size: .9rem; }
+.device-checks li strong { overflow-wrap: anywhere; }
+#device-requests { scroll-margin-top: 6rem; }
+.clock-location { display: flex; align-items: center; gap: .5rem; }
+.clock-location[data-state]::before { content: ''; flex: none; width: .6rem; height: .6rem; border-radius: 50%; background: #b87913; }
+.clock-location[data-state="verified"]::before { background: #09805b; }
+.clock-location[data-state="error"]::before { background: #c63832; }
